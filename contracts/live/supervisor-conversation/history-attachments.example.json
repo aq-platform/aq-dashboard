@@ -26,7 +26,7 @@
       "body_digest": "sha256:ec8a9631bc894acaf439eef603b63133a48f073946c4ddb395f12b156af789ab",
       "created_at_ms": 1000,
       "logical_admission": "queued",
-      "host_delivery": "delivered",
+      "host_delivery": "not_attempted",
       "agent_receipt": null
     },
     {
@@ -43,11 +43,6 @@
       "body": "I drafted two tasks for review and created the earlier graph.",
       "body_digest": "sha256:ebe2940c7afb6725b705d075483356378bcd58b56bccfd87d8ed99cfee9a1225",
       "created_at_ms": 2000,
-      "dispatch": {
-        "dispatch_id": "00000000-0000-4000-8000-0000000000e1",
-        "host_operation_id": "00000000-0000-4000-8000-0000000000e2",
-        "batch_digest": "abababababababababababababababababababababababababababababababab"
-      },
       "attachments": [
         {
           "type": "proposed_task_draft",

@@ -34,7 +34,7 @@ function sortKeys(value: unknown): unknown {
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, sortKeys(v)]));
   return value;
 }
+/** A `supervisor.post` as the server renders it: generation 0, no dispatch, attachments always present. */
 export function supervisorReply(anchor = 1, reply = 1, body = "The supervisor replied to your message."): SupervisorMessage {
-  return { ...supervisorMessage(500 + reply, body), cursor: `${anchor}.${reply}`, author: { kind: "supervisor", actor_id: supervisorId(7), generation: 1, session_id: supervisorId(8) },
-    dispatch: { dispatch_id: supervisorId(9), host_operation_id: supervisorId(10), batch_digest: "a".repeat(64) } } as SupervisorMessage;
+  return { ...supervisorMessage(500 + reply, body), cursor: `${anchor}.${reply}`, author: { kind: "supervisor", actor_id: supervisorId(7), generation: 0, session_id: supervisorId(8) }, attachments: [] };
 }
