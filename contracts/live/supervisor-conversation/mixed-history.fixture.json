@@ -26,7 +26,7 @@
       "body_digest": "sha256:330e366b74810ae5aec4b76fa1137dd4761409ee68d2a37ea502ee789ab9fb2e",
       "created_at_ms": 1793511000000,
       "logical_admission": "queued",
-      "host_delivery": "delivered",
+      "host_delivery": "not_attempted",
       "agent_receipt": null
     },
     {
@@ -37,7 +37,7 @@
       "author": {
         "kind": "supervisor",
         "actor_id": "00000000-0000-4000-8000-000000000007",
-        "generation": 1,
+        "generation": 0,
         "session_id": "00000000-0000-4000-8000-000000000008"
       },
       "body": "[Fixture] I received your message.",
@@ -46,11 +46,7 @@
       "logical_admission": "queued",
       "host_delivery": "not_attempted",
       "agent_receipt": null,
-      "dispatch": {
-        "dispatch_id": "00000000-0000-4000-8000-000000000009",
-        "host_operation_id": "00000000-0000-4000-8000-000000000010",
-        "batch_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      }
+      "attachments": []
     }
   ],
   "next_cursor": null,

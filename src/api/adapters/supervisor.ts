@@ -1,10 +1,11 @@
 import { ContractError, isRecord, nullable, optional, timestampMs } from "./contract";
-/** human-supervisor-conversation-1, pinned to aq-server schema digest sha256:eda588e205779a11b74a319628f603a55e311358b3de345200d87fe6031f3ed3 (commit 7206f5a1). */
+/** human-supervisor-conversation-1 after the long-running supervisor cutover, pinned to aq-server schema digest sha256:f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28 (p12-takeover 194f8d58). */
 export const SUPERVISOR_CONTRACT = "human-supervisor-conversation-1";
 export type Conversation = { id: string; revision: string; label: string };
 type UnavailableRuntime = { state: "unavailable"; binding: null; reason: "central_runtime_not_connected" };
-/** Discovery and History report a live binding while a central session serves the conversation; receipts keep the admission-time unavailable runtime. */
-export type Runtime = UnavailableRuntime | {state:"idle";binding:null;reason:"central_service_ready"} | { state: "available"; binding: { actor_id: string; generation: number; session_id: string }; reason: "central_session_active" };
+export const SESSION_PHASES = ["starting", "running", "restarting"] as const;
+/** Discovery and History bind the persistent session while it is starting, running or restarting; receipts keep the admission-time unavailable runtime. */
+export type Runtime = UnavailableRuntime | {state:"idle";binding:null;reason:"central_service_ready"} | { state: "available"; binding: { session_id: string; instance_id: string; phase: typeof SESSION_PHASES[number] }; reason: "central_session_active" };
 /** Server-advertised bounds; each is at most the published schema value (a server may disable context refs or attachments with 0). */
 export type SupervisorLimits = { body_bytes: number; context_refs: number; attachments: number; history_page: number };
 /** Discovery.attachments: owner upload support and the effective limits this server enforces. Absent on servers without owner attachments. */
@@ -22,11 +23,12 @@ export type TaskGraphCreate = { operation_id: string; project_id: string; expect
 export type ProposedTaskDraft = { type: "proposed_task_draft"; message_id: string; draft_id: string; project_id: string; revision: string; payload_digest: string; payload: TaskGraphCreate };
 export type ActionReceiptAttachment = { type: "action_receipt"; message_id: string; operation_id: string; kind: "task.create" | "task.graph.create"; project_id: string; project_revision: string | null; created_task_ids: string[]; created_edge_ids: string[]; receipt_refs: { type: string; id: string }[]; request_digest: string };
 export type SupervisorAttachment = ProposedTaskDraft | ActionReceiptAttachment;
-type MessageBase = { message_id: string; thread_id: string; conversation_id: string; cursor: string; body: string; body_digest: string; created_at_ms: number; logical_admission: "queued"; agent_receipt: null };
-export type HostDelivery = "not_attempted" | "pending" | "delivery_unknown" | "delivered" | "not_delivered";
+/** The server no longer delivers per turn: every item reports host delivery `not_attempted`; the live session reads owner mail through pointers. */
+type MessageBase = { message_id: string; thread_id: string; conversation_id: string; cursor: string; body: string; body_digest: string; created_at_ms: number; logical_admission: "queued"; host_delivery: "not_attempted"; agent_receipt: null };
+/** Supervisor items are `supervisor.post` posts (retained turn replies were migrated to posts): no dispatch, attachments always present. */
 export type SupervisorMessage = MessageBase & (
-  | { author: { kind: "human"; user_id: string }; host_delivery: HostDelivery; context?: ContextRef[]; attachments?: AttachmentDescriptor[] }
-  | { author: { kind: "supervisor"; actor_id: string; generation: number; session_id: string }; host_delivery: "not_attempted"; dispatch: { dispatch_id: string; host_operation_id: string; batch_digest: string }; attachments?: SupervisorAttachment[] });
+  | { author: { kind: "human"; user_id: string }; context?: ContextRef[]; attachments?: AttachmentDescriptor[] }
+  | { author: { kind: "supervisor"; actor_id: string; generation: number; session_id: string }; attachments: SupervisorAttachment[] });
 export type History = { contract: typeof SUPERVISOR_CONTRACT; conversation: Conversation; runtime: Runtime; direction: "forward" | "backward"; through_cursor: string; items: SupervisorMessage[]; next_cursor: string | null; has_more: boolean };
 export type ReceiptReason = "conversation_revision_changed" | "message_id_conflict" | "attachment_unavailable";
 export type Receipt = { contract: typeof SUPERVISOR_CONTRACT; conversation: Conversation; runtime: UnavailableRuntime; operation_id: string; message_id: string; actor_id: string; request_digest: string; body_digest: string; state: "queued" | "not_queued"; cursor: string | null; reason: ReceiptReason | null; host_delivery: "not_attempted"; agent_receipt: null };
@@ -73,10 +75,10 @@ function checkRuntime(v: unknown, liveAllowed: boolean) {
   if (v.state === "idle") { check(v.binding === null); check(v.reason === "central_service_ready"); return; }
   check(v.state === "available");
   check(v.reason === "central_session_active");
-  shape(v.binding, "actor_id generation session_id");
-  check(supervisorId(v.binding.actor_id));
-  check(integer(v.binding.generation, 1));
+  shape(v.binding, "session_id instance_id phase");
   check(supervisorId(v.binding.session_id));
+  check(supervisorId(v.binding.instance_id));
+  check((SESSION_PHASES as readonly unknown[]).includes(v.binding.phase));
 }
 function common(v: Record<string, unknown>, expected?: Conversation | string, liveRuntime = true) {
   check(v.contract === SUPERVISOR_CONTRACT);
@@ -199,17 +201,11 @@ async function checkSupervisorReply(item: IdentifiedMessage) {
   check(item.cursor.includes("."));
   check(supervisorId(item.author.actor_id));
   check(supervisorId(item.author.session_id));
-  check(integer(item.author.generation, 1, 1024));
-  shape(item.dispatch, "dispatch_id host_operation_id batch_digest");
-  check(supervisorId(item.dispatch.dispatch_id));
-  check(supervisorId(item.dispatch.host_operation_id));
-  check(typeof item.dispatch.batch_digest === "string" && /^[0-9a-f]{64}$/.test(item.dispatch.batch_digest));
-  check(item.host_delivery === "not_attempted");
-  if (item.attachments !== undefined) {
-    check(list(item.attachments, 0, SCHEMA_LIMITS.attachments));
-    for (const attachment of item.attachments) await checkSupervisorAttachment(attachment, item.message_id);
-    check(unique(item.attachments.map(a => { const r = a as Record<string, unknown>; return `${String(r.type)}:${String(r.type === "proposed_task_draft" ? r.draft_id : r.operation_id)}`; })));
-  }
+  // 0 on posts since the cutover; migrated turn replies keep their original generation.
+  check(integer(item.author.generation, 0, 1024));
+  check(list(item.attachments, 0, SCHEMA_LIMITS.attachments));
+  for (const attachment of item.attachments) await checkSupervisorAttachment(attachment, item.message_id);
+  check(unique(item.attachments.map(a => { const r = a as Record<string, unknown>; return `${String(r.type)}:${String(r.type === "proposed_task_draft" ? r.draft_id : r.operation_id)}`; })));
 }
 
 function checkHumanMessage(item: IdentifiedMessage) {
@@ -235,7 +231,7 @@ async function checkMessageBody(item: Record<string, unknown>) {
   check(await supervisorDigest(item.body) === item.body_digest);
   check(timestampMs(item.created_at_ms));
   check(item.logical_admission === "queued");
-  check(["not_attempted", "pending", "delivery_unknown", "delivered", "not_delivered"].includes(String(item.host_delivery)));
+  check(item.host_delivery === "not_attempted");
   check(item.agent_receipt === null);
 }
 
@@ -260,7 +256,7 @@ export async function adaptSupervisorHistory(v: unknown, expected: Conversation,
     check(isRecord(item));
     check(isRecord(item.author));
     const reply = item.author.kind === "supervisor";
-    if (reply) shape(item, `${ITEM_FIELDS} dispatch`, "attachments"); else shape(item, ITEM_FIELDS, "context attachments");
+    if (reply) shape(item, `${ITEM_FIELDS} attachments`); else shape(item, ITEM_FIELDS, "context attachments");
     checkHistoryIdentity(item, expected, ids);
     checkCursorRange(item, { ...page, previous, through: v.through_cursor });
     previous = item.cursor; ids.add(item.message_id);
@@ -344,7 +340,7 @@ export function adaptSupervisorAttachmentError(v: unknown): AttachmentError | nu
 export function mergeSupervisorMessages(current: SupervisorMessage[], incoming: SupervisorMessage[]): SupervisorMessage[] {
   const byId = new Map(current.map(item => [item.message_id, item]));
   const facts = (item: SupervisorMessage) => JSON.stringify([item.cursor, item.thread_id, item.conversation_id, item.author, item.body, item.body_digest, item.created_at_ms, item.logical_admission, item.agent_receipt,
-    "dispatch" in item ? item.dispatch : null, "context" in item ? item.context ?? [] : [], item.attachments ?? []]);
+    "context" in item ? item.context ?? [] : [], item.attachments ?? []]);
   for (const item of incoming) { const old = byId.get(item.message_id); check(!old || facts(old) === facts(item)); byId.set(item.message_id, item); }
   const messages = [...byId.values()].sort((a, b) => compareSupervisorCursors(a.cursor, b.cursor));
   check(new Set(messages.map(item => item.cursor)).size === messages.length);

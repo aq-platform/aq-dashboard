@@ -1,0 +1,43 @@
+{
+  "attachments": {
+    "max_file_bytes": 1048576,
+    "max_files_per_message": 4,
+    "max_name_bytes": 255,
+    "max_staged_bytes": 16777216,
+    "max_staged_files": 16,
+    "media_types": [
+      "text/plain",
+      "text/markdown",
+      "text/csv",
+      "application/json",
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/webp"
+    ],
+    "staged_ttl_ms": 86400000
+  },
+  "contract": "human-supervisor-conversation-1",
+  "conversation": {
+    "id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d",
+    "label": "Global supervisor",
+    "revision": "1"
+  },
+  "limits": {
+    "attachments": 4,
+    "body_bytes": 16384,
+    "context_refs": 16,
+    "history_page": 16
+  },
+  "runtime": {
+    "binding": {
+      "instance_id": "6ed160c9-48ff-40fa-a03d-1d1186834ec3",
+      "phase": "running",
+      "session_id": "832093bd-9bf7-41ba-9564-24fd6ebfe3fc"
+    },
+    "reason": "central_session_active",
+    "state": "available"
+  }
+}

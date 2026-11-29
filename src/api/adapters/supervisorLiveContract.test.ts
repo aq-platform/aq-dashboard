@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import rawUpload from "../../../contracts/live/supervisor-conversation/attachment-upload.example.json";
 import rawAttachmentError from "../../../contracts/live/supervisor-conversation/attachment-error.example.json";
+import rawRunning from "../../../contracts/live/supervisor-conversation/discovery-running.capture.json";
+import rawPosts from "../../../contracts/live/supervisor-conversation/history-posts.capture.json";
 import { adaptSupervisorAttachmentError, adaptSupervisorAttachmentUpload, adaptSupervisorDiscovery, adaptSupervisorHistory, adaptSupervisorReceipt, canonicalSupervisorJson, supervisorDigest, type Conversation, type FrozenSupervisorMessage, type ProposedTaskDraft, type SupervisorAttachment } from "./supervisor";
 
 test("consumes the frozen API07 public examples including independent canonical request/body digests", async () => {
@@ -24,14 +26,15 @@ test("consumes the frozen API07 public examples including independent canonical 
   } finally { vi.unstubAllGlobals(); }
 });
 
-test("F1b schema-derived labelled fixture retains human delivery and supervisor dispatch evidence", async () => {
+test("schema-derived labelled fixture reads an owner message and a supervisor post without dispatch", async () => {
   vi.stubGlobal("crypto", webcrypto);
   try {
     const discovery = adaptSupervisorDiscovery(rawDiscovery);
     const history = await adaptSupervisorHistory(rawMixed, discovery.conversation);
     expect(history.items.map(item => item.cursor)).toEqual(["1", "1.1"]);
-    expect(history.items[0]).toMatchObject({ host_delivery: "delivered" });
-    expect(history.items[1]).toMatchObject({ author: { kind: "supervisor" }, dispatch: { dispatch_id: "00000000-0000-4000-8000-000000000009" } });
+    expect(history.items[0]).toMatchObject({ host_delivery: "not_attempted" });
+    expect(history.items[1]).toMatchObject({ author: { kind: "supervisor", generation: 0 }, attachments: [] });
+    expect(history.items[1]).not.toHaveProperty("dispatch");
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -70,9 +73,9 @@ test("consumes the published attachment history: A.R reply with proposed draft a
 test("the pinned schema.json matches the digest recorded in source.json", () => {
   const dir = "contracts/live/supervisor-conversation/";
   const source = JSON.parse(readFileSync(`${dir}source.json`, "utf8")) as { commit: string; sha256: string };
-  expect(source.commit).toBe("7206f5a1f1f2527f1a3afef476259cf621760a8c");
+  expect(source.commit).toBe("194f8d581c3aaf9b69d3cb78b81cfdc5f25bf012");
   expect(createHash("sha256").update(readFileSync(`${dir}schema.json`)).digest("hex")).toBe(source.sha256);
-  expect(source.sha256).toBe("eda588e205779a11b74a319628f603a55e311358b3de345200d87fe6031f3ed3");
+  expect(source.sha256).toBe("f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28");
 });
 
 test("consumes the published attachment discovery capability, upload receipt and structured refusal", () => {
@@ -90,4 +93,16 @@ test("consumes the published attachment discovery capability, upload receipt and
   // Closed capability: an unknown media type or an over-ceiling limit is a contract failure, not a silently larger limit.
   for (const bad of [{ media_types: ["application/zip"] }, { max_file_bytes: 1048577 }, { max_files_per_message: 5 }, { media_types: [] }])
     expect(() => adaptSupervisorDiscovery({ ...rawDiscovery, attachments: { ...rawDiscovery.attachments, ...bad } })).toThrow();
+});
+
+test("reads the captured post-cutover discovery and history: persistent session binding, owner mail and a supervisor.post", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  try {
+    const discovery = adaptSupervisorDiscovery(rawRunning);
+    expect(discovery.runtime).toMatchObject({ state: "available", reason: "central_session_active", binding: { phase: "running" } });
+    const history = await adaptSupervisorHistory(rawPosts, discovery.conversation);
+    expect(history.runtime).toEqual(discovery.runtime);
+    expect(history.items.map(item => [item.cursor, item.author.kind])).toEqual([["1", "human"], ["1.1", "supervisor"], ["2", "human"]]);
+    expect(history.items[1]).toMatchObject({ author: { generation: 0, session_id: rawRunning.runtime.binding.session_id }, attachments: [] });
+  } finally { vi.unstubAllGlobals(); }
 });

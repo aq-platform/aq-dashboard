@@ -47,7 +47,8 @@ try {
   await expect.poll(async () => {
     const history = await get(`${base}/messages?limit=16`);
     owner = history.items.find(item => item.message_id === sent.payload.message_id);
-    reply = owner && history.items.find(item => item.author.kind === "supervisor" && item.cursor.split(".")[0] === owner.cursor && item.dispatch?.dispatch_id && item.dispatch?.host_operation_id);
+    // A post anchors after the newest owner message when it is made, so it may follow later owner mail.
+    reply = owner && history.items.find(item => item.author.kind === "supervisor" && BigInt(item.cursor.split(".")[0]) >= BigInt(owner.cursor));
     return !!reply;
   }, { timeout: 25000, intervals: [250, 500, 1000] }).toBe(true);
   await expect(desktop.locator(`[data-message-id="${reply.message_id}"]`).getByText(reply.body, { exact: true })).toBeInViewport({ ratio: 1, timeout: 10000 });
@@ -127,7 +128,7 @@ try {
     expect(createHash("sha256").update(bytes).digest("hex"), path).toBe(expected.sha256);
   }
   await writeFile(join(output, "served-manifest.json"), manifestBytes);
-  Object.assign(result, { passed: true, conversation_id: discovery.conversation.id, operation_id: sent.operation_id, message_id: owner.message_id, reply_id: reply.message_id, reply_cursor: reply.cursor, dispatch: reply.dispatch,
+  Object.assign(result, { passed: true, conversation_id: discovery.conversation.id, operation_id: sent.operation_id, message_id: owner.message_id, reply_id: reply.message_id, reply_cursor: reply.cursor,
     initial_rows: initial.items.length, single_action_send: true, actual_live_reply: !fixture, references: ["04-supervisor-chat.png", "09-supervisor-full-desktop.png", "12-supervisor-mobile.png"], served_bundle_digest: bundle, served_assets_verified: Object.keys(manifest.files).length, captures, measurements, page_errors: errors });
 } catch (error) { result.error = String(error); result.page_errors = errors; throw error; }
 finally { await writeFile(join(output, "result.json"), JSON.stringify(result, null, 2) + "\n"); console.log(JSON.stringify(result)); await api.dispose(); await browser.close(); }

@@ -15,8 +15,8 @@ function item(i: number) {
   const human = i % 2 === 0, n = Math.floor(i / 2) + 1, cursor = human ? String(n) : `${n}.1`;
   const body = human ? `[Fixture] Question ${n}: what changed in the queue?` : `[Fixture] Reply ${n}: nothing was created. This line is long enough to wrap on a phone so the history has real height.`;
   const base = { message_id: `00000000-1111-4111-8111-${String(i + 1).padStart(12, "0")}`, thread_id: conv, conversation_id: conv, cursor, body, body_digest: "sha256:" + createHash("sha256").update(body).digest("hex"), created_at_ms: t0 + i * 60000, logical_admission: "queued", agent_receipt: null };
-  return human ? { ...base, author: { kind: "human", user_id: me }, host_delivery: "delivered" }
-    : { ...base, author: { kind: "supervisor", actor_id: "22222222-3333-4444-8555-666666666666", generation: 1, session_id: "33333333-4444-4555-8666-777777777777" }, host_delivery: "not_attempted", dispatch: { dispatch_id: "44444444-5555-4666-8777-888888888888", host_operation_id: "55555555-6666-4777-8888-999999999999", batch_digest: "a".repeat(64) } };
+  return human ? { ...base, author: { kind: "human", user_id: me }, host_delivery: "not_attempted" }
+    : { ...base, author: { kind: "supervisor", actor_id: "22222222-3333-4444-8555-666666666666", generation: 0, session_id: "33333333-4444-4555-8666-777777777777" }, host_delivery: "not_attempted", attachments: [] };
 }
 
 async function inject(page: Page, count: number) {

@@ -1,6 +1,6 @@
 import { webcrypto } from "node:crypto";
 import { vi } from "vitest";
-import { adaptSupervisorDiscovery, adaptSupervisorHistory, adaptSupervisorReceipt, freezeSupervisorMessage, mergeSupervisorMessages, validateSupervisorText } from "./supervisor";
+import { adaptSupervisorDiscovery, adaptSupervisorHistory, adaptSupervisorReceipt, freezeSupervisorMessage, mergeSupervisorMessages, validateSupervisorText, type SupervisorMessage } from "./supervisor";
 import { supervisorDiscovery as discovery, supervisorHistory, supervisorMessage, supervisorReceipt, supervisorReply as supervisorReplyFixture, supervisorActor, supervisorId, textDigest } from "../../test/supervisor";
 beforeEach(() => vi.stubGlobal("crypto", webcrypto)); afterEach(() => vi.unstubAllGlobals());
 test("freezes canonical exact text-only intent with independent stable IDs and decoded body digest", async () => {
@@ -15,12 +15,18 @@ test("bounds decoded UTF8 text and rejects invalid Unicode/NUL/blank messages", 
   expect(validateSupervisorText("😀".repeat(4096))).toBeNull(); expect(validateSupervisorText("😀".repeat(4097))).not.toBeNull();
   for (const text of ["", " \n", "a\0b", "a\ud800b", "\udfff"]) expect(validateSupervisorText(text)).not.toBeNull();
 });
-test("discovery accepts the available runtime binding and schema limits, rejecting malformed runtimes and other limits", () => {
+test("discovery accepts the persistent session binding and schema limits, rejecting malformed runtimes and other limits", () => {
   expect(adaptSupervisorDiscovery(discovery)).toEqual(discovery);
-  const available = { ...discovery, runtime: { state: "available", binding: { actor_id: supervisorId(7), generation: 2, session_id: supervisorId(8) }, reason: "central_session_active" } };
-  expect(adaptSupervisorDiscovery(available).runtime).toEqual(available.runtime);
+  const binding = { session_id: supervisorId(8), instance_id: supervisorId(9), phase: "running" };
+  const available = { ...discovery, runtime: { state: "available", binding, reason: "central_session_active" } };
+  for (const phase of ["starting", "running", "restarting"]) expect(adaptSupervisorDiscovery({ ...available, runtime: { ...available.runtime, binding: { ...binding, phase } } }).runtime.binding).toMatchObject({ phase });
+  expect(adaptSupervisorDiscovery({ ...discovery, runtime: { state: "idle", binding: null, reason: "central_service_ready" } }).runtime.state).toBe("idle");
+  // The per-turn binding is gone: a central actor/generation binding no longer reads.
+  const turn = { actor_id: supervisorId(7), generation: 2, session_id: supervisorId(8) };
   for (const raw of [{ ...discovery, runtime: { state: "available", binding: "worker" } }, { ...available, runtime: { ...available.runtime, reason: "central_runtime_not_connected" } },
-    { ...available, runtime: { ...available.runtime, binding: { ...available.runtime.binding, generation: 0 } } }, { ...discovery, runtime: { state: "unavailable", binding: available.runtime.binding, reason: "central_runtime_not_connected" } },
+    { ...available, runtime: { ...available.runtime, binding: turn } }, { ...available, runtime: { ...available.runtime, binding: { ...binding, phase: "stopped" } } },
+    { ...available, runtime: { ...available.runtime, binding: { ...binding, instance_id: "worker" } } }, { ...available, runtime: { ...available.runtime, binding: { ...binding, generation: 1 } } },
+    { ...discovery, runtime: { state: "unavailable", binding, reason: "central_runtime_not_connected" } },
     { ...discovery, limits: { ...discovery.limits, attachments: 5 } }]) expect(() => adaptSupervisorDiscovery(raw)).toThrow();
 });
 test("discovery limits are maxima: a server may advertise lower bounds and disable context refs and attachments with 0", async () => {
@@ -39,7 +45,7 @@ test("discovery limits are maxima: a server may advertise lower bounds and disab
   await expect(freezeSupervisorMessage(discovery.conversation, supervisorActor, "x".repeat(1025), { limits: lower.limits })).rejects.toThrow();
 });
 test("history accepts an available runtime and echoes human context refs and attachment descriptors", async () => {
-  const runtime = { state: "available", binding: { actor_id: supervisorId(7), generation: 1, session_id: supervisorId(8) }, reason: "central_session_active" } as const;
+  const runtime = { state: "available", binding: { session_id: supervisorId(8), instance_id: supervisorId(9), phase: "running" }, reason: "central_session_active" } as const;
   const context = [{ type: "task", id: supervisorId(30), revision: "3" }, { type: "project", id: supervisorId(31), revision: null }] as const;
   const attachments = [{ id: supervisorId(40), name: "notes.md", media_type: "text/markdown", size_bytes: 12, digest: textDigest("x") }] as const;
   const item = { ...supervisorMessage(1), context, attachments } as never;
@@ -63,11 +69,13 @@ test("not-queued receipts may report attachment_unavailable; receipts never carr
   const receipt = { ...supervisorReceipt(frozen.bytes, "not_queued"), reason: "attachment_unavailable" as const };
   expect(adaptSupervisorReceipt(receipt, expected).reason).toBe("attachment_unavailable");
   expect(() => adaptSupervisorReceipt({ ...receipt, reason: "attachment_missing" }, expected)).toThrow();
-  expect(() => adaptSupervisorReceipt({ ...receipt, runtime: { state: "available", binding: { actor_id: supervisorId(7), generation: 1, session_id: supervisorId(8) }, reason: "central_session_active" } }, expected)).toThrow();
+  expect(() => adaptSupervisorReceipt({ ...receipt, runtime: { state: "available", binding: { session_id: supervisorId(8), instance_id: supervisorId(9), phase: "running" }, reason: "central_session_active" } }, expected)).toThrow();
 });
-test("supervisor replies on A.R cursors validate optional attachments", async () => {
+test("supervisor posts on A.R cursors require their attachments array and validate its items", async () => {
   const reply = supervisorReplyFixture();
-  await expect(adaptSupervisorHistory(supervisorHistory([supervisorMessage(1), { ...reply, attachments: [] }] as never, { through_cursor: "1" }), discovery.conversation)).resolves.toMatchObject({ items: [{ cursor: "1" }, { cursor: "1.1", attachments: [] }] });
+  await expect(adaptSupervisorHistory(supervisorHistory([supervisorMessage(1), reply], { through_cursor: "1" }), discovery.conversation)).resolves.toMatchObject({ items: [{ cursor: "1" }, { cursor: "1.1", attachments: [] }] });
+  const { attachments: _none, ...bare } = reply as SupervisorMessage & { attachments: unknown[] };
+  await expect(adaptSupervisorHistory(supervisorHistory([bare] as never, { through_cursor: "1" }), discovery.conversation)).rejects.toThrow();
   const receipt = { type: "action_receipt", message_id: reply.message_id, operation_id: supervisorId(60), kind: "task.create", project_id: supervisorId(61), project_revision: "2", created_task_ids: [supervisorId(62)], created_edge_ids: [], receipt_refs: [{ type: "task", id: supervisorId(62) }], request_digest: textDigest("r") };
   await expect(adaptSupervisorHistory(supervisorHistory([{ ...reply, attachments: [receipt] }] as never, { through_cursor: "1" }), discovery.conversation)).resolves.toMatchObject({ items: [{ attachments: [receipt] }] });
   for (const attachments of [[receipt, receipt], [{ ...receipt, message_id: supervisorId(1) }], [{ ...receipt, created_task_ids: [] }], [{ ...receipt, type: "file" }]])
@@ -98,12 +106,16 @@ test("history merging refuses changed or aliased records instead of replacing in
   expect(() => mergeSupervisorMessages([first], [{ ...supervisorMessage(2), cursor: first.cursor }])).toThrow();
 });
 
-test("renders F1b replies with composite cursors and permits delivery evidence to advance", async () => {
+test("posts read on composite cursors without dispatch; per-turn reply and delivery fields fail the read", async () => {
   const human = supervisorMessage(1);
-  const body = "Actual supervisor reply";
-  const reply = { ...supervisorMessage(2, body), cursor: "1.1", author: { kind: "supervisor", actor_id: supervisorId(8), generation: 1, session_id: supervisorId(9) }, dispatch: { dispatch_id: supervisorId(10), host_operation_id: supervisorId(11), batch_digest: "a".repeat(64) } };
-  const history = supervisorHistory([human, reply] as never, { through_cursor: "1", has_more: true, next_cursor: "1.1", direction: "forward" });
+  const reply = supervisorReplyFixture(1, 1, "Actual supervisor post");
+  const history = supervisorHistory([human, reply], { through_cursor: "1", has_more: true, next_cursor: "1.1", direction: "forward" });
   await expect(adaptSupervisorHistory(history, discovery.conversation, { after: "0" })).resolves.toMatchObject({ next_cursor: "1.1" });
-  await expect(adaptSupervisorHistory(supervisorHistory([reply] as never, { through_cursor: "1" }), discovery.conversation, { before: "1.2" })).resolves.toMatchObject({ items: [reply] });
-  expect(mergeSupervisorMessages([human], [{ ...human, host_delivery: "delivered" } as never])[0]?.host_delivery).toBe("delivered");
+  await expect(adaptSupervisorHistory(supervisorHistory([reply], { through_cursor: "1" }), discovery.conversation, { before: "1.2" })).resolves.toMatchObject({ items: [reply] });
+  // Retained turn replies were migrated to posts and keep their original generation.
+  const migrated = { ...reply, author: { ...reply.author, generation: 3 } };
+  await expect(adaptSupervisorHistory(supervisorHistory([migrated] as never, { through_cursor: "1" }), discovery.conversation)).resolves.toMatchObject({ items: [{ author: { generation: 3 } }] });
+  const dispatch = { dispatch_id: supervisorId(10), host_operation_id: supervisorId(11), batch_digest: "a".repeat(64) };
+  for (const item of [{ ...reply, dispatch }, { ...reply, author: { ...reply.author, generation: -1 } }, { ...reply, author: { ...reply.author, generation: 1025 } }, { ...human, host_delivery: "delivered" }, { ...reply, host_delivery: "pending" }])
+    await expect(adaptSupervisorHistory(supervisorHistory([item] as never, { through_cursor: "1" }), discovery.conversation)).rejects.toThrow();
 });
