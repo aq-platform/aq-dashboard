@@ -181,7 +181,7 @@ function ConversationControls({ view }: { view: Presentation }) {
     </>
   );
 }
-const compactRoutes = new Set(["/agents", "/agents/swarm", "/agents/history"]);
+const compactRoutes = new Set(["/agents", "/agents/swarm", "/agents/terminals", "/agents/history"]);
 /** One mounted conversation owns messages, immutable sends, draft and reading position. */
 export function SupervisorWorkspace({ children }: { children: ReactNode }) {
   const view = usePresentation();
