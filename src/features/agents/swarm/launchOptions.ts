@@ -1,9 +1,9 @@
-import { launchProfileKey, type ManualFleet } from "./manualFleet";
+import { launchProfileKey, servesProject, type ManualFleet } from "./manualFleet";
 
 type Worker = ManualFleet["workers"][number];
 export function workerProjects(fleet: ManualFleet | undefined, worker?: Worker) {
   if (!fleet || !worker) return [];
-  return fleet.projects.filter(project => worker.repositories.includes(project.repository_id));
+  return fleet.projects.filter(project => servesProject(worker, project));
 }
 
 export function launchOptions(fleet: ManualFleet | undefined, worker: Worker | undefined, selected: { provider: string; profile: string }) {

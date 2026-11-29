@@ -107,6 +107,7 @@ test('a running attempt is a live tmux attach on the host shell path: wheel and 
     act(() => mocks.onData?.('\x1b[<64;37;5M'));
     expect(mocks.sendInput).toHaveBeenCalledExactlyOnceWith(new TextEncoder().encode('\x1b[<64;37;5M'));
     expect(screen.getByText('Live tmux session')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Repaint' })).toBeVisible();
   } finally { unmount(); client.clear(); }
 });
 
@@ -117,5 +118,22 @@ test('a character whose UTF-8 bytes arrive in two output frames is rendered whol
   try {
     await act(async () => { await mocks.write?.(Uint8Array.of(0x41, 0xe2, 0x80)); await mocks.write?.(Uint8Array.of(0x94, 0x42)); });
     expect(mocks.written.join('')).toBe('A\u2014B');
+  } finally { unmount(); client.clear(); }
+});
+
+test('a caller that hosts the repaint control gets it instead of the footer button', async () => {
+  mocks.repaint.mockClear();
+  const hosted: Array<(() => void) | null> = [];
+  const onRepaint = (repaint: (() => void) | null) => { hosted.push(repaint); };
+  const client = new QueryClient();
+  const { unmount } = render(<QueryClientProvider client={client}><InteractiveTerminal terminalId="shell-1" name="Shell" hostShell onRepaint={onRepaint} /></QueryClientProvider>);
+  try {
+    await waitFor(() => expect(mocks.state).toBeDefined());
+    act(() => mocks.state?.({ message: 'Connected', connected: true, controlling: true, canControl: true, paused: false, canRepaint: true }));
+    expect(screen.queryByRole('button', { name: 'Repaint' })).toBeNull();
+    act(() => hosted.at(-1)?.());
+    expect(mocks.repaint).toHaveBeenCalledOnce();
+    act(() => mocks.state?.({ message: 'Repainting terminal…', connected: true, controlling: false, canControl: true, paused: false, canRepaint: false }));
+    expect(hosted.at(-1)).toBeNull();
   } finally { unmount(); client.clear(); }
 });

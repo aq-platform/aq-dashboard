@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { adaptSwarm, type AgentView, type MachineView, type NodeView } from "../../../api/adapters/swarm";
 import { demoSwarm } from "../../../mocks/swarm";
 import { buildSwarmGraph } from "./graph";
-import { mergeManual, type ManualFleet } from "./manualAgents";
+import { adaptManualFleet, mergeManual, type ManualFleet } from "./manualAgents";
+import { workerProjects } from "./launchOptions";
 import { agentState, clock, heldCount, holdingNodes, levelKey, levelLabel, machineShare, nodeBusy, nodeSlots, nodeStanding, outputActivity, overSlots, phaseParts, shownMachineState, slotCapacity, slotColumns, taskLabel, titleMissing, workerCounts, workerHeadline } from "./slots";
 
 const NOW = "2026-11-17T12:00:00.000Z";
@@ -44,6 +45,14 @@ describe("a slot an attempt holds", () => {
       slots: [{ node_id: node.id, project_id: project, slots: 4, revision: 1 }], projects: [{ id: project, name: "Fixture", repository_id: repo }], server_time_ms: Date.parse(NOW) };
     const merged = mergeManual(view, fleet, null, null).machines[1]!.nodes[0]!;
     expect(merged.slots).toMatchObject({ total: 4, occupied: 2, idle: 2, held: 2 });
+  });
+  it("reads today's fleet, whose workers report no repositories and a slot limit above eight", () => {
+    // The live 2026-11-29 shape: repositories come from the server's offer, and max_slots is a Setting.
+    const project = "20000000-0000-4000-8000-000000009001", repo = "20000000-0000-4000-8000-000000009002", node = "20000000-0000-4000-8000-000000009003";
+    const fleet = adaptManualFleet({ launch_profiles: [], sessions: [], server_time_ms: Date.parse(NOW),
+      workers: [{ node_id: node, max_slots: 12, providers: ["anthropic", "openai"], observed_at_ms: Date.parse(NOW) }],
+      slots: [{ node_id: node, project_id: project, slots: 8, revision: 17 }], projects: [{ id: project, name: "Fixture", repository_id: repo }] });
+    expect(workerProjects(fleet, fleet.workers[0]).map(p => p.id)).toEqual([project]);
   });
   it("is not counted twice when an older count is below the agents listed", () => {
     expect(heldCount(worker(2, 0, [agent(1)]))).toBe(0);

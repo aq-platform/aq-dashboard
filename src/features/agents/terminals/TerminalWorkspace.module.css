@@ -19,6 +19,7 @@
 .paneHead { padding:6px; flex-wrap:wrap; }
 .paneHead strong { flex:1; min-width:60px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .paneHead span { color:var(--color-text-secondary); font-size:12px; }
+.paneHead .iconButton { display:inline-grid; place-items:center; padding:5px; }
 .live { flex:1; min-height:0; display:flex; }
 .live[hidden] { display:none; }
 .live > section { flex:1; min-width:0; min-height:0; }
