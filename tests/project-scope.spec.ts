@@ -21,7 +21,7 @@ for (const vp of VIEWPORTS) {
 
     for (const path of ["/work", "/knowledge"]) {
       test(`${path} without projects.read explains instead of loading`, async ({ page }) => {
-        await page.goto(`${path}?scenario=projects-unlisted`);
+        await page.goto(`${path}?scenario=projects-unlisted${path === "/work" ? "&view=list" : ""}`);
         const main = page.locator("#content");
         const status = main.getByRole("status").filter({ hasText: "isn't offered" });
         await expect(status).toContainText("Project listing is not offered by this AQ server");

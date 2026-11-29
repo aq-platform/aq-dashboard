@@ -38,7 +38,13 @@ test("project Open follows a history-only page to find later open tasks", async 
 test("task search uses the project read and retains its URL",async()=>{
  const {router}=renderApp(`/work${scope}&view=list`);await screen.findByRole("list",{name:"Tasks"});await userEvent.type(screen.getByRole("searchbox",{name:"Search tasks"}),"No matching title{Enter}");await waitFor(()=>expect(router.state.location.search).toContain("q=No+matching+title"));expect(await screen.findByText("No records returned for this search.")).toBeVisible();
 });
-test("Work asks for a project on servers without the all-project capability",async()=>{renderApp("/work");expect(await screen.findByRole("heading",{name:"Choose a project"})).toBeVisible();});
+test("List asks for a project on servers without the all-project capability",async()=>{renderApp("/work?view=list");expect(await screen.findByRole("heading",{name:"Choose a project"})).toBeVisible();});
+test("bare Work opens Gantt without the all-project List capability",async()=>{
+ renderApp("/work");
+ expect(await screen.findByRole("region",{name:"Scrollable dependency tracks"})).toBeVisible();
+ expect(screen.getByRole("button",{name:"Gantt"})).toHaveAttribute("aria-pressed","true");
+ expect(screen.queryByRole("heading",{name:"Choose a project"})).toBeNull();
+});
 
 function enableAllProjects() {
   const capabilities = [...bootstrap.data.capabilities,

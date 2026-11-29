@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// WK-F: Work on phone is list-first and the dependency graph is a dedicated full-viewport view.
+// WK-F: the explicit List view on phone and the dedicated full-viewport dependency graph.
 const PROJECT = "00000000-0000-0000-0000-000000000001";
 const APPROVE = "00000000-0000-0000-0000-000000000104";
 const LIST = `/work?scope=project:${PROJECT}`;
@@ -17,7 +17,7 @@ async function evidence(page: Page, name: string) { if (EVIDENCE) await page.scr
 test.describe("phone 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("list is first: the first task row is in the viewport above the bottom nav", async ({ page }) => {
+  test("List keeps the first task row in the viewport above the bottom nav", async ({ page }) => {
     await page.goto(`${LIST}&view=list`);
     const first = page.getByRole("list", { name: "Tasks" }).locator("li").first();
     await expect(first).toBeInViewport();
@@ -74,7 +74,7 @@ test.describe("desktop 1440x900", () => {
   test("list and inline graph keep the desktop workspace", async ({ page }) => {
     await page.goto(`${LIST}&view=list`);
     await expect(page.getByRole("list", { name: "Tasks" }).locator("li").first()).toBeInViewport();
-    // Desktop keeps the WK-D header (reference 02): title, List | Graph and the state chips inline, no phone graph view.
+    // Desktop keeps the WK-D header (reference 02): title, Gantt | List and the state chips inline, no phone graph view.
     await expect(page.getByRole("navigation", { name: "Work view" }).getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("group", { name: "Task state" })).toBeVisible();
     await evidence(page, "work-list-desktop");

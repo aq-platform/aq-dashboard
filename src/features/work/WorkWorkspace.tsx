@@ -43,8 +43,9 @@ function allProjectsWorkspace({ action, id, params, allProjects }: {
   action?: ReactNode; id?: string; params: URLSearchParams; allProjects: boolean;
 }) {
   const taskProject = params.get("taskProject");
-  // The default gantt needs the all-project read and a project for any task link; an explicit view=gantt is always honoured.
-  const defaultGantt = allProjects && (!id || validGraphId(taskProject));
+  // Gantt reads through the project graph APIs, independently of the all-project List capability.
+  // A task link still needs its project; an explicit view=gantt is always honoured.
+  const defaultGantt = !id || validGraphId(taskProject);
   if (workViewOf(params) === "gantt" && (params.has("view") || defaultGantt)) {
     const selected = validGraphId(id) && validGraphId(taskProject) ? id : undefined;
     return <TaskWorkspace key="all" id={selected} detailProject={selected ? taskProject! : undefined} action={action}/>;
