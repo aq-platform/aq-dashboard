@@ -141,8 +141,14 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
     return socket?.readyState === WebSocket.OPEN ? socket : null;
   }
 
+  function sendEscape() {
+    if (!readOnly) activeSocket()?.send(fixed ? JSON.stringify({ kind: 'escape' }) : Uint8Array.of(0x1b));
+  }
+
   function sendInput(bytes: Uint8Array) {
     if (readOnly || !bytes.length) return;
+    // An attempt takes Escape as its own key, never as a byte an escape sequence could begin with.
+    if (fixed && bytes.length === 1 && bytes[0] === 0x1b) { sendEscape(); return; }
     const ws = activeSocket();
     if (!ws) return;
     if (ws.bufferedAmount + bytes.length > INPUT_BOUND) { freeze('Terminal input connection fell behind — reconnect'); return; }
@@ -156,9 +162,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
     async takeControl() { /* Explicit reconnect constructs a new fenced attachment. */ },
     async release() { paused = true; connected = false; socket?.close(); },
     sendInput,
-    sendEscape() {
-      if (!readOnly) activeSocket()?.send(fixed ? JSON.stringify({ kind: 'escape' }) : Uint8Array.of(0x1b));
-    },
+    sendEscape,
     resize(c: number, r: number) {
       if (readOnly || ![c, r].every(Number.isFinite)) return;
       columns = Math.max(2, Math.min(500, Math.round(c)));
