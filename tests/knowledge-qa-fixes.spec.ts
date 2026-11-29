@@ -57,14 +57,16 @@ for (const vp of VIEWPORTS) {
     test("library filters survive a reload", async ({ page }) => {
       await page.goto(`/knowledge?scope=project:${project}`);
       await expect(page.getByRole("list", { name: "Knowledge records" })).toBeVisible({ timeout: 30_000 });
-      // Each change rewrites the URL; wait for it before the next so one navigation cannot overwrite another.
-      await page.getByRole("combobox", { name: /lifecycle/i }).selectOption("all");
-      await expect(page).toHaveURL(/lifecycle=all/);
-      await page.getByRole("combobox", { name: /verification/i }).selectOption("unverified");
-      await expect(page).toHaveURL(/verification=unverified/);
-      await page.getByRole("combobox", { name: /sort/i }).selectOption("title");
-      await expect(page).toHaveURL(/sort=title/);
-      await expect(page).toHaveURL(/lifecycle=all/); await expect(page).toHaveURL(/verification=unverified/);
+      // Dispatch in one browser task: no navigation or rendering wait between edits.
+      await page.evaluate(() => {
+        for (const [name, value] of [["Lifecycle", "all"], ["Verification", "unverified"], ["Sort records", "title"]]) {
+          const label = Array.from(document.querySelectorAll("label")).find(label => label.textContent?.includes(name!))!;
+          const select = label.querySelector("select")!;
+          select.value = value!;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+      await expect(page).toHaveURL(/lifecycle=all/); await expect(page).toHaveURL(/verification=unverified/); await expect(page).toHaveURL(/sort=title/);
       await page.reload();
       await expect(page.getByRole("combobox", { name: /lifecycle/i })).toHaveValue("all", { timeout: 30_000 });
       await expect(page.getByRole("combobox", { name: /verification/i })).toHaveValue("unverified");
