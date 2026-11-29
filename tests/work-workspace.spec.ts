@@ -16,7 +16,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("state chip filters rows from the URL and survives reload", async ({ page }) => {
-      await page.goto(`/work?${scope}&state=draft`);
+      await page.goto(`/work?${scope}&view=list&state=draft`);
       const rows = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
       await expect(rows).toHaveCount(2);
       // One line per task; the status is the bullet's accessible name (spec 0004 item 16).
@@ -33,7 +33,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("rows never repeat a word or show knowledge verification", async ({ page }) => {
-      await page.goto(`/work?${scope}`);
+      await page.goto(`/work?${scope}&view=list`);
       const rows = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
       await expect(rows).toHaveCount(7);
       for (const text of await rows.allTextContents()) {

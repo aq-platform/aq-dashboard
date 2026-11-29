@@ -32,7 +32,7 @@ const classes = (...names: (string | undefined | false)[]) => names.filter(Boole
 /** Links out of the inspector open in list mode: graph view, graph root and Expand are inspector context only. */
 export function listSearch(search: string) {
   const params = new URLSearchParams(search);
-  params.delete("view"); params.delete("root"); params.delete("focus");
+  params.set("view", "list"); params.delete("root"); params.delete("focus");
   const value = params.toString();
   return value ? `?${value}` : "";
 }

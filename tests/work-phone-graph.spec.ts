@@ -18,7 +18,7 @@ test.describe("phone 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("list is first: the first task row is in the viewport above the bottom nav", async ({ page }) => {
-    await page.goto(LIST);
+    await page.goto(`${LIST}&view=list`);
     const first = page.getByRole("list", { name: "Tasks" }).locator("li").first();
     await expect(first).toBeInViewport();
     const box = (await first.boundingBox())!;
@@ -72,7 +72,7 @@ test.describe("desktop 1440x900", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("list and inline graph keep the desktop workspace", async ({ page }) => {
-    await page.goto(LIST);
+    await page.goto(`${LIST}&view=list`);
     await expect(page.getByRole("list", { name: "Tasks" }).locator("li").first()).toBeInViewport();
     // Desktop keeps the WK-D header (reference 02): title, List | Graph and the state chips inline, no phone graph view.
     await expect(page.getByRole("navigation", { name: "Work view" }).getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
