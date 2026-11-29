@@ -1,5 +1,5 @@
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import type { ReactNode } from "react";
-import { useSearchParams } from "react-router";
 import { GRAPH_MAX_PAGES, GRAPH_PAGE_SIZE, mergeGraphPages, validGraphId, type GraphNode } from "../../api/adapters/humanGraph";
 import { useGraphList } from "../../api/humanGraphReads";
 import { GANTT_POLL_MS } from "./gantt/ganttData";
@@ -38,7 +38,7 @@ function useInspectedTask({ project = "", id = "", gantt }: { project?: string; 
 }
 
 export function useTaskWorkspaceModel({ project, detailProject = project, id }: WorkSpaceProps) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLatestSearchParams();
   const { q, state, graph, gantt, openOnly } = viewFilters(params);
   const query = useGraphList(gantt ? "" : project ?? "", "task", q, openOnly);
   const { rows, mergeError } = mergedRows(query, openOnly);

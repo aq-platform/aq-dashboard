@@ -1,5 +1,5 @@
+import { useLatestSearchParams } from "./useLatestSearchParams";
 import { useCallback } from "react";
-import { useSearchParams } from "react-router";
 import type { Scope } from "../api/wire/proposed";
 
 const PREFIX = "project:";
@@ -22,7 +22,7 @@ export function scopeSearch(scope: Scope): string {
 }
 
 export function useScope() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLatestSearchParams();
   const scope = parseScope(params.get("scope"));
   const setScope = useCallback(
     (next: Scope) =>

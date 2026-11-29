@@ -1,6 +1,7 @@
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import {useEffect,useRef,useState,type KeyboardEvent,type ReactNode} from "react";
 import {useInfiniteQuery} from "@tanstack/react-query";
-import {Link,useParams,useSearchParams} from "react-router";
+import {Link,useParams} from "react-router";
 import {apiGet,ApiError} from "../../api/client";
 import {viewScoped,adaptResultsFeed,adaptResultDetail,mediaBinding,type ResultDetail} from "../../api/adapters/resultsFeedback";
 import {ContractError} from "../../api/adapters/contract";
@@ -44,7 +45,7 @@ function feedFilters(params:URLSearchParams){
 }
 const reading=new Map<string,number>();
 export function Results(){
- const [scope,setScope]=useScope(),[params,setParams]=useSearchParams(),{resultId,revision}=useParams(),{queryContext,bootstrap}=useSession(),projects=useProjects();
+ const [scope,setScope]=useScope(),[params,setParams]=useLatestSearchParams(),{resultId,revision}=useParams(),{queryContext,bootstrap}=useSession(),projects=useProjects();
  const [checking,setChecking]=useState(false),check=useRef<()=>void>(()=>undefined);
  if(!bootstrap.capability("results.read").enabled)return <p>{capReason(bootstrap.capability("results.read"))}</p>;
  const f=feedFilters(params),exact=!!(resultId&&revision);
@@ -56,7 +57,7 @@ export function Results(){
  </div>;
 }
 function Feed({scope,checking,onChecking:setChecking,checkRef}:{scope:Scope;checking:boolean;onChecking(value:boolean):void;checkRef:{current:()=>void}}){
- const {queryContext}=useSession(),{resultId,revision}=useParams(),[params]=useSearchParams(),projects=useProjects();
+ const {queryContext}=useSession(),{resultId,revision}=useParams(),[params]=useLatestSearchParams(),projects=useProjects();
  const {mode,task,media,since,until,range}=feedFilters(params),project=scope.kind==="project"?scope.project_id:undefined;
  const exact=resultId&&revision?{id:resultId,revision}:undefined,malformed=!!exact&&(!UUID.test(exact.id)||!REVISION.test(exact.revision));
  const [selected,setSelected]=useState<string|null>(null),[panelOpen,setPanelOpen]=useState(true),[sheet,setSheet]=useState(false),[drafts,setDrafts]=useState<{detail:ResultDetail;comment?:string;open:boolean}[]>([]),[arrivals,setArrivals]=useState(false),[checkError,setCheckError]=useState<string|null>(null);
