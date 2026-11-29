@@ -50,6 +50,9 @@ export interface TerminalPaneProps {
   hostShell?: boolean;
   /** A queued attempt's live tmux attach, resolved by `InteractiveTerminal`: it takes the host shell's path. */
   attemptId?: string;
+  /** Receives the repaint action while one is offered (null otherwise); the caller then shows
+   * the control in its own header instead of the footer. Pass a stable callback. */
+  onRepaint?: (repaint: (() => void) | null) => void;
   /** Freeze input after lifecycle completion without remounting the observed screen. */
   inputEnabled?: boolean;
   compact?: boolean;
@@ -69,7 +72,7 @@ export function InteractiveTerminal(props: TerminalPaneProps) {
   return <TerminalPane key={`${props.terminalId}:${c.principalId}:${c.authorizationRevision}:${c.contractVersion}:${attemptId ?? ''}`} {...props} attemptId={attemptId} />;
 }
 /** The pane reports `data-cols` (rendered) and `data-fit-cols` (what its width fits, before the 80-column floor). */
-function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, attemptId, inputEnabled = true, compact = false }: TerminalPaneProps) {
+function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, attemptId, onRepaint, inputEnabled = true, compact = false }: TerminalPaneProps) {
   const { bootstrap, queryContext } = useSession();
   const queryClient = useQueryClient();
   const controlCapability = bootstrap.capability('terminal.control'), allowControl = manual || hostShell || controlCapability.enabled;
@@ -230,6 +233,11 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       relayout.current();
     }
   }, [fixed, fontSize]);
+  useEffect(() => {
+    if (!onRepaint) return;
+    onRepaint(state.canRepaint ? () => connection.current?.repaint?.() : null);
+    return () => onRepaint(null);
+  }, [onRepaint, state.canRepaint]);
   // Keys become active after the interactive connection is acknowledged.
   const keyBar = phone && state.controlling;
   const updateKeyFade = useCallback(() => {
@@ -309,7 +317,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       {!compact && !phone && panHint && <div className={styles.view}>{panHint}</div>}
       <footer className={styles.footer}>
         {/* Reference 08 order: Output · Progress · ● Connected. */}
-        {state.canRepaint && <ActionButton onClick={() => connection.current?.repaint?.()}>Repaint</ActionButton>}
+        {state.canRepaint && !onRepaint && <ActionButton onClick={() => connection.current?.repaint?.()}>Repaint</ActionButton>}
         {!compact && <span>{state.outputObservedAtMs && now !== null ? `Output ${formatAge(new Date(now).toISOString(), new Date(state.outputObservedAtMs).toISOString())}` : 'Output unavailable'}</span>}
         {!compact && !manual&&!hostShell&&<span>Progress unavailable</span>}
         <span className={styles.connection} data-phase={phase}><span className={styles.dot} aria-hidden="true" />{!inputEnabled ? 'Ended' : phase === 'connected' ? 'Connected' : phase === 'connecting' ? 'Connecting' : 'Disconnected'}</span>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { apiGet, apiSend, ApiError, isProtectedReadFailure } from "../../../api/client";
@@ -124,6 +124,14 @@ function useFleetActions(data: ManualFleet | undefined, drafts: ReturnType<typeo
   return { launch, stop, setSlots };
 }
 
+/** A query that never succeeded goes back to pending, without its error, on every 1 s
+ * refetch; keep the last outcome until the next one settles so the page does not flash. */
+function useSettledError(read: { error: unknown; isFetching: boolean; data: unknown }) {
+  const settled = useRef<unknown>(null);
+  if (!read.isFetching || read.data !== undefined) settled.current = read.error;
+  return settled.current;
+}
+
 export function ManualAgentsProvider({ children }: { children: ReactNode }) {
   const [params] = useSearchParams();
   const scope = params.get("scope");
@@ -133,5 +141,6 @@ export function ManualAgentsProvider({ children }: { children: ReactNode }) {
   const actions = useFleetActions(read.data, drafts);
   const visible = drafts.outstanding.filter(draft => !project || draft.project_id === project);
   const fleet = read.data && !isProtectedReadFailure(read.error) ? { ...read.data, sessions: [...read.data.sessions, ...visible] } : undefined;
-  return <Context value={{ fleet, project, error: read.error, ...actions }}>{children}</Context>;
+  const error = useSettledError(read);
+  return <Context value={{ fleet, project, error, ...actions }}>{children}</Context>;
 }

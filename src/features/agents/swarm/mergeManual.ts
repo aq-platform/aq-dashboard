@@ -1,5 +1,5 @@
 import type { AgentView, MachineView, NodeView, SwarmView } from "../../../api/adapters/swarm";
-import type { ManualFleet, ManualAgent } from "./manualFleet";
+import { servesProject, type ManualFleet, type ManualAgent } from "./manualFleet";
 
 type Report = ManualFleet["workers"][number];
 type Snapshot = { fleet: ManualFleet; project: string | null; selected: string | null; now: number };
@@ -7,7 +7,7 @@ type Snapshot = { fleet: ManualFleet; project: string | null; selected: string |
 export function capacity(fleet: ManualFleet, node: string, project: string) {
   const item = fleet.projects.find(p => p.id === project);
   const worker = fleet.workers.find(w => w.node_id === node);
-  if (!item || !worker?.repositories.includes(item.repository_id)) return 0;
+  if (!item || !worker || !servesProject(worker, item)) return 0;
   const slot = fleet.slots.find(s => s.node_id === node && s.project_id === project);
   return Math.min(worker.max_slots, slot?.slots ?? 1);
 }
