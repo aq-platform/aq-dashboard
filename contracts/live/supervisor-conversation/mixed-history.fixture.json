@@ -11,7 +11,7 @@
     "reason": "central_runtime_not_connected"
   },
   "direction": "backward",
-  "through_cursor": "1",
+  "through_cursor": "2",
   "items": [
     {
       "message_id": "00000000-0000-4000-8000-000000000030",
@@ -37,12 +37,67 @@
       "author": {
         "kind": "supervisor",
         "actor_id": "00000000-0000-4000-8000-000000000007",
-        "generation": 0,
+        "generation": 3,
         "session_id": "00000000-0000-4000-8000-000000000008"
       },
-      "body": "[Fixture] I received your message.",
-      "body_digest": "sha256:8daf0c5a58097ff9141f37df1cac4b177c01b8eef13bd14b8bce7be1c805fbae",
-      "created_at_ms": 1793511000000,
+      "body": "[Fixture] Backfilled per-turn reply: I created the follow-up task.",
+      "body_digest": "sha256:3be791e02ab9d4ca216e6176bebac88f0e2c0e0a3029d8b4e89fa4b25ee64c70",
+      "created_at_ms": 1793511001000,
+      "logical_admission": "queued",
+      "host_delivery": "not_attempted",
+      "agent_receipt": null,
+      "attachments": [
+        {
+          "type": "action_receipt",
+          "message_id": "00000000-0000-4000-8000-000000000031",
+          "operation_id": "00000000-0000-4000-8000-000000000040",
+          "kind": "task.create",
+          "project_id": "00000000-0000-4000-8000-000000000041",
+          "project_revision": "2",
+          "created_task_ids": [
+            "00000000-0000-4000-8000-000000000042"
+          ],
+          "created_edge_ids": [],
+          "receipt_refs": [
+            {
+              "type": "task",
+              "id": "00000000-0000-4000-8000-000000000042"
+            }
+          ],
+          "request_digest": "sha256:c3e660fdc0c9b680a9557f4d20cded410b698e61690746d20dfa3dd37c595be5"
+        }
+      ]
+    },
+    {
+      "message_id": "00000000-0000-4000-8000-000000000032",
+      "thread_id": "00000000-0000-0000-0000-000000000001",
+      "conversation_id": "00000000-0000-0000-0000-000000000001",
+      "cursor": "2",
+      "author": {
+        "kind": "human",
+        "user_id": "00000000-0000-4000-8000-000000000004"
+      },
+      "body": "[Fixture] Thanks. What is still blocked?",
+      "body_digest": "sha256:6cbc2a4aa1355d54fc3a01ffb57335159f80edd05c7910eb48f617027fc5d6b5",
+      "created_at_ms": 1793511002000,
+      "logical_admission": "queued",
+      "host_delivery": "not_attempted",
+      "agent_receipt": null
+    },
+    {
+      "message_id": "00000000-0000-4000-8000-000000000033",
+      "thread_id": "00000000-0000-0000-0000-000000000001",
+      "conversation_id": "00000000-0000-0000-0000-000000000001",
+      "cursor": "2.2",
+      "author": {
+        "kind": "supervisor",
+        "actor_id": "00000000-0000-4000-8000-000000000017",
+        "generation": 0,
+        "session_id": "00000000-0000-4000-8000-000000000018"
+      },
+      "body": "[Fixture] New supervisor.post: nothing is blocked.",
+      "body_digest": "sha256:1c74e5f11f786eaeb878f6d3dc023b595d41ffe313ff0de1d6603404619b5356",
+      "created_at_ms": 1793511003000,
       "logical_admission": "queued",
       "host_delivery": "not_attempted",
       "agent_receipt": null,

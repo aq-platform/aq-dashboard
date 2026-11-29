@@ -1,10 +1,10 @@
 {
   "repository": "aq-server",
-  "commit": "194f8d581c3aaf9b69d3cb78b81cfdc5f25bf012",
+  "commit": "eb523372faa8d82c0905f3f4c44ad7a02df6d3b7",
   "path": "protocol/human-supervisor-conversation/v1/schema.json",
   "sha256": "f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28",
-  "note": "Long-running supervisor cutover (aq-server P12, local branch p12-takeover replacing PR #373). Supervisor items are supervisor.post posts: no dispatch, attachments always present, author generation 0 (migrated turn replies keep their original generation). Every item's host_delivery is not_attempted. Available runtime binds the persistent session {session_id, instance_id, phase: starting|running|restarting}; idle/central_service_ready and unavailable are unchanged; receipts keep the unavailable snapshot. The dashboard reads only the post-cutover shapes; the schema's historical oneOf binding and optional dispatch are deliberately not accepted.",
-  "fixture_note": "mixed-history.fixture.json is a dashboard-authored, visibly labelled deterministic fixture derived from the pinned schema; it is not a live reply or an owner-supplied example.",
+  "note": "Long-running supervisor cutover (aq-server P12, aq-server PR #378; the wire contract and schema are unchanged from p12-takeover 194f8d58, where the captures were made). Supervisor items are supervisor.post posts: no dispatch, attachments always present, author generation 0 (migrated turn replies keep their original generation). Every item's host_delivery is not_attempted. Available runtime binds the persistent session {session_id, instance_id, phase: starting|running|restarting}; idle/central_service_ready and unavailable are unchanged; receipts keep the unavailable snapshot. The dashboard reads only the post-cutover shapes; the schema's historical oneOf binding and optional dispatch are deliberately not accepted.",
+  "fixture_note": "mixed-history.fixture.json is a dashboard-authored, visibly labelled deterministic fixture in the post-cutover shape: owner message, a backfilled per-turn reply (old central actor/session, generation 3, one action_receipt attachment), owner message, a new supervisor.post (session-controller actor, generation 0, empty attachments). It is not a live reply.",
   "f2_fixture": {
     "repository": "aq-server",
     "commit": "09ee5e98e1c6ec20e80b039b8c480ea3bf8d6590",
@@ -12,7 +12,7 @@
     "sha256": "1a500b4b6dd36be565307e55e4ff59bd56c54801c806a51df99a9abe6020a32a",
     "note": "fixture pinned at the earlier commit; unchanged"
   },
-  "branch": "p12-takeover",
+  "branch": "aq-server PR #378 (p12 cutover)",
   "examples": [
     "attachment-error.example.json",
     "attachment-upload.example.json",

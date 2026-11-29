@@ -1,5 +1,5 @@
 import { ContractError, isRecord, nullable, optional, timestampMs } from "./contract";
-/** human-supervisor-conversation-1 after the long-running supervisor cutover, pinned to aq-server schema digest sha256:f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28 (p12-takeover 194f8d58). */
+/** human-supervisor-conversation-1 after the long-running supervisor cutover, pinned to aq-server schema digest sha256:f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28 (aq-server PR #378, eb523372). */
 export const SUPERVISOR_CONTRACT = "human-supervisor-conversation-1";
 export type Conversation = { id: string; revision: string; label: string };
 type UnavailableRuntime = { state: "unavailable"; binding: null; reason: "central_runtime_not_connected" };

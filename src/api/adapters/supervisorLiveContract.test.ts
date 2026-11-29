@@ -26,15 +26,15 @@ test("consumes the frozen API07 public examples including independent canonical 
   } finally { vi.unstubAllGlobals(); }
 });
 
-test("schema-derived labelled fixture reads an owner message and a supervisor post without dispatch", async () => {
+test("labelled mixed fixture reads backfilled per-turn replies and new posts in one history, neither with dispatch", async () => {
   vi.stubGlobal("crypto", webcrypto);
   try {
     const discovery = adaptSupervisorDiscovery(rawDiscovery);
     const history = await adaptSupervisorHistory(rawMixed, discovery.conversation);
-    expect(history.items.map(item => item.cursor)).toEqual(["1", "1.1"]);
-    expect(history.items[0]).toMatchObject({ host_delivery: "not_attempted" });
-    expect(history.items[1]).toMatchObject({ author: { kind: "supervisor", generation: 0 }, attachments: [] });
-    expect(history.items[1]).not.toHaveProperty("dispatch");
+    expect(history.items.map(item => [item.cursor, item.author.kind])).toEqual([["1", "human"], ["1.1", "supervisor"], ["2", "human"], ["2.2", "supervisor"]]);
+    expect(history.items.every(item => item.host_delivery === "not_attempted" && !("dispatch" in item))).toBe(true);
+    expect(history.items[1]).toMatchObject({ author: { generation: 3 }, attachments: [{ type: "action_receipt" }] });
+    expect(history.items[3]).toMatchObject({ author: { generation: 0 }, attachments: [] });
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -73,7 +73,7 @@ test("consumes the published attachment history: A.R reply with proposed draft a
 test("the pinned schema.json matches the digest recorded in source.json", () => {
   const dir = "contracts/live/supervisor-conversation/";
   const source = JSON.parse(readFileSync(`${dir}source.json`, "utf8")) as { commit: string; sha256: string };
-  expect(source.commit).toBe("194f8d581c3aaf9b69d3cb78b81cfdc5f25bf012");
+  expect(source.commit).toBe("eb523372faa8d82c0905f3f4c44ad7a02df6d3b7");
   expect(createHash("sha256").update(readFileSync(`${dir}schema.json`)).digest("hex")).toBe(source.sha256);
   expect(source.sha256).toBe("f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28");
 });

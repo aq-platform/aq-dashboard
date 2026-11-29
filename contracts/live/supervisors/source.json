@@ -1,7 +1,7 @@
 {
   "repository": "aq-server",
-  "commit": "194f8d581c3aaf9b69d3cb78b81cfdc5f25bf012",
-  "branch": "p12-takeover",
+  "commit": "eb523372faa8d82c0905f3f4c44ad7a02df6d3b7",
+  "branch": "aq-server PR #378 (p12 cutover)",
   "path": "protocol/supervisors/v1/list.example.json",
   "note": "GET /api/supervisors with persistent sessions; the server checks it in it_dashboard::supervisor_turns::stream::list_matches_the_dashboard_contract. Phase is the session phase (starting, running, restarting, stopping, stopped, crashlooping) or unavailable for a stale heartbeat; generation is always null."
 }
