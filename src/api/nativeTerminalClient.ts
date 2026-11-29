@@ -1,5 +1,7 @@
 /** Queued attempts have a finite relay and, on the sandbox worker, a live tmux
- * viewer. When finite input is offered, it remains the keyboard authority. */
+ * viewer. An attempt without finite input is shown through its live tmux attach
+ * (`InteractiveTerminal` resolves that with `liveAttempt`); when finite input is
+ * offered, it remains the keyboard authority and the viewer only repaints. */
 import { adaptInteractiveInfo } from './adapters/terminalControl';
 import { sameTerminal } from './adapters/terminalTail';
 import { connectInteractiveTerminal, type TerminalConnection, type TerminalState } from './interactiveTerminalClient';
@@ -8,7 +10,7 @@ import { terminalJson } from './terminalClient';
 
 type Options = Parameters<typeof connectInteractiveTerminal>[0];
 interface NativeAttempt { id: string; finiteInput: boolean }
-const livePath = (attempt: NativeAttempt) => `/api/attempt-terminals/${attempt.id}/terminal`;
+export const attemptTerminalPath = (attemptId: string) => `/api/attempt-terminals/${attemptId}/terminal`;
 
 export async function liveAttempt(terminalId: string, signal: AbortSignal, expect?: Options['expect']): Promise<NativeAttempt | null> {
   try {
@@ -46,10 +48,6 @@ export function connectNativeTerminal(options: Options): TerminalConnection {
   void liveAttempt(options.terminalId, abort.signal, options.expect).then(selected => {
     if (abort.signal.aborted) return;
     attempt = selected;
-    if (attempt && !attempt.finiteInput) {
-      input = connectManualTerminal(options, livePath(attempt), 'attempt');
-      return;
-    }
     input = connectInteractiveTerminal({
       ...options,
       write: bytes => showingViewer ? Promise.resolve() : (finiteWrite = options.write(bytes)),
@@ -81,14 +79,13 @@ export function connectNativeTerminal(options: Options): TerminalConnection {
       ...options, initiallyPaused: false,
       reset: resetViewer,
       state: updateViewer,
-    }, livePath(target), 'attempt-watch');
+    }, attemptTerminalPath(target.id), 'attempt-watch');
     emit();
   }
 
   function repaint() {
     if (viewer) { viewer.repaint?.(); return; }
     if (attempt?.finiteInput) startViewer(attempt);
-    else input?.repaint?.();
   }
 
   const acceptsKeyboard = () => !showingViewer || viewerState?.canRepaint;
