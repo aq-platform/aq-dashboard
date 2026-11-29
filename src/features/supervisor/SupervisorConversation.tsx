@@ -21,7 +21,6 @@ import { useSupervisorAttachments } from "./useSupervisorAttachments";
 import styles from "./SupervisorConversation.module.css";
 
 const MAX_LOADED = 64;
-const deliveryText = { not_attempted: "Delivery not attempted", pending: "Host delivery pending", delivery_unknown: "Delivery unknown · do not resend", delivered: "Delivered to supervisor host · work not confirmed", not_delivered: "Host delivery failed" };
 const validDraft = (value: unknown): value is string => typeof value === "string";
 interface SupervisorConversationProps {
   presentation?: "full" | "dock";
@@ -227,7 +226,7 @@ export function SupervisorConversation({
       {messages.length >= MAX_LOADED && <p>Showing up to 64 loaded messages. <ActionButton disabled={historyBusy} onClick={() => { atBottom.current = true; void load("latest"); }}>Show latest messages</ActionButton></p>}
       {loaded && !historyError && messages.length === 0 && <p className={styles.empty}>No messages have been admitted to this conversation.</p>}
       <ol className={styles.messages} aria-label="Supervisor messages">
-        {messages.map(message => <ConversationMessage key={message.message_id} message={message} principalId={queryContext.principalId} full={full} />)}
+        {messages.map(message => <ConversationMessage key={message.message_id} message={message} principalId={queryContext.principalId} />)}
       </ol>
       {frozen && !messages.some(item => item.message_id === frozen.message) && <div className={styles.pending} data-message-id={frozen.message} tabIndex={-1}><p className={styles.body}>{JSON.parse(frozen.bytes).body}</p><MessageAttachments attachments={sentFiles}/><p role="status">{pendingMessageStatus(sending, receipt, settled)}</p></div>}
       {/* The marker stays in the reading flow, pinned to the history's bottom edge (§5). */}
@@ -293,26 +292,23 @@ function useConversationViewport(workspace: RefObject<HTMLElement | null>, prese
   }, [presentation, visible]);
 }
 
-function MessageDelivery({ message, full }: { message: SupervisorMessage; full: boolean }) {
-  if (message.author.kind === "supervisor") return <>Reply received</>;
-  if (full) return <>Queued · {deliveryText[message.host_delivery]}</>;
-  return <span className={styles.delivery} tabIndex={0}>
-    Queued<span className={styles.deliveryDetail}><span className={styles.separator}> · </span>{deliveryText[message.host_delivery]}</span>
-  </span>;
+/** The live session reads queued owner mail itself; history reports no per-message delivery. */
+function MessageDelivery({ message }: { message: SupervisorMessage }) {
+  return <>{message.author.kind === "supervisor" ? "Reply received" : "Queued"}</>;
 }
 
-function MessageMetadata({ message, principalId, full }: { message: SupervisorMessage; principalId: string; full: boolean }) {
+function MessageMetadata({ message, principalId }: { message: SupervisorMessage; principalId: string }) {
   const author = message.author.kind === "supervisor"
     ? "Supervisor"
     : message.author.user_id === principalId ? "You" : `Human ${message.author.user_id.slice(0, 8)}`;
   const createdAt = new Date(message.created_at_ms);
   return <p className={styles.metadata}>
-    {author}<span className={styles.timestamp}> · <time title={createdAt.toISOString()} dateTime={createdAt.toISOString()}>{createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></span> · <MessageDelivery message={message} full={full} />
+    {author}<span className={styles.timestamp}> · <time title={createdAt.toISOString()} dateTime={createdAt.toISOString()}>{createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></span> · <MessageDelivery message={message} />
   </p>;
 }
 
-function ConversationMessage({ message, principalId, full }: { message: SupervisorMessage; principalId: string; full: boolean }) {
-  const metadata = <MessageMetadata message={message} principalId={principalId} full={full} />;
+function ConversationMessage({ message, principalId }: { message: SupervisorMessage; principalId: string }) {
+  const metadata = <MessageMetadata message={message} principalId={principalId} />;
   return <li data-message-id={message.message_id} tabIndex={-1} className={styles.message} data-author={message.author.kind} data-own={message.author.kind === "human" && message.author.user_id === principalId}>
     {message.author.kind === "supervisor" ? <>
       {/* Supervisor replies carry the shared avatar mark and lead with who spoke, as in the reference. */}
