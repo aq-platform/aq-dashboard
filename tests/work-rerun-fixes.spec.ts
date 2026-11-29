@@ -75,7 +75,7 @@ test.describe("desktop", () => {
   test("WDR-01: reloading after a conflict keeps the other tab's edit and resubmits only this tab's change", async ({ page }) => {
     const tab2Body = "Mock-mode fixture mirroring design reference 02 (Work explorer). Not live AQ data.\n\nEdited in tab 2.";
     await actions(page, [{ disposition: "conflict", current: { task: "2" } }, { disposition: "confirmed" }], { task: id(0x104), body: tab2Body });
-    await page.goto(`/work/${id(0x104)}?${scope}`);
+    await page.goto(`/work/${id(0x104)}?${scope}&view=list`);
     await inspector(page).getByRole("button", { name: "Edit task" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit task" });
     await dialog.getByLabel("Acceptance criteria").fill("Tab 1 acceptance.");
@@ -102,7 +102,7 @@ test.describe("desktop", () => {
         return original(input, init);
       };
     }, { project });
-    await page.goto(`/work?${scope}`);
+    await page.goto(`/work?${scope}&view=list`);
     await page.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     const title = dialog.getByRole("textbox", { name: "Title" });
@@ -122,7 +122,7 @@ test.describe("desktop", () => {
 
   test("WDR-05: a nonexistent blocker is named as such, and existing blockers aren't offered", async ({ page }) => {
     await actions(page, [{ status: 404, code: "not_found", message: "Resource not found" }]);
-    await page.goto(`/work/${id(0x104)}?${scope}`);
+    await page.goto(`/work/${id(0x104)}?${scope}&view=list`);
     await expect(inspector(page).getByText("No agent attempt holds this task.")).toBeVisible();
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: /Add dependency/ }).click();
@@ -140,14 +140,14 @@ test.describe("desktop", () => {
   });
 
   test("WD-11: Retry attempt is disabled with a reason on a task that never had an attempt", async ({ page }) => {
-    await page.goto(`/work/${id(0x104)}?${scope}`);
+    await page.goto(`/work/${id(0x104)}?${scope}&view=list`);
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     const retry = page.getByRole("menuitem", { name: /Retry attempt/ });
     await expect(retry).toHaveAttribute("aria-disabled", "true");
     await expect(retry).toContainText("This task has never had an agent attempt to retry");
     await page.keyboard.press("Escape");
     // A task whose earlier attempt ended can be retried.
-    await page.goto(`/work/${id(0x101)}?${scope}`);
+    await page.goto(`/work/${id(0x101)}?${scope}&view=list`);
     await expect(inspector(page).getByText("No agent attempt holds this task.")).toBeVisible();
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: /Retry attempt/ })).not.toHaveAttribute("aria-disabled", "true");

@@ -11,7 +11,7 @@ for (const viewport of [
 ]) {
   test(`activate one draft from the Work inspector at ${viewport.width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
-    await page.goto(`/work/${draft}?scope=project:${project}`);
+    await page.goto(`/work/${draft}?scope=project:${project}&view=list`);
     const inspector = page.locator("[data-task-inspector]");
     const badge = inspector.locator("[data-task-status]");
     const menu = inspector.getByRole("button", { name: "Task actions" });
@@ -80,7 +80,7 @@ for (const viewport of [
 
 test("an activation persists after reload; its receipt survives, and a stale version is a conflict", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/work/${draft}?scope=project:${project}`);
+  await page.goto(`/work/${draft}?scope=project:${project}&view=list`);
   const inspector = page.locator("[data-task-inspector]");
   const badge = inspector.locator("[data-task-status]");
   await expect(badge).toHaveAttribute("data-status", "draft");

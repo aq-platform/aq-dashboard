@@ -9,7 +9,7 @@ for (const width of [1440, 390]) {
   test(`workspace requests and target approval are usable at ${width}px`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 870 });
-    await page.goto(`/work/${task}?scope=project:${home}&scenario=workspace-resources`);
+    await page.goto(`/work/${task}?scope=project:${home}&scenario=workspace-resources&view=list`);
     await page.getByRole("button", { name: "Workspace resources", exact: true }).click();
     await expect(page.getByText("No additional sources requested.")).toBeVisible();
     await page.getByLabel("Source project").selectOption(target);
@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
   test(`workspace declarations fit the task composer at ${width}px`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 870 });
-    await page.goto(`/work?scope=project:${home}&scenario=workspace-resources`);
+    await page.goto(`/work?scope=project:${home}&scenario=workspace-resources&view=list`);
     await page.getByRole("button", { name: "Create task", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByText("Declare workspace resources", { exact: true }).click();

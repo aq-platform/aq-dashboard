@@ -2,11 +2,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 const project="00000000-0000-0000-0000-000000000001", root="00000000-0000-0000-0000-000000000003", next="00000000-0000-0000-0000-000000000004";
-const scope=`scope=project:${project}`, work=`/work/${root}?${scope}`;
+const scope=`scope=project:${project}`, work=`/work/${root}?${scope}`, listWork=`${work}&view=list`;
 const PAGES = [
   { path: "/overview", ready: (p: Page) => p.getByRole("region", { name: "Needs your attention" }).getByRole("listitem").first() },
-  { path: `/work?${scope}`, ready: (p: Page) => p.getByRole("list", { name: "Tasks" }) },
-  { path: work, ready: (p: Page) => p.getByRole("heading", { level: 2, name: "Contract fixture: task inspection" }) },
+  { path: `/work?${scope}&view=list`, ready: (p: Page) => p.getByRole("list", { name: "Tasks" }) },
+  { path: listWork, ready: (p: Page) => p.getByRole("heading", { level: 2, name: "Contract fixture: task inspection" }) },
   { path: `${work}&view=graph&root=${root}`, ready: (p: Page) => p.getByRole("region", { name: "Dependency graph" }) },
   { path: "/agents/sessions", ready: (p: Page) => p.getByRole("list", { name: "Session history" }) },
   { path: "/agents/sess-07", ready: (p: Page) => p.getByRole("heading", { level: 2, name: "Worker 07" }) },
@@ -36,7 +36,7 @@ for (const vp of VIEWPORTS) {
     }
 
     test("Back from a task restores focus to its row", async ({ page }) => {
-      await page.goto(`/work?${scope}`);
+      await page.goto(`/work?${scope}&view=list`);
       const link = page.getByRole("list", { name: "Tasks" }).getByRole("link", { name: "Contract fixture: task inspection" });
       await link.click();
       await expect(page.getByRole("heading", { level: 2, name: "Contract fixture: task inspection" })).toBeFocused();
@@ -48,14 +48,14 @@ for (const vp of VIEWPORTS) {
 
 test("desktop shows list and inspector side by side", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(work);
+  await page.goto(listWork);
   await expect(page.getByRole("list", { name: "Tasks" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Contract fixture: task inspection" })).toBeVisible();
 });
 
 test("phone shows the task detail instead of the list", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(work);
+  await page.goto(listWork);
   await expect(page.getByRole("heading", { level: 2, name: "Contract fixture: task inspection" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Tasks" })).toBeHidden();
 });
@@ -112,7 +112,7 @@ test("phone: Graph opens from a task, a node opens its detail and Back returns t
 });
 
 test("returning to Work retains the served list without proposed task requests", async ({ page }) => {
-  await page.goto(`/work?${scope}`);
+  await page.goto(`/work?${scope}&view=list`);
   const list = page.getByRole("list", { name: "Tasks" });
   await expect(list.getByRole("listitem")).toHaveCount(7);
   await page.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: "Agents" }).click();

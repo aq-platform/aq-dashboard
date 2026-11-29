@@ -29,7 +29,7 @@ test.describe("desktop", () => {
 
   test("WD-02/WD-09: the inspector shows a copyable task ID and no Open full task link", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto(`/work/${id(0x104)}?${scope}`);
+    await page.goto(`/work/${id(0x104)}?${scope}&view=list`);
     const panel = inspector(page);
     await expect(panel.getByText(id(0x104), { exact: true })).toBeVisible();
     await expect(panel.getByRole("link", { name: "Open full task" })).toHaveCount(0);
@@ -39,7 +39,7 @@ test.describe("desktop", () => {
   });
 
   test("WD-09: Add dependency finds the blocker by title", async ({ page }) => {
-    await page.goto(`/work/${id(0x104)}?${scope}`);
+    await page.goto(`/work/${id(0x104)}?${scope}&view=list`);
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: /Add dependency/ }).click();
     const dialog = page.getByRole("dialog", { name: "Add dependency" });
@@ -55,7 +55,7 @@ test.describe("desktop", () => {
   // Cancel now cancels the task itself and needs no attempt (spec 0002, owner update 2026-11-10); only an
   // already canceled task refuses it. Retry still names the attempt.
   test("WD-11: Cancel task and Retry attempt say what they act on and explain when they can't act", async ({ page }) => {
-    await page.goto(`/work/${id(0x104)}?${scope}`);
+    await page.goto(`/work/${id(0x104)}?${scope}&view=list`);
     await expect(inspector(page).getByText("No agent attempt holds this task.")).toBeVisible();
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: /Cancel attempt/ })).toHaveCount(0);
@@ -64,16 +64,16 @@ test.describe("desktop", () => {
     await expect(page.getByRole("menuitem", { name: /Retry attempt/ })).toContainText("This task has never had an agent attempt to retry");
     await page.keyboard.press("Escape");
 
-    await page.goto(`/work/${id(0x105)}?${scope}`);
+    await page.goto(`/work/${id(0x105)}?${scope}&view=list`);
     await expect(inspector(page).getByRole("link", { name: "Open terminal" })).toBeVisible();
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: "Cancel task", exact: true })).not.toHaveAttribute("aria-disabled", "true");
 
-    await page.goto(`/work/${id(0x102)}?${scope}`);
+    await page.goto(`/work/${id(0x102)}?${scope}&view=list`);
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem", { name: /Retry attempt/ })).toContainText("AQ retries attempts of active tasks only");
 
-    await page.goto(`/work/${id(0x108)}?${scope}`);
+    await page.goto(`/work/${id(0x108)}?${scope}&view=list`);
     await inspector(page).getByRole("button", { name: "More actions" }).click();
     const cancel = page.getByRole("menuitem", { name: /Cancel task/ });
     await expect(cancel).toHaveAttribute("aria-disabled", "true");
@@ -81,7 +81,7 @@ test.describe("desktop", () => {
   });
 
   test("WD-03: Create task limits the title to 512 and a blank title says it is required", async ({ page }) => {
-    await page.goto(`/work?${scope}`);
+    await page.goto(`/work?${scope}&view=list`);
     await page.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     const title = dialog.getByRole("textbox", { name: "Title" });

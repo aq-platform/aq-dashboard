@@ -38,7 +38,7 @@ test("SO-23: the tab title names the page", async ({ page }) => {
 
 test("WD-05 / SO-03: a 403 on Create task stays in the dialog and keeps the draft", async ({ page }) => {
   await refuse(page, { method: "POST", pattern: `/api/human/projects/${project}/tasks$`, status: 403, body: { error: "csrf_rejected", message: "request origin is not allowed" } });
-  await page.goto(`/work?scope=project:${project}`);
+  await page.goto(`/work?scope=project:${project}&view=list`);
   await page.getByRole("button", { name: "Create task" }).click();
   const dialog = page.getByRole("dialog", { name: "Create task" });
   await dialog.getByRole("textbox", { name: "Title" }).fill("QA draft that must survive a refusal");

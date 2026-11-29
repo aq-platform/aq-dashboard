@@ -49,7 +49,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("task ID is visible and copies the full ID with one click", async ({ page, context }) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(inspector(page).getByText(replay, { exact: true })).toBeVisible();
       await inspector(page).getByRole("button", { name: "Copy task ID" }).click();
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(replay);
@@ -58,22 +58,22 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("status shows the real readiness and which blocker", async ({ page }) => {
-      await page.goto(`/work/${waiting}?${scope}`);
+      await page.goto(`/work/${waiting}?${scope}&view=list`);
       await expect(inspector(page).locator("[data-task-status]")).toHaveText(/Waiting · blocked by “Contract fixture: task inspection”/);
       await expect(section(page, "Status").getByRole("list", { name: "Unsatisfied blockers" }).getByRole("link", { name: "Contract fixture: task inspection" })).toBeVisible();
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(inspector(page).locator("[data-task-status]")).toHaveText(/Running/);
     });
 
     test("Open terminal opens the holding agent's session", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await section(page, "Status").getByRole("link", { name: "Open terminal" }).click();
       await expect(page).toHaveURL(new RegExp(`/agents/${id(0x302)}`));
       await expect(page.getByRole("heading", { level: 2, name: /Fixture attempt session 0302/ })).toBeVisible();
     });
 
     test("attempts show provider, model, harness, times and copyable IDs", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const attempts = section(page, "Attempts").getByRole("list", { name: "Attempts" }).getByRole("listitem");
       await expect(attempts).toHaveCount(2);
       // The holding attempt has a record of what it ran with; the older attempt below has none and shows its session's profile.
@@ -88,7 +88,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("history shows who changed what, newest first", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await section(page, "History").getByRole("button", { name: "History", exact: true }).click();
       const entries = section(page, "History").getByRole("list", { name: "Change history" }).getByRole("listitem");
       await expect(entries).toHaveCount(5);
@@ -100,7 +100,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("parent link, child counts and dependency reasons", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const crumbs = inspector(page).getByRole("navigation", { name: "Task location" });
       await expect(crumbs.getByRole("link", { name: "Fixture: Worker recovery" })).toBeVisible();
       const deps = section(page, "Dependencies and hierarchy");
@@ -113,7 +113,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("the task's results are listed and link to Results", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const results = section(page, "Results");
       const link = results.getByRole("link", { name: /Replay reconciliation now merges/ });
       await expect(link).toBeVisible();
@@ -125,7 +125,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("labels show and Reprioritize confirms the new priority", async ({ page }) => {
       await confirmActions(page);
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await inspector(page).getByRole("button", { name: actionsMenu }).click();
       await page.getByRole("menuitem", { name: "Reprioritize" }).click();
       const dialog = page.getByRole("dialog", { name: "Reprioritize" });
@@ -137,7 +137,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("one task view: no Open full task, sections fold and are remembered, header stays visible", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(inspector(page).getByRole("link", { name: "Open full task" })).toHaveCount(0);
       const results = section(page, "Results").getByRole("button", { name: "Results", exact: true });
       await results.click();
@@ -161,7 +161,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     if (desktop) {
       test("Expand gives the inspector the full width and survives a reload; Esc restores", async ({ page }) => {
-        await page.goto(`/work/${replay}?${scope}`);
+        await page.goto(`/work/${replay}?${scope}&view=list`);
         const before = (await inspector(page).boundingBox())!.width;
         await inspector(page).getByRole("button", { name: "Expand" }).click();
         await expect(page).toHaveURL(/focus=1/);
@@ -185,7 +185,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       });
 
       test("header, status and the start of the content fit the first screen at 1440x900", async ({ page }) => {
-        await page.goto(`/work/${replay}?${scope}`);
+        await page.goto(`/work/${replay}?${scope}&view=list`);
         await expect(section(page, "Status").getByRole("link", { name: "Open terminal" })).toBeInViewport();
         if (evidence) await page.screenshot({ path: `${evidence}/p1-inspector-${vp.name}.png` });
         // The most-used parts (spec 0004 §3): header, status and the comment thread's start.
@@ -193,7 +193,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       });
     } else {
       test("phone: the inspector is the page, with Back; Expand doesn't apply", async ({ page }) => {
-        await page.goto(`/work/${replay}?${scope}`);
+        await page.goto(`/work/${replay}?${scope}&view=list`);
         await expect(inspector(page).getByRole("link", { name: "All tasks" })).toBeVisible();
         await expect(inspector(page).getByRole("button", { name: "Expand" })).toBeHidden();
         await expect(page.getByRole("list", { name: "Tasks" })).toBeHidden();
@@ -203,7 +203,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     }
 
     test("comments: an agent's finding shows with its session; the owner adds, edits and deletes", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const comments = section(page, "Comments");
       const thread = comments.getByRole("list", { name: "Comments" });
       const entries = thread.locator(":scope > li");
@@ -228,7 +228,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("comments: the thread pages back past 50", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const comments = section(page, "Comments");
       const entries = comments.getByRole("list", { name: "Comments" }).locator(":scope > li");
       await expect(comments.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
@@ -242,7 +242,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("task list: one line per task, status icon coloured and shaped, announced, denser", async ({ page }) => {
-      await page.goto(`/work?${scope}&state=all`);
+      await page.goto(`/work?${scope}&state=all&view=list`);
       const rows = page.getByRole("list", { name: "Tasks" }).getByRole("link");
       await expect(rows).toHaveCount(10);
       for (const text of await rows.allTextContents()) expect(text).not.toMatch(/Active|Completed|Draft|Canceled| · r\d/);

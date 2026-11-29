@@ -27,7 +27,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("inspector leads with identity and one primary action row", async ({ page }) => {
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const panel = inspector(page);
       const description = panel.getByRole("heading", { name: "Description" });
       await expect(description).toBeVisible();
@@ -52,7 +52,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("the recorded requester fits in Status and older tasks omit it", async ({ page }) => {
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const panel = inspector(page);
       const requester = panel.locator("[data-task-requester]");
       await expect(requester).toHaveText("Requested by fixture.requester · fixture.requester@engineering-operations.example.test");
@@ -74,7 +74,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("the owner sets a route on a task that waits for routing, then clears it", async ({ page }) => {
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const panel = inspector(page);
       const route = panel.locator("[data-task-route]");
       await expect(route).toContainText("Waiting for routing · 4 min");
@@ -109,7 +109,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("Status shows the task's role; the owner changes it, and the change shows without leaving the task", async ({ page }) => {
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const panel = inspector(page), role = panel.locator("[data-task-role]");
       await expect(role).toHaveText("Role Fixture developer · project default");
       await panel.getByRole("button", { name: vp.name === "desktop" ? "More actions" : "Task actions" }).click();
@@ -135,7 +135,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("a task whose attempt has started shows what it ran with and no longer offers Change role", async ({ page }) => {
-      await page.goto(`/work/00000000-0000-0000-0000-000000000105?${scope}`);
+      await page.goto(`/work/00000000-0000-0000-0000-000000000105?${scope}&view=list`);
       const panel = inspector(page);
       await expect(panel.locator("[data-holding-attempt] [data-ran-with]")).toHaveText("Ran as developer · Standard · High · claude-opus-5-5 · high reasoning · claude-code");
       await panel.getByRole("button", { name: vp.name === "desktop" ? "More actions" : "Task actions" }).click();
@@ -148,7 +148,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("without task capabilities one shared reason replaces repeated hints", async ({ page }) => {
       // MSW serves bootstrap inside the page, so use the mock's labelled actions-unavailable scenario.
-      await page.goto(`/work/${approve}?${scope}&scenario=actions-unavailable`);
+      await page.goto(`/work/${approve}?${scope}&scenario=actions-unavailable&view=list`);
       const panel = inspector(page);
       await expect(panel.getByRole("heading", { name: "Description" })).toBeVisible();
       if (evidence) await page.screenshot({ path: `${evidence}/work-inspector-nocaps-${vp.name}.png` });
@@ -159,7 +159,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("a missing task keeps an All tasks exit", async ({ page }) => {
-      await page.goto(`/work/00000000-0000-0000-0000-0000000001ff?${scope}`);
+      await page.goto(`/work/00000000-0000-0000-0000-0000000001ff?${scope}&view=list`);
       await expect(page.getByText("This item does not exist or is not available to you.")).toBeVisible();
       await expect(page.getByRole("link", { name: "All tasks" })).toBeVisible();
       if (evidence) await page.screenshot({ path: `${evidence}/work-inspector-notfound-${vp.name}.png` });

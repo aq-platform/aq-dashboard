@@ -67,7 +67,7 @@ test.describe("desktop 1440x900", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("list and inspector meet the density targets", async ({ page }) => {
-    await page.goto(`/work/${replay}?${scope}`);
+    await page.goto(`/work/${replay}?${scope}&view=list`);
     await expect(section(page, "Attempts").getByRole("list", { name: "Attempts" })).toBeVisible({ timeout: 15_000 });
     await expect(section(page, "Comments").getByRole("list", { name: "Comments" })).toBeVisible();
     const m = await metrics(page);
@@ -92,7 +92,7 @@ test.describe("desktop 1440x900", () => {
   });
 
   test("result summaries are quiet clamped text", async ({ page }) => {
-    await page.goto(`/work/${replay}?${scope}`);
+    await page.goto(`/work/${replay}?${scope}&view=list`);
     const result = section(page, "Results").getByRole("list", { name: "Results" }).getByRole("listitem").first();
     const summary = result.getByRole("link").first();
     await expect(summary).toHaveAttribute("href", /\/results\//, { timeout: 15_000 });
@@ -102,7 +102,7 @@ test.describe("desktop 1440x900", () => {
   });
 
   test("section toggles stay keyboard reachable with a visible focus ring", async ({ page }) => {
-    await page.goto(`/work/${replay}?${scope}`);
+    await page.goto(`/work/${replay}?${scope}&view=list`);
     const toggle = section(page, "Description").getByRole("button", { name: "Description", exact: true });
     await toggle.focus();
     await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
@@ -111,7 +111,7 @@ test.describe("desktop 1440x900", () => {
   });
 
   test("history entries read on one line each", async ({ page }) => {
-    await page.goto(`/work/${replay}?${scope}`);
+    await page.goto(`/work/${replay}?${scope}&view=list`);
     await section(page, "History").getByRole("button", { name: "History", exact: true }).click();
     const entries = section(page, "History").getByRole("list", { name: "Change history" }).getByRole("listitem");
     await expect(entries).toHaveCount(5);
@@ -126,7 +126,7 @@ for (const vp of [{ name: "phone", width: 390, height: 844 }, { name: "narrow", 
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("compact header, touch targets kept, no horizontal scroll", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(section(page, "Attempts").getByRole("list", { name: "Attempts" })).toBeVisible({ timeout: 15_000 });
       const m = await metrics(page);
       if (evidence) {
@@ -150,7 +150,7 @@ for (const vp of [{ name: "phone", width: 390, height: 844 }, { name: "narrow", 
     });
 
     test("list rows keep 44px targets without horizontal scroll", async ({ page }) => {
-      await page.goto(`/work?${scope}`);
+      await page.goto(`/work?${scope}&view=list`);
       const rows = page.getByRole("list", { name: "Tasks" }).getByRole("link");
       await expect(rows.first()).toBeVisible();
       for (const h of await rows.evaluateAll(els => els.map(e => e.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44);
@@ -162,7 +162,7 @@ for (const vp of [{ name: "phone", width: 390, height: 844 }, { name: "narrow", 
 
 test("desktop list screenshot", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/work?${scope}`);
+  await page.goto(`/work?${scope}&view=list`);
   await expect(page.getByRole("list", { name: "Tasks" }).getByRole("link").first()).toBeVisible();
   if (evidence) await page.screenshot({ path: `${evidence}/list-desktop.png` });
   await noHorizontalScroll(page);
@@ -175,7 +175,7 @@ for (const vp of [{ name: "1440", width: 1440, height: 900 }, { name: "1024", wi
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("inspector header, section heads, buttons, attempts, results and history stay on one line", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(section(page, "Attempts").getByRole("list", { name: "Attempts" })).toBeVisible({ timeout: 15_000 });
       await expect(section(page, "Results").getByRole("list", { name: "Results" })).toBeVisible({ timeout: 15_000 });
       await section(page, "History").getByRole("button", { name: "History", exact: true }).click();
@@ -201,7 +201,7 @@ for (const vp of [{ name: "1440", width: 1440, height: 900 }, { name: "1024", wi
     });
 
     test("list heading, Refresh and the filter row stay on one line", async ({ page }) => {
-      await page.goto(`/work?${scope}`);
+      await page.goto(`/work?${scope}&view=list`);
       await expect(page.getByRole("list", { name: "Tasks" }).getByRole("link").first()).toBeVisible();
       const rows = await rowsPerScreen(page);
       if (evidence) writeFileSync(`${evidence}/rows-${vp.name}.json`, JSON.stringify({ rowsPerScreen: rows }));
