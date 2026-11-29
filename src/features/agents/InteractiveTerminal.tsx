@@ -1,15 +1,15 @@
 import {connectManualTerminal} from '../../api/manualTerminalClient';
-import { connectNativeTerminal } from '../../api/nativeTerminalClient';
+import { attemptTerminalPath, connectNativeTerminal, liveAttempt } from '../../api/nativeTerminalClient';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../../app/session';
 import { queryKey } from '../../api/queryKeys';
 import { connectInteractiveTerminal, type TerminalBinding, type TerminalConnection, type TerminalGrid, type TerminalState } from '../../api/interactiveTerminalClient';
 import { readPreferences } from '../../app/preferences';
-import { terminalOptions, guardUntrustedOutput, guardObservedTerminalQueries, guardObservedMouse, isObservedFocusReport, isObservedMouseReport, withControlModifier, clampTerminalFontSize, TERMINAL_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN, TERMINAL_FONT_SIZE_STEP, TERMINAL_LINE_HEIGHT } from './terminal/terminalSetup';
+import { terminalOptions, matchTmuxCharacterWidths, guardUntrustedOutput, guardObservedTerminalQueries, guardObservedMouse, isObservedFocusReport, isObservedMouseReport, withControlModifier, clampTerminalFontSize, TERMINAL_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN, TERMINAL_FONT_SIZE_STEP, TERMINAL_LINE_HEIGHT } from './terminal/terminalSetup';
 import { canFocusTerminal } from './terminal/terminalFocus';
 import { attachTouchScroll } from './terminal/terminalTouchScroll';
 import { snapshotLines } from './terminal/terminalSnapshot';
@@ -48,20 +48,33 @@ export interface TerminalPaneProps {
   manual?: boolean;
   /** Service-user host shell, separate from an agent. */
   hostShell?: boolean;
+  /** A queued attempt's live tmux attach, resolved by `InteractiveTerminal`: it takes the host shell's path. */
+  attemptId?: string;
   /** Freeze input after lifecycle completion without remounting the observed screen. */
   inputEnabled?: boolean;
   compact?: boolean;
 }
 export function InteractiveTerminal(props: TerminalPaneProps) {
   const { queryContext: c } = useSession();
-  return <TerminalPane key={`${props.terminalId}:${c.principalId}:${c.authorizationRevision}:${c.contractVersion}`} {...props} />;
+  // A running attempt's terminal is a live tmux attach, like a worker's host shell; only an attempt
+  // with finite input (or none found) keeps the observed-output path.
+  const native = !props.manual && !props.hostShell;
+  const live = useQuery({
+    queryKey: queryKey(c, 'terminal-live-attempt', { terminalId: props.terminalId }),
+    queryFn: ({ signal }) => liveAttempt(props.terminalId, signal),
+    enabled: native && props.inputEnabled !== false, retry: false, staleTime: Infinity,
+  });
+  if (live.isLoading) return null;
+  const attemptId = native && live.data && !live.data.finiteInput ? live.data.id : undefined;
+  return <TerminalPane key={`${props.terminalId}:${c.principalId}:${c.authorizationRevision}:${c.contractVersion}:${attemptId ?? ''}`} {...props} attemptId={attemptId} />;
 }
 /** The pane reports `data-cols` (rendered) and `data-fit-cols` (what its width fits, before the 80-column floor). */
-function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, inputEnabled = true, compact = false }: TerminalPaneProps) {
+function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, attemptId, inputEnabled = true, compact = false }: TerminalPaneProps) {
   const { bootstrap, queryContext } = useSession();
   const queryClient = useQueryClient();
   const controlCapability = bootstrap.capability('terminal.control'), allowControl = manual || hostShell || controlCapability.enabled;
-  const fixed = !manual && !hostShell;
+  // Only an observed output stream keeps its session's grid; every live tmux attach fits its pane.
+  const fixed = !manual && !hostShell && !attemptId;
   const phone = useMediaQuery('(max-width: 767px)');
   const ids = useId(), helpId = `${ids}-help`, menuId = `${ids}-more`, messageNoteId = `${ids}-message-note`;
   const actions = useRef<HTMLDivElement>(null);
@@ -91,7 +104,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
     if (!host.current || !watching) return;
     const term = new Terminal({ ...terminalOptions(fontSizeRef.current), cols: 80, rows: 24, altClickMovesCursor: !fixed });
     terminal.current = term; grid.current = undefined;
-    const fit = new FitAddon(); term.loadAddon(fit); term.open(host.current);
+    const fit = new FitAddon(); term.loadAddon(fit); matchTmuxCharacterWidths(term); term.open(host.current);
     // Below 80 columns the frame scrolls instead of the font shrinking; size the floor in terminal cells, not page `ch`.
     if (term.element) term.element.style.minInlineSize = `${Math.ceil(MIN_PANE_COLUMNS * terminalCellWidth(fontSizeRef.current)) + SCROLLBAR_PX}px`;
     const guarded = [...guardUntrustedOutput(term), ...(fixed ? [...guardObservedTerminalQueries(term), guardObservedMouse(term)] : [])];
@@ -108,16 +121,20 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
     });
     function connectTransport(options: Parameters<typeof connectInteractiveTerminal>[0]): TerminalConnection {
       if (hostShell) return connectManualTerminal(options, `/api/worker-terminals/shells/${terminalId}/terminal`);
+      if (attemptId) return connectManualTerminal(options, attemptTerminalPath(attemptId), 'attempt');
       if (manual) return connectManualTerminal(options);
       if (inputEnabled) return connectNativeTerminal(options);
       return connectInteractiveTerminal(options);
     }
     const job = crypto.randomUUID();
+    // xterm 6.0.0 drops a UTF-8 character whose bytes arrive split after its second byte
+    // (box drawing, ellipsis, dashes), so decode across chunk boundaries here.
+    let decoder = new TextDecoder();
     const freeze = () => { const lines = snapshotLines(term.buffer.active, term.rows); if (lines.length) setSnapshot(lines); };
     const transport: TerminalConnection = connectTransport({ terminalId, allowControl, initiallyPaused: uncertain.current, expect: binding.current,
       read: (part, fetcher) => queryClient.fetchQuery({ queryKey: queryKey(queryContext, 'terminal-tail', { terminalId, part, watchJob: job }), queryFn: fetcher, retry: false, staleTime: 0, gcTime: 0 }),
-      write: bytes => new Promise<void>(resolve => { feed?.append(bytes); term.write(bytes, resolve); }),
-      reset: () => { freeze(); feed?.restart(); term.reset(); },
+      write: bytes => new Promise<void>(resolve => { feed?.append(bytes); term.write(decoder.decode(bytes, { stream: true }), resolve); }),
+      reset: () => { freeze(); feed?.restart(); decoder = new TextDecoder(); term.reset(); },
       state: next => {
         uncertain.current ||= next.inputDeliveryUncertain === true;
         if (next.binding) binding.current = next.binding;
@@ -169,7 +186,14 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       if (viewport.scrollHeight > viewport.clientHeight) viewport.scrollTop += distance;
       else term.scrollLines(Math.sign(distance) * Math.ceil(Math.abs(distance) / rowHeight));
     };
-    if (fixed) wheelTarget.addEventListener('wheel', wheel, { capture: true, passive: false });
+    // A live attempt scrolls through tmux's mouse (copy mode). Until tmux asks for the mouse,
+    // keep xterm from turning the wheel into arrow keys typed at the agent.
+    const tmuxWheel = (event: WheelEvent) => {
+      if (term.modes.mouseTrackingMode !== 'none') return;
+      event.stopImmediatePropagation(); event.preventDefault();
+    };
+    const wheelHandler = fixed ? wheel : attemptId ? tmuxWheel : null;
+    if (wheelHandler) wheelTarget.addEventListener('wheel', wheelHandler, { capture: true, passive: false });
     const touch = attachTouchScroll(host.current, { lineHeight: () => fontSizeRef.current * TERMINAL_LINE_HEIGHT, scroll: lines => {
       const viewport = frame.current;
       if (fixed && viewport && viewport.scrollHeight > viewport.clientHeight) viewport.scrollTop += lines * fontSizeRef.current * TERMINAL_LINE_HEIGHT;
@@ -178,10 +202,10 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
     return () => {
       relayout.current = () => {}; setPanColumns(null);
       freeze(); transport.close(); connection.current = null; feed?.end(); layout.dispose(); touch();
-      if (fixed) wheelTarget.removeEventListener('wheel', wheel, true);
+      if (wheelHandler) wheelTarget.removeEventListener('wheel', wheelHandler, true);
       data.dispose(); binary?.dispose(); resize?.dispose(); guarded.forEach(g => g.dispose()); term.dispose(); terminal.current = null;
     };
-  }, [terminalId, name, manual, hostShell, fixed, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
+  }, [terminalId, name, manual, hostShell, attemptId, fixed, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
   // Ending a process fences input and stops reconnect/lease work without disposing its screen.
   useEffect(() => {
     if (inputEnabled) return;
@@ -237,7 +261,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   // Why typing is temporarily unavailable (N-07), from what this pane knows: capability, delivery pause, connection, policy.
   const controlReason = !controlBlocked ? null
     : !allowControl ? controlCapability.enabled ? 'Terminal control is not offered by this AQ server' : controlCapability.reason
-    : state.paused ? manual ? null : 'Input delivery is uncertain, so typing is paused. Reconnect to check this terminal again.'
+    : state.paused ? !fixed ? null : 'Input delivery is uncertain, so typing is paused. Reconnect to check this terminal again.'
     : !state.connected ? 'Connecting to the terminal for input.'
     : 'This terminal does not accept input: its AQ terminal policy has input turned off.';
   const controlReasonId = `${ids}-control-reason`;
@@ -292,7 +316,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
         {/* Phone: the pan hint joins the footer's second line so the terminal keeps its rows. */}
         {(phone || compact) && panHint}
         {facts && <span className={styles.facts}>{facts}</span>}
-        {!compact && <span className={styles.provenance} title="This is a rendering of the available byte stream. Earlier output may be missing.">{hostShell?'Host shell':manual?'Live tmux session':'Resident output · incomplete'}</span>}
+        {!compact && <span className={styles.provenance} title="This is a rendering of the available byte stream. Earlier output may be missing.">{hostShell?'Host shell':manual||attemptId?'Live tmux session':'Resident output · incomplete'}</span>}
       </footer>
       {keyBar && <div className={styles.keys} ref={keys} role="group" aria-label="Terminal keyboard" data-fade-start={keyFade.start || undefined} data-fade-end={keyFade.end || undefined} onScroll={updateKeyFade}>
         <button type="button" ref={typeButton} disabled={!state.controlling} onClick={() => terminal.current?.focus()}>Type</button>

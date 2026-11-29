@@ -1,4 +1,5 @@
 import type { IDisposable, ITerminalOptions, ITheme, Terminal } from "@xterm/xterm";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
 
 /**
  * What every dashboard terminal looks like: the desktop terminal and the phone
@@ -55,9 +56,22 @@ export function terminalOptions(fontSize: number = TERMINAL_FONT_SIZE): ITermina
     scrollback: TERMINAL_SCROLLBACK,
     // Input is enabled only after the attach is ready.
     disableStdin: true,
+    // Unicode 11 widths (`matchTmuxCharacterWidths`) are a proposed xterm API.
+    allowProposedApi: true,
     logLevel: "off",
     theme: TERMINAL_THEME,
   };
+}
+
+/**
+ * tmux lays out the screen with modern (Unicode 11+) widths: an emoji such as
+ * ✅ takes two cells. xterm's default Unicode 6 table gives it one, so every
+ * cell after it lands one column early and tmux's partial redraws garble the
+ * line. Match tmux's widths.
+ */
+export function matchTmuxCharacterWidths(terminal: Terminal): void {
+  terminal.loadAddon(new Unicode11Addon());
+  terminal.unicode.activeVersion = "11";
 }
 
 /**
