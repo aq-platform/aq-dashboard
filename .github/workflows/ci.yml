@@ -1,6 +1,9 @@
 name: CI
 on:
+  # Pull requests run once (pull_request); pushes to branches other than main
+  # no longer start a second identical run.
   push:
+    branches: [main]
   pull_request:
   workflow_call:
 permissions:
