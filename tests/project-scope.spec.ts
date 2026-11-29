@@ -44,7 +44,7 @@ for (const vp of VIEWPORTS) {
 
     for (const path of ["/work", "/knowledge"]) {
       test(`${path} failed read shows no zero count`, async ({ page }) => {
-        await page.goto(`${path}?scenario=reads-failed&scope=project:${project}`);
+        await page.goto(`${path}?scenario=reads-failed&scope=project:${project}${path === "/work" ? "&view=list" : ""}`);
         const title = path === "/work" ? "Tasks unavailable" : "Records unavailable";
         // The client retries a 503 read before reporting it, so allow the retry budget.
         await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible({ timeout: 15_000 });

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const project = "00000000-0000-0000-0000-000000000001";
 const parent = "00000000-0000-0000-0000-000000000101";
 const leaf = "00000000-0000-0000-0000-000000000105";
-const taskUrl = (id: string) => `/work/${id}?scope=project:${project}`;
+const taskUrl = (id: string) => `/work/${id}?scope=project:${project}&view=list`;
 
 for (const viewport of [
   { width: 1440, height: 900, menu: "More actions" },
