@@ -1,5 +1,5 @@
-import {useRef,useState} from "react";
-import {useSearchParams} from "react-router";
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
+import {useState} from "react";
 import {useGraphList} from "../../api/humanGraphReads";
 import {mergeGraphPages,validGraphId,type GraphNode} from "../../api/adapters/humanGraph";
 import {useMediaQuery} from "../../components/useMediaQuery";
@@ -48,15 +48,12 @@ function preserveRoot(params:URLSearchParams,id?:string) {
  if (id && !params.has("root")) params.set("root",id);
 }
 function useRecordFilters(id?:string){
-  const [params,setParams]=useSearchParams();
+  const [params,setParams]=useLatestSearchParams();
   const [draft,setDraft]=useState(params.get("q")??"");const q=(params.get("q")??"").slice(0,256);
   const [taskState,setTaskState]=useState("");
   const {category,lifecycle,verification,sort}=knowledgeFilters(params);
-  // Successive changes before a re-render build on each other (the router's functional update reads the last render).
-  const latestParams=useRef(params);latestParams.current=params;
-  const setFilter=(key:string,value:string,fallback:string)=>{const n=new URLSearchParams(latestParams.current);if(value&&value!==fallback)n.set(key,value);else n.delete(key);latestParams.current=n;setParams(n,{replace:true});};
-  // Build on latestParams, not the router's functional update: that reads the last committed render and would drop a filter change still pending (e.g. lifecycle reset, then Enter in search).
-  const update=(key:string,value:string)=>{const n=new URLSearchParams(latestParams.current);if(value)n.set(key,value);else n.delete(key);if(key==="view" && value==="graph") preserveRoot(n,id);latestParams.current=n;setParams(n);};
+  const setFilter=(key:string,value:string,fallback:string)=>setParams(previous=>{const n=new URLSearchParams(previous);if(value&&value!==fallback)n.set(key,value);else n.delete(key);return n;},{replace:true});
+  const update=(key:string,value:string)=>setParams(previous=>{const n=new URLSearchParams(previous);if(value)n.set(key,value);else n.delete(key);if(key==="view" && value==="graph") preserveRoot(n,id);return n;});
   return {params,q,draft,setDraft,taskState,setTaskState,category,lifecycle,verification,sort,setFilter,update};
 }
 function recordCategories(rows:GraphNode[],selected:string) {

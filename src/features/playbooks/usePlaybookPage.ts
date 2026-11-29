@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
+import { useParams } from "react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { playbookRoute, usePlaybookNavigation } from "./usePlaybookNavigation";
 import { apiGet } from "../../api/client";
@@ -61,18 +61,17 @@ function usePlaybookReads({ queryContext, scope, project }: { queryContext: Quer
   return { runs, admissions };
 }
 
-function useRunFilters(params: URLSearchParams, setParams: ReturnType<typeof useSearchParams>[1]) {
+function useRunFilters(params: URLSearchParams, setParams: ReturnType<typeof useLatestSearchParams>[1]) {
   // Run filters live in the URL (spec 0002 §3); defaults are omitted and unknown values fall back to them.
   const filter = RUN_STATES.find(value => value === params.get("state")) ?? DEFAULT_STATE;
   const range = RANGES.find(({ key }) => key === params.get("range"))?.key ?? DEFAULT_RANGE;
-  // Successive changes before a re-render build on each other (the router's functional update reads the last render).
-  const latestParams = useRef(params); latestParams.current = params;
   function setRunFilter(key: "state" | "range", value: string, fallback: string) {
-    const next = new URLSearchParams(latestParams.current);
-    if (value === fallback) next.delete(key);
-    else next.set(key, value);
-    latestParams.current = next;
-    setParams(next, { replace: true });
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (value === fallback) next.delete(key);
+      else next.set(key, value);
+      return next;
+    }, { replace: true });
   }
   return { filter, range, setRunFilter };
 }
@@ -103,7 +102,7 @@ export function usePlaybookPage() {
   const [scope] = useScope(); const search = scopeSearch(scope);
   const project = projectOf(scope);
   const { bootstrap, queryContext } = useSession();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLatestSearchParams();
   const route = playbookRoute(params, runId);
   const { tab, deployment, requests, showRuns } = route;
   const catalogEnabled = bootstrap.capability(CATALOG_CAPABILITY).enabled;
