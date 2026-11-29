@@ -259,7 +259,7 @@ test("dock does not mistake another workspace's operation for a supervisor send"
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(); expect(app.posts).toHaveLength(0);
 });
 
-test("dock header shows only expand and close, with short metadata carrying the full delivery text", async () => {
+test("dock header shows only expand and close, with short metadata and no per-message delivery claim", async () => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
   setup({ path: "/overview" });
   await userEvent.click(await screen.findByRole("button", { name: "Open supervisor" })); await ready();
@@ -267,9 +267,7 @@ test("dock header shows only expand and close, with short metadata carrying the 
   const header = within(dock).getByRole("heading", { name: "Global supervisor" }).closest("header")!;
   expect(within(header).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Expand conversation", "Close chat"]);
   const metadata = within(dock).getByText("Retained human message 1").nextElementSibling!;
-  expect(metadata).toHaveTextContent(/^You · .+ · Queued · Delivery not attempted$/);
-  const status = within(metadata as HTMLElement).getByText("Queued", { exact: false });
-  expect(status).toHaveAttribute("tabindex", "0");
+  expect(metadata).toHaveTextContent(/^You · .+ · Queued$/);
   await userEvent.click(within(header).getByRole("button", { name: "Expand conversation" }));
   expect(await screen.findByRole("button", { name: /history/i })).toBeInTheDocument();
 });
@@ -329,7 +327,7 @@ test("an enabled supervisor whose level no longer lists its model says so and ta
  const app=setup();
  const reason='its level `standard-medium` no longer lists gpt-6.1-sol on codex; choose a level';
  const offered={snapshot_digest:'sha256:fixture',profile_id:'standard-high',candidate_id:'openai:gpt-test:high',name:'Standard high',provider:'openai',model:'gpt-test',reasoning:'high',harness:'codex'};
- let control:Record<string,unknown>={id:discovery.conversation.id,actor_id:supervisorActor,project_id:null,label:'Global supervisor',enabled:true,revision:4,profile:{profile_id:'standard-medium',candidate_id:'openai:gpt-6.1-sol:medium',name:'Standard',provider:'openai',model:'gpt-6.1-sol',reasoning:'medium',harness:'codex'},unavailable_reason:reason,phase:'stopped',stage:'Stopped',observed_at_ms:1,generation:1,session_id:null,last_error:null};
+ let control:Record<string,unknown>={id:discovery.conversation.id,actor_id:supervisorActor,project_id:null,label:'Global supervisor',enabled:true,revision:4,profile:{profile_id:'standard-medium',candidate_id:'openai:gpt-6.1-sol:medium',name:'Standard',provider:'openai',model:'gpt-6.1-sol',reasoning:'medium',harness:'codex'},unavailable_reason:reason,phase:'stopped',stage:'Stopped',observed_at_ms:1,generation:null,session_id:null,last_error:null};
  const controls:unknown[]=[];
  server.use(http.get('/api/supervisors',()=>HttpResponse.json({supervisors:[control],profiles:[offered],server_time_ms:1})),
  http.post(`/api/supervisors/${discovery.conversation.id}/control`,async({request})=>{const body=await request.json() as Record<string,unknown>;controls.push(body);const {unavailable_reason:_gone,...rest}=control;control={...rest,revision:5,profile:offered};return HttpResponse.json({...body,conversation_id:discovery.conversation.id,revision:5});}));

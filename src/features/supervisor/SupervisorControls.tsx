@@ -6,7 +6,7 @@ import {useDraft} from '../../app/useDraft';
 import {ApiError} from '../../api/client';
 import {isRecord} from '../../api/adapters/contract';
 import {supervisorId} from '../../api/adapters/supervisor';
-import {readSupervisors,setSupervisor,inspectSupervisorControl,type SupervisorControl,type SupervisorIntent,type SupervisorFleet} from '../../api/supervisors';
+import {readSupervisors,setSupervisor,inspectSupervisorControl,type SupervisorControl,type SupervisorIntent,type SupervisorFleet,type SupervisorPhase} from '../../api/supervisors';
 import {launchProfileKey as key,selectionOf} from '../agents/swarm/manualAgents';
 import {ActionButton} from '../../components/layout/Workspace';
 import styles from './SupervisorConversation.module.css';
@@ -37,7 +37,7 @@ function validIntent(value: unknown): value is SupervisorIntent | null {
 /** A stored choice missing from the catalog leaves an enabled supervisor waiting for the owner. */
 const waiting = (supervisor: SupervisorControl | undefined) => !!supervisor?.enabled && !!supervisor.unavailable_reason;
 const WAITING = "Waiting for a level";
-const labels = { idle: "Ready", working: "Working", waiting: "Waiting", stopped: "Stopped", stopping: "Stopping", failed: "Needs attention", uncertain: "Needs inspection", unavailable: "Offline" };
+const labels: Record<SupervisorPhase, string> = { starting: "Starting", running: "Running", restarting: "Restarting", stopping: "Stopping", stopped: "Stopped", crashlooping: "Needs attention", unavailable: "Offline" };
 function phaseLabel(selected?: SupervisorControl) {
   if (!selected) return "Unavailable";
   return waiting(selected) ? WAITING : labels[selected.phase];
@@ -187,7 +187,7 @@ function ChangeButtons({ change, supervisor, current }: { change: Change; superv
     {current && key(current) !== storedProfileKey(supervisor.profile) &&
       <ActionButton disabled={busy} onClick={() => change.change(true, current)}>Apply level</ActionButton>}
   </>;
-  const canStart = !!current && supervisor.phase !== "uncertain";
+  const canStart = !!current;
   return <ActionButton disabled={busy || !canStart} onClick={() => change.change(true, current)}>Start supervisor</ActionButton>;
 }
 
@@ -197,7 +197,7 @@ function SupervisorStatus({ supervisor }: { supervisor: SupervisorControl }) {
     {supervisor.unavailable_reason && <span className={styles.runtime} role="status" data-supervisor-unavailable="">
       {supervisor.enabled ? "Enabled but not running" : "Will not start"}: {supervisor.unavailable_reason}
     </span>}
-    {(supervisor.phase === "failed" || supervisor.phase === "uncertain") && <span>{supervisor.last_error ?? supervisor.stage}</span>}
+    {supervisor.phase === "crashlooping" && <span>{supervisor.last_error ?? supervisor.stage}</span>}
   </>;
 }
 
