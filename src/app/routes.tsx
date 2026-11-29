@@ -8,6 +8,11 @@ function IndexRedirect() {
   return <Navigate to={{ pathname: "/overview", search }} replace />;
 }
 
+function AgentsRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: "/agents/swarm", search }} replace />;
+}
+
 function HistoryRedirect() {
   const { search } = useLocation();
   return <Navigate to={{ pathname: "/agents/history", search }} replace />;
@@ -38,7 +43,8 @@ export const appRoutes: RouteObject[] = [
           { path: "results", lazy: () => import("../features/results") },
           { path: "results/:resultId/revisions/:revision", lazy: () => import("../features/results") },
           { path: "decisions/:decisionId?", lazy: () => import("../features/decisions") },
-          { path: "agents", lazy: () => import("../features/agents/terminals") },
+          { path: "agents", Component: AgentsRedirect },
+          { path: "agents/terminals", lazy: () => import("../features/agents/terminals") },
           { path: "agents/worker/:nodeId", lazy: () => import("../features/agents/host") },
           { path: "agents/swarm", lazy: () => import("../features/agents/swarm") },
           { path: "agents/history", lazy: () => import("../features/agents/history") },

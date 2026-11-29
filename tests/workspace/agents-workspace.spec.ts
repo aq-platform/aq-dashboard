@@ -130,7 +130,7 @@ async function openFour(page: Page) {
 test("four live panes isolate input and keep attachments across focus, search, layout, close and stop", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const f = await fixture(page);
-  await page.goto("/agents"); await openFour(page);
+  await page.goto("/agents/terminals"); await openFour(page);
   const rail = page.getByRole("navigation", { name: "Primary", exact: true });
   expect((await rail.getByRole("link").allTextContents()).slice(0, 4)).toEqual(["Overview", "Supervisor", "Agents", "Work"]);
   for (let i = 0; i < 4; i++) {
@@ -163,7 +163,7 @@ test("four live panes isolate input and keep attachments across focus, search, l
 
 test("tablet and phone switches preserve panes and an expanded terminal always has a visible exit", async ({ page }) => {
   const f = await fixture(page);
-  await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto("/agents"); await openFour(page);
+  await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto("/agents/terminals"); await openFour(page);
   const counts = [...f.connects];
   for (const [width, height] of [[900, 1000], [390, 844], [320, 740]]) {
     await page.setViewportSize({ width: width!, height: height! });
@@ -242,7 +242,7 @@ test("queued sessions open the shared conversation on desktop and phone", async 
 
 test("connection loss freezes only its pane and explicit reconnect never replays input", async ({page}) => {
   const f = await fixture(page);
-  await page.setViewportSize({width:1440,height:1000}); await page.goto('/agents'); await openFour(page);
+  await page.setViewportSize({width:1440,height:1000}); await page.goto('/agents/terminals'); await openFour(page);
   const id = f.agents[0]!.id;
   const terminal = page.getByRole('region',{name:'Fixture agent 1 terminal output',exact:true});
   await terminal.locator('.xterm-helper-textarea').focus(); await page.keyboard.type('before-loss');
@@ -299,7 +299,7 @@ test("a manual terminal fits its pane on open and refits on resize without recon
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize({ width: 1700, height: 1000 });
   const f = await fixture(page);
-  await page.goto("/agents");
+  await page.goto("/agents/terminals");
   await page.getByRole("complementary", { name: "Agent roster" }).getByRole("button", { name: "Add Fixture agent 1 to workspace" }).click();
   const pane = page.getByRole("region", { name: "Fixture agent 1 terminal", exact: true });
   await expect(pane.locator("[data-interactive-terminal][data-controlling]")).toHaveCount(1);

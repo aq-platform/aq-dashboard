@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { vi } from 'vitest';
@@ -24,7 +24,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 test('four fixture sessions remain mounted through selection, search, expand and removal', async () => {
-  renderApp('/agents');
+  renderApp('/agents/terminals');
   const roster = await screen.findByRole('complementary', { name: 'Agent roster' });
   const buttons = await within(roster).findAllByRole('button', { name: /^Add .* to workspace$/ });
   for (const button of buttons.slice(0, 4)) fireEvent.click(button);
@@ -40,7 +40,7 @@ test('four fixture sessions remain mounted through selection, search, expand and
 });
 
 test('saved unavailable selections remain individually removable', async () => {
-  const { router, queryClient } = renderApp('/agents');
+  const { router, queryClient } = renderApp('/agents/terminals');
   const roster = await screen.findByRole('complementary', { name: 'Agent roster' });
   const button = (await within(roster).findAllByRole('button', { name: /^Add .* to workspace$/ }))[0]!;
   fireEvent.click(button);
@@ -48,7 +48,7 @@ test('saved unavailable selections remain individually removable', async () => {
   await router.navigate('/overview');
   queryClient.clear();
   server.use(http.get('/api/v1/swarm', () => HttpResponse.error()), http.get('/api/v1/sessions/:id', () => new HttpResponse(null, {status: 404})));
-  await router.navigate('/agents');
+  await router.navigate('/agents/terminals');
   expect(await screen.findByText(/unavailable in this scope/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name: /^Close .* pane$/}));
   expect(await screen.findByText('Select an agent to open its terminal.')).toBeInTheDocument();
@@ -64,7 +64,7 @@ test('launch immediately opens its pending pane and reports a refused request af
     http.get('/api/manual-agents', () => HttpResponse.json({launch_profiles:[{snapshot_digest:'sha256:fixture',profile_id:'standard-medium',candidate_id:'anthropic:fixture-model:medium',name:'Standard',provider:'anthropic',model:'fixture-model',reasoning:'medium',harness:'claude'}],sessions:[],workers:[{node_id:node,max_slots:4,providers:['anthropic'],repositories:[repo],observed_at_ms:Date.now()}],slots:[],projects:[{id:graphProject,name:'Fixture project',repository_id:repo}],server_time_ms:Date.now()})),
     http.post(`/api/manual-agents/workers/${node}/projects/${graphProject}`, async () => { await delayed; return new HttpResponse(null,{status:403}); }),
   );
-  renderApp('/agents');
+  renderApp('/agents/terminals');
   fireEvent.click(await screen.findByRole('button',{name:'Launch agent'}));
   const start = await screen.findByRole('button',{name:'Start agent'});
   await waitFor(() => expect(start).toBeEnabled());
@@ -80,7 +80,7 @@ test('a native pane follows session detail into ended state without remounting',
   const first = SESSIONS[0]!;
   let stopped = false;
   server.use(http.get(`/api/v1/sessions/${first.id}`, () => HttpResponse.json(envelope({...first, observation:{...first.observation,state:stopped ? 'reported_stopped' : 'reported_running'}}))));
-  const { queryClient } = renderApp('/agents');
+  const { queryClient } = renderApp('/agents/terminals');
   const roster = await screen.findByRole('complementary', {name:'Agent roster'});
   fireEvent.click((await within(roster).findAllByRole('button',{name:/^Add .* to workspace$/}))[0]!);
   const pane = await screen.findByTestId(`terminal-${first.terminal!.id}`);
@@ -102,7 +102,7 @@ test('refused manual roster refresh disconnects an open pane and clears its stal
     http.get('/api/manual-agents', () => refused ? new HttpResponse(null,{status:403}) : HttpResponse.json({sessions:[agent],workers:[],slots:[],projects:[],server_time_ms:2})),
     http.get(`/api/manual-agents/${id}`, () => new HttpResponse(null,{status:403})),
   );
-  const {queryClient} = renderApp('/agents');
+  const {queryClient} = renderApp('/agents/terminals');
   fireEvent.click(await screen.findByRole('button',{name:'Add Fixture private agent to workspace'}));
   await screen.findByTestId(`terminal-${id}`);
   refused = true;
@@ -111,4 +111,19 @@ test('refused manual roster refresh disconnects an open pane and clears its stal
   expect(screen.queryByTestId(`terminal-${id}`)).not.toBeInTheDocument();
   expect(screen.queryByText('Fixture private agent')).not.toBeInTheDocument();
   expect(screen.getByText(/unavailable in this scope/)).toBeInTheDocument();
+});
+
+
+test('remembered terminal panes do not override the Swarm default and restore in Terminals', async () => {
+  const { router } = renderApp('/agents/terminals');
+  const roster = await screen.findByRole('complementary', { name: 'Agent roster' });
+  fireEvent.click((await within(roster).findAllByRole('button', { name: /^Add .* to workspace$/ }))[0]!);
+  const terminalId = (await screen.findByTestId(/^terminal-/)).getAttribute('data-testid')!;
+  await act(() => router.navigate('/agents'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/agents/swarm'));
+  expect(await screen.findByRole('link', { name: 'Swarm' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByTestId(terminalId)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Terminals' }));
+  expect(await screen.findByTestId(terminalId)).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe('/agents/terminals');
 });
