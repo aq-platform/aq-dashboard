@@ -1,0 +1,17 @@
+{
+  "server_version": "0.1.0",
+  "server_commit": "05c19a69",
+  "captured_at": "2026-11-29",
+  "routes": [
+    "manual-agents",
+    "settings.delivery-limits",
+    "settings.execution-profiles",
+    "settings.intelligence-profiles",
+    "settings.internal-work",
+    "settings.profiles.limits",
+    "settings.profiles.snapshot",
+    "settings.roles",
+    "settings.selection-defaults",
+    "settings.swarm"
+  ]
+}
