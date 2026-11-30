@@ -1,6 +1,7 @@
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import type { ReactNode } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { PANEL_READ, useSession } from "../../app/session";
 import { adaptWorkTaskList, WORK_PAGE_SIZE, type WorkProject, type WorkTask } from "../../api/adapters/workTaskList";
 import { apiGet } from "../../api/client";
@@ -118,7 +119,7 @@ function listTitle(count: number) {
 }
 
 export function AllProjectWorkList({ views }: { views?: ReactNode }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLatestSearchParams();
   const q = (params.get("q") ?? "").slice(0, 256).trim();
   const state = workStateFilter(params.get("state"));
   const { query, refresh } = useProjectList(q, state);

@@ -1,0 +1,323 @@
+{
+  "launch_profiles": [
+    {
+      "candidate_id": "anthropic:claude-opus-5-5:high",
+      "harness": "claude",
+      "model": "claude-opus-5-5",
+      "name": "Complex, high",
+      "profile_id": "complex-high",
+      "provider": "anthropic",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6.1-sol:high",
+      "harness": "codex",
+      "model": "gpt-6.1-sol",
+      "name": "Complex, high",
+      "profile_id": "complex-high",
+      "provider": "openai",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-opus-5-5:low",
+      "harness": "claude",
+      "model": "claude-opus-5-5",
+      "name": "Complex, low",
+      "profile_id": "complex-low",
+      "provider": "anthropic",
+      "reasoning": "low",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6.1-sol:high",
+      "harness": "codex",
+      "model": "gpt-6.1-sol",
+      "name": "Complex, low",
+      "profile_id": "complex-low",
+      "provider": "openai",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-fable-5-2:high",
+      "harness": "claude",
+      "model": "claude-fable-5-2",
+      "name": "Deep, high",
+      "profile_id": "deep-high",
+      "provider": "anthropic",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6-astra:high",
+      "harness": "codex",
+      "model": "gpt-6-astra",
+      "name": "Deep, high",
+      "profile_id": "deep-high",
+      "provider": "openai",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-fable-5-2:low",
+      "harness": "claude",
+      "model": "claude-fable-5-2",
+      "name": "Deep, low",
+      "profile_id": "deep-low",
+      "provider": "anthropic",
+      "reasoning": "low",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6-astra:medium",
+      "harness": "codex",
+      "model": "gpt-6-astra",
+      "name": "Deep, low",
+      "profile_id": "deep-low",
+      "provider": "openai",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6.1-sol:low",
+      "harness": "codex",
+      "model": "gpt-6.1-sol",
+      "name": "Routing Sol · Low",
+      "profile_id": "routing-sol-low",
+      "provider": "openai",
+      "reasoning": "low",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-haiku-5-5:high",
+      "harness": "claude",
+      "model": "claude-haiku-5-5",
+      "name": "Simple, high",
+      "profile_id": "simple-high",
+      "provider": "anthropic",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-5.6-luna:high",
+      "harness": "codex",
+      "model": "gpt-5.6-luna",
+      "name": "Simple, high",
+      "profile_id": "simple-high",
+      "provider": "openai",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-haiku-5-5:medium",
+      "harness": "claude",
+      "model": "claude-haiku-5-5",
+      "name": "Simple, low",
+      "profile_id": "simple-low",
+      "provider": "anthropic",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6-luna:medium",
+      "harness": "codex",
+      "model": "gpt-6-luna",
+      "name": "Simple, low",
+      "profile_id": "simple-low",
+      "provider": "openai",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-sonnet-5-5:high",
+      "harness": "claude",
+      "model": "claude-sonnet-5-5",
+      "name": "Standard, high",
+      "profile_id": "standard-high",
+      "provider": "anthropic",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6.1-sol:medium",
+      "harness": "codex",
+      "model": "gpt-6.1-sol",
+      "name": "Standard, high",
+      "profile_id": "standard-high",
+      "provider": "openai",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-sonnet-5-5:low",
+      "harness": "claude",
+      "model": "claude-sonnet-5-5",
+      "name": "Standard, low",
+      "profile_id": "standard-low",
+      "provider": "anthropic",
+      "reasoning": "low",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-5.6-terra:medium",
+      "harness": "codex",
+      "model": "gpt-5.6-terra",
+      "name": "Standard, low",
+      "profile_id": "standard-low",
+      "provider": "openai",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-sonnet-5-5:medium",
+      "harness": "claude",
+      "model": "claude-sonnet-5-5",
+      "name": "Standard, medium",
+      "profile_id": "standard-medium",
+      "provider": "anthropic",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6.1-terra:high",
+      "harness": "codex",
+      "model": "gpt-6.1-terra",
+      "name": "Standard, medium",
+      "profile_id": "standard-medium",
+      "provider": "openai",
+      "reasoning": "high",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "anthropic:claude-sonnet-5-5:medium",
+      "harness": "claude",
+      "model": "claude-sonnet-5-5",
+      "name": "Supervisor",
+      "profile_id": "supervisor-medium",
+      "provider": "anthropic",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    },
+    {
+      "candidate_id": "openai:gpt-6.1-sol:medium",
+      "harness": "codex",
+      "model": "gpt-6.1-sol",
+      "name": "Supervisor",
+      "profile_id": "supervisor-medium",
+      "provider": "openai",
+      "reasoning": "medium",
+      "snapshot_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95"
+    }
+  ],
+  "projects": [
+    {
+      "id": "247ad3c0-d889-5a0c-9f00-7c5e72b157af",
+      "name": "aq-worker",
+      "repository_id": "05bc6a33-1f3f-5e71-97ba-56c855715cb5"
+    },
+    {
+      "id": "821397dc-1193-5c47-9877-796bd9d3d529",
+      "name": "aq-graph",
+      "repository_id": "0336555b-dfbf-4a35-bd1e-3be9ecd1a9c9"
+    },
+    {
+      "id": "86fab20a-e2af-50e7-a17e-79e5128422fd",
+      "name": "aq-playbooks",
+      "repository_id": "414581e1-ac0d-524e-a1e4-2129ebbaf44f"
+    },
+    {
+      "id": "a22afccc-d61a-5f77-aef8-9fd73311c68a",
+      "name": "aq-server",
+      "repository_id": "97a459e3-e35f-5af0-85c0-1c095b50519c"
+    },
+    {
+      "id": "c8fb7af5-c55b-51cb-8d44-fe9978c204f2",
+      "name": "aq-dashboard",
+      "repository_id": "674b55a3-94ec-55b4-8338-df9c4fc8a0ed"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000002",
+      "name": "Local scratch development",
+      "repository_id": "e0000000-0000-4000-8000-000000000003"
+    },
+    {
+      "id": "f3a48e57-8d6c-589f-a9fc-bd49f1bd6ff0",
+      "name": "aq-git",
+      "repository_id": "68b0b7e8-44da-5ac2-a28d-f057a1696c71"
+    }
+  ],
+  "server_time_ms": 1795990824109,
+  "sessions": [],
+  "slots": [
+    {
+      "node_id": "863c386e-d38b-49a7-88c1-42bee4d9e4dc",
+      "project_id": "a22afccc-d61a-5f77-aef8-9fd73311c68a",
+      "revision": 17,
+      "slots": 8
+    },
+    {
+      "node_id": "1e1ec4e3-822a-41f0-809f-cb625a1dd08f",
+      "project_id": "a22afccc-d61a-5f77-aef8-9fd73311c68a",
+      "revision": 9,
+      "slots": 4
+    },
+    {
+      "node_id": "1e1ec4e3-822a-41f0-809f-cb625a1dd08f",
+      "project_id": "e0000000-0000-4000-8000-000000000002",
+      "revision": 1,
+      "slots": 2
+    },
+    {
+      "node_id": "863c386e-d38b-49a7-88c1-42bee4d9e4dc",
+      "project_id": "e0000000-0000-4000-8000-000000000002",
+      "revision": 1,
+      "slots": 2
+    },
+    {
+      "node_id": "863c386e-d38b-49a7-88c1-42bee4d9e4dc",
+      "project_id": "247ad3c0-d889-5a0c-9f00-7c5e72b157af",
+      "revision": 3,
+      "slots": 4
+    },
+    {
+      "node_id": "54cc300b-63b0-41a1-a76f-88007c5e0f1c",
+      "project_id": "a22afccc-d61a-5f77-aef8-9fd73311c68a",
+      "revision": 11,
+      "slots": 4
+    },
+    {
+      "node_id": "1e1ec4e3-822a-41f0-809f-cb625a1dd08f",
+      "project_id": "247ad3c0-d889-5a0c-9f00-7c5e72b157af",
+      "revision": 5,
+      "slots": 4
+    },
+    {
+      "node_id": "54cc300b-63b0-41a1-a76f-88007c5e0f1c",
+      "project_id": "e0000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "slots": 4
+    }
+  ],
+  "workers": [
+    {
+      "max_slots": 8,
+      "node_id": "54cc300b-63b0-41a1-a76f-88007c5e0f1c",
+      "observed_at_ms": 1795990823545,
+      "providers": [
+        "anthropic",
+        "openai"
+      ]
+    },
+    {
+      "max_slots": 12,
+      "node_id": "863c386e-d38b-49a7-88c1-42bee4d9e4dc",
+      "observed_at_ms": 1795990823982,
+      "providers": [
+        "anthropic",
+        "openai"
+      ]
+    }
+  ]
+}

@@ -51,9 +51,11 @@ describe('queued attempt stream', () => {
     const m = await setup(true, true);
     try {
       m.c.sendEscape();
+      // A typed Escape key (xterm's lone ESC byte) is the same command, not an incomplete sequence.
+      m.c.sendInput(Uint8Array.of(27));
       m.c.sendInput(Uint8Array.of(27, 91, 60, 52, 51));
       m.c.sendInput(Uint8Array.of(59, 51, 55, 77));
-      expect(m.socket.sent).toEqual([JSON.stringify({ kind: 'escape' })]);
+      expect(m.socket.sent).toEqual([JSON.stringify({ kind: 'escape' }), JSON.stringify({ kind: 'escape' })]);
       expect(m.states.at(-1)?.paused).toBe(true);
     } finally { m.c.close(); }
   });

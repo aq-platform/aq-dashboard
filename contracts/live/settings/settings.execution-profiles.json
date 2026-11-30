@@ -1,0 +1,68 @@
+{
+  "active_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95",
+  "documents": [
+    {
+      "fields": {
+        "confinement": "container",
+        "credentials": {
+          "claude": "owner-claude-subscription",
+          "codex": "owner-codex-subscription"
+        },
+        "description": "A node-owned container running the Claude or Codex harness, 240 minutes per attempt.",
+        "environment": "postgres17-canary@2",
+        "harnesses": [
+          "claude",
+          "codex"
+        ],
+        "id": "postgres-canary",
+        "limits": {
+          "cpu_millis": 2000,
+          "max_output_tokens": 32000,
+          "memory_bytes": 6442450944,
+          "process_limit": 512,
+          "startup_context_bytes": 65536,
+          "wall_time_ms": 14400000
+        },
+        "name": "Sandbox"
+      },
+      "id": "postgres-canary",
+      "kind": "execution",
+      "markdown": "---\nid: postgres-canary\nname: Sandbox\ndescription: A node-owned container running the Claude or Codex harness, 240 minutes per attempt.\nharnesses: [claude, codex]\nenvironment: postgres17-canary@2\nconfinement: container\n---\n## Credentials\n- claude: owner-claude-subscription\n- codex: owner-codex-subscription\n\n## Limits\n- wall_time_ms: 14400000\n- memory_bytes: 6442450944\n- cpu_millis: 2000\n- process_limit: 512\n- startup_context_bytes: 65536\n- max_output_tokens: 32000\n",
+      "problem": null,
+      "revision": "56",
+      "updated_at_ms": 1795755997169
+    },
+    {
+      "fields": {
+        "confinement": "container",
+        "credentials": {
+          "claude": "owner-claude-subscription",
+          "codex": "owner-codex-subscription"
+        },
+        "description": "A node-owned container running the Claude or Codex harness, 240 minutes per attempt.",
+        "environment": "aq-ms1-docker-local-claude",
+        "harnesses": [
+          "claude",
+          "codex"
+        ],
+        "id": "sandbox",
+        "limits": {
+          "cpu_millis": 2000,
+          "max_output_tokens": 32000,
+          "memory_bytes": 6442450944,
+          "process_limit": 512,
+          "startup_context_bytes": 262144,
+          "wall_time_ms": 14400000
+        },
+        "name": "Sandbox"
+      },
+      "id": "sandbox",
+      "kind": "execution",
+      "markdown": "---\nid: sandbox\nname: Sandbox\ndescription: A node-owned container running the Claude or Codex harness, 240 minutes per attempt.\nharnesses: [claude, codex]\nenvironment: aq-ms1-docker-local-claude\nconfinement: container\n---\n## Credentials\n- claude: owner-claude-subscription\n- codex: owner-codex-subscription\n\n## Limits\n- wall_time_ms: 14400000\n- memory_bytes: 6442450944\n- cpu_millis: 2000\n- process_limit: 512\n- startup_context_bytes: 262144\n- max_output_tokens: 32000\n",
+      "problem": null,
+      "revision": "75",
+      "updated_at_ms": 1795974134043
+    }
+  ],
+  "revision": "75"
+}

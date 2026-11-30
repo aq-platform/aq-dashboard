@@ -1,0 +1,29 @@
+{
+  "revision": "43",
+  "selection_defaults": {
+    "allow_unknown_availability": false,
+    "currency": null,
+    "fallback_on": [
+      "missing_credentials",
+      "unavailable",
+      "unsupported",
+      "stale_unknown",
+      "policy_denied"
+    ],
+    "launch_deadline_ms": 300000,
+    "launch_retry_backoff": {
+      "initial_delay_ms": 30000,
+      "max_delay_ms": 300000
+    },
+    "max_attempts": 4,
+    "max_cost_microunits": null,
+    "max_never_granted_offers": 1000,
+    "max_uncharged_continuations": 1000,
+    "max_wake_attempts": 3,
+    "max_wake_lineage_elapsed_ms": 86400000,
+    "observation_max_age_ms": 30000,
+    "require_complete_accounting": false,
+    "require_hard_cost_enforcement": false,
+    "unknown_cost": "allow_bounded"
+  }
+}

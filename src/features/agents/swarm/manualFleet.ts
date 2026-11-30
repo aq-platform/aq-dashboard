@@ -22,7 +22,8 @@ export type ManualAgent = {
 export type ManualFleet = {
   launch_profiles: LaunchProfile[];
   sessions: ManualAgent[];
-  workers: { node_id: string; max_slots: number; repositories: string[]; providers: string[]; observed_at_ms: number }[];
+  /** `repositories` is absent since workers take each repository from the server's offer: such a worker serves every project. */
+  workers: { node_id: string; max_slots: number; repositories?: string[]; providers: string[]; observed_at_ms: number }[];
   slots: { node_id: string; project_id: string; slots: number; revision: number }[];
   projects: { id: string; name: string; repository_id: string }[];
   server_time_ms: number;
@@ -53,13 +54,18 @@ function agentLifecycle(value: Record<string, unknown>) {
 export function manualAgent(value: unknown): value is ManualAgent {
   return isRecord(value) && recordKeys(value, ["id", "node_id", "project_id"], validGraphId) && agentSpec(value.spec) && agentLifecycle(value);
 }
+/** A project's slots on a node are bounded by the node's maximum: an owner's agent maximum (at most 1024) replaces the 8 a worker reports (aq-server `Capacity::maximum`). */
 function slotCount(value: unknown) {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 8;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1024;
 }
 type ReportedWorker = Omit<ManualFleet["workers"][number], "providers"> & { providers?: unknown };
+// A worker's slot limit is a server setting, so it has no dashboard ceiling.
 function workerRecord(value: unknown): value is ReportedWorker {
-  return isRecord(value) && validGraphId(value.node_id) && slotCount(value.max_slots) &&
-    boundedList(value.repositories, 16, validGraphId) && Number.isSafeInteger(value.observed_at_ms);
+  return isRecord(value) && validGraphId(value.node_id) && Number.isSafeInteger(value.max_slots) && (value.max_slots as number) >= 0 &&
+    optional(value.repositories, (v: unknown) => boundedList(v, 16, validGraphId)) && Number.isSafeInteger(value.observed_at_ms);
+}
+export function servesProject(worker: ManualFleet["workers"][number], project: { repository_id: string }) {
+  return !worker.repositories || worker.repositories.includes(project.repository_id);
 }
 function slotRecord(value: unknown) {
   return isRecord(value) && recordKeys(value, ["node_id", "project_id"], validGraphId) && slotCount(value.slots) && positiveInteger(value.revision);

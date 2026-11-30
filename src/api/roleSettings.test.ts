@@ -106,9 +106,24 @@ test("selection defaults and limits are read and replaced at their own revisions
   expect(await readSelectionDefaults()).toMatchObject({ revision: saved.revision, selection_defaults: { max_attempts: 3 } });
   await expect(saveSelectionDefaults({ selection_defaults: defaults.selection_defaults, expected_revision: "0", operation_id: operation(9) })).rejects.toMatchObject({ status: 409 });
   const limits = await readProfileLimits();
-  expect(limits.limits).toEqual({ documents: { max_document_bytes: 65536, max_set_bytes: 1048576, max_documents_per_kind: 128, max_name_bytes: 128, max_description_bytes: 2000 }, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000 });
+  expect(limits.limits).toMatchObject({ documents: { max_document_bytes: 65536, max_set_bytes: 1048576, max_documents_per_kind: 128, max_name_bytes: 128, max_description_bytes: 2000 }, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000 });
   await saveProfileLimits({ limits: { ...limits.limits, snapshots_kept: 5 }, expected_revision: limits.revision, operation_id: operation(10) });
   expect((await readProfileLimits()).limits.snapshots_kept).toBe(5);
+});
+test("selection defaults read exactly the server's keys, and the removed lineage budget is not one of them", () => {
+  // aq-server `aq_profiles::roles::SelectionDefaults` (spec 0021 §5.1 removed `max_lineage_elapsed_ms`); the GET always states the backoff and deadline.
+  const live = { allow_unknown_availability: false, currency: null, fallback_on: ["missing_credentials", "unavailable"], launch_deadline_ms: 300000,
+    launch_retry_backoff: { initial_delay_ms: 30000, max_delay_ms: 300000 }, max_attempts: 4, max_cost_microunits: null, max_never_granted_offers: 1000,
+    max_uncharged_continuations: 1000, max_wake_attempts: 3, max_wake_lineage_elapsed_ms: 86400000, observation_max_age_ms: 30000,
+    require_complete_accounting: false, require_hard_cost_enforcement: false, unknown_cost: "allow_bounded" };
+  expect(adaptSelectionDefaults({ revision: "43", selection_defaults: live }).selection_defaults).toEqual(live);
+  for (const key of ["max_wake_attempts", "launch_deadline_ms", "launch_retry_backoff", "max_uncharged_continuations"]) {
+    const without: Record<string, unknown> = { ...live };
+    delete without[key];
+    expect(() => adaptSelectionDefaults({ revision: "43", selection_defaults: without })).toThrow(ContractError);
+  }
+  expect(() => adaptSelectionDefaults({ revision: "43", selection_defaults: { ...live, launch_retry_backoff: { initial_delay_ms: 1 } } })).toThrow(ContractError);
+  expect(adaptSelectionDefaults({ revision: "43", selection_defaults: { ...live, max_lineage_elapsed_ms: 1 } }).selection_defaults).not.toHaveProperty("max_lineage_elapsed_ms");
 });
 test("a server error body without problems is not mistaken for them", async () => {
   server.use(http.put("/api/settings/roles/:id", () => HttpResponse.json({ error: "bad_request", message: "Invalid settings request" }, { status: 400 })));
@@ -129,6 +144,14 @@ test("the limits carry refusals_kept when the server has it, and a save sends it
   server.use(http.put("/api/settings/profiles/limits", async ({ request }) => { body = await request.json(); return HttpResponse.json({ revision: "9", digest: "a".repeat(64) }); }));
   await saveProfileLimits({ limits: { ...read.limits, refusals_kept: 50 }, expected_revision: read.revision, operation_id: operation(77) });
   expect(body).toMatchObject({ limits: { refusals_kept: 50, snapshots_kept: 20 } });
+});
+test("the limits keep every group they do not show, so a save sends the driver and startup limits back", async () => {
+  // aq-server `StoreLimits` (crates/aq-role-settings/src/lib.rs): a PUT replaces the whole set; a group it leaves out returns to its defaults.
+  const documents = { max_document_bytes: 1, max_set_bytes: 2, max_documents_per_kind: 3, max_name_bytes: 4, max_description_bytes: 5, max_future_bytes: 6 };
+  const driver = { admissions: 4, events: 8, outbox_events: 32, routing_asks: 32, announcements: 16, delivery_operations: 8, tick_transitions: 256, tick_budget_ms: 15_000, route_error_retries: 0 };
+  const startup = { ceiling_bytes: 524_288, thread_bytes: 8192, thread_comments: 20 };
+  const read = adaptProfileLimits({ revision: "3", limits: { documents, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000, driver, startup } });
+  expect(read.limits).toEqual({ documents, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000, driver, startup });
 });
 test("model suggestions are read by harness as the server answers them, and nothing in them is an error", async () => {
   // aq-server 09ee5e98 `it_access/role_settings.rs` `model_suggestions_are_read_from_the_discovery_cache_and_never_fail`.

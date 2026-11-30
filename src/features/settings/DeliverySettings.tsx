@@ -156,7 +156,7 @@ function DeliveryLimitsForm({ current }: { current: DeliveryLimitsRead }) {
         {problems.has(key) && <p className={styles.warning} role="alert">{label}: {problems.get(key)}</p>}
       </div>)}
     </div>
-    <Toolbar><ActionButton disabled={!changed || flow.locked} onClick={() => void flow.save(base, limits!)}>{flow.pending ? "Saving…" : "Save the delivery limits"}</ActionButton></Toolbar>
+    <Toolbar><ActionButton disabled={!changed || flow.locked} onClick={() => void flow.save(base, { ...base, ...limits! })}>{flow.pending ? "Saving…" : "Save the delivery limits"}</ActionButton></Toolbar>
     {flow.feedback}
   </section>;
 }

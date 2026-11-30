@@ -23,7 +23,8 @@ export type SaveDeliveryDocument = { markdown: string; expected_revision: string
 
 export const DELIVERY_LIMIT_KEYS = ["main_sync_interval_ms", "main_freshness_ms", "decision_repeat_ms", "longest_check_wait_ms", "git_transfer_timeout_ms", "max_push_bytes"] as const;
 export type DeliveryLimitKey = typeof DELIVERY_LIMIT_KEYS[number];
-export type DeliveryLimits = Record<DeliveryLimitKey, number>;
+/** The limits as read, those this page does not show (`check_log_bytes`, `require_landed_results`, …) included: the server resets a limit a save leaves out. */
+export type DeliveryLimits = Record<DeliveryLimitKey, number> & { [other: string]: unknown };
 export type DeliveryLimitsRead = { limits: DeliveryLimits; revision: string };
 export type SaveDeliveryLimits = { limits: DeliveryLimits; expected_revision: string; operation_id: string };
 
@@ -42,16 +43,16 @@ const documentSaves = settingsSaves(DELIVERY_DOCUMENT_PATH, (request: SaveDelive
 export const saveDeliveryDocument = (request: SaveDeliveryDocument): Promise<string> => documentSaves.save(request);
 export const inspectDeliveryDocumentSave = (operationId: string): Promise<string> => documentSaves.inspect(operationId);
 
-export async function readDeliveryLimits(signal?: AbortSignal): Promise<DeliveryLimitsRead> {
-  const value = await apiGet<unknown>(DELIVERY_LIMITS_PATH, signal);
+export function adaptDeliveryLimits(value: unknown): DeliveryLimitsRead {
   ensure(isRecord(value) && settingsRevision(value.revision) && isRecord(value.limits), "delivery limits");
-  const limits = {} as DeliveryLimits;
   for (const key of DELIVERY_LIMIT_KEYS) {
     const field = value.limits[key];
     ensure(typeof field === "number" && Number.isSafeInteger(field) && field >= 0, "delivery limits");
-    limits[key] = field;
   }
-  return { limits, revision: value.revision };
+  return { limits: value.limits as DeliveryLimits, revision: value.revision };
+}
+export async function readDeliveryLimits(signal?: AbortSignal): Promise<DeliveryLimitsRead> {
+  return adaptDeliveryLimits(await apiGet<unknown>(DELIVERY_LIMITS_PATH, signal));
 }
 const limitSaves = settingsSaves(DELIVERY_LIMITS_PATH, (request: SaveDeliveryLimits) => ({ ...request, limits: { ...request.limits } }), receipt => savedRevision(receipt, "delivery limits"));
 /** Saves the limits and answers the new revision. */

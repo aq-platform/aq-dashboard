@@ -1,0 +1,26 @@
+{
+  "limits": {
+    "documents": {
+      "max_description_bytes": 2000,
+      "max_document_bytes": 131072,
+      "max_documents_per_kind": 128,
+      "max_name_bytes": 128,
+      "max_set_bytes": 1048576
+    },
+    "driver": {
+      "admissions": 8,
+      "announcements": 16,
+      "delivery_operations": 8,
+      "events": 8,
+      "outbox_events": 32,
+      "route_error_retries": 3,
+      "routing_asks": 32,
+      "tick_budget_ms": 15000,
+      "tick_transitions": 256
+    },
+    "operations_kept": 200,
+    "refusals_kept": 1000,
+    "snapshots_kept": 20
+  },
+  "revision": "71"
+}

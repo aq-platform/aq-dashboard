@@ -1,0 +1,475 @@
+{
+  "active_digest": "6bec4fce1e869fb71db4cd40274c61e6ae4802793489b0b1f521d7baf98e0b95",
+  "documents": [
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-opus-5-5",
+            "provider": "anthropic",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6.1-sol",
+            "provider": "openai",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.1-pro-preview",
+            "provider": "google",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Complex intelligence profiles should be used for general spec writing, complex reasoning, evaluation of standard intelligence implementations. High effort: the most careful setting of this tier.",
+        "id": "complex-high",
+        "name": "Complex, high"
+      },
+      "id": "complex-high",
+      "kind": "intelligence",
+      "markdown": "---\nid: complex-high\nname: Complex, high\ndescription: Complex intelligence profiles should be used for general spec writing, complex reasoning, evaluation of standard intelligence implementations. High effort: the most careful setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-opus-5-5 | high | claude |\n| openai | gpt-6.1-sol | high | codex |\n| google | gemini-3.1-pro-preview | default | gemini |\n",
+      "problem": null,
+      "revision": "10",
+      "updated_at_ms": 1794905292143
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-opus-5-5",
+            "provider": "anthropic",
+            "reasoning": "low"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6.1-sol",
+            "provider": "openai",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.1-pro-preview",
+            "provider": "google",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Complex intelligence profiles should be used for general spec writing, complex reasoning, evaluation of standard intelligence implementations. Low effort: the quickest, cheapest setting of this tier.",
+        "id": "complex-low",
+        "name": "Complex, low"
+      },
+      "id": "complex-low",
+      "kind": "intelligence",
+      "markdown": "---\nid: complex-low\nname: Complex, low\ndescription: Complex intelligence profiles should be used for general spec writing, complex reasoning, evaluation of standard intelligence implementations. Low effort: the quickest, cheapest setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-opus-5-5 | low | claude |\n| openai | gpt-6.1-sol | high | codex |\n| google | gemini-3.1-pro-preview | default | gemini |\n",
+      "problem": null,
+      "revision": "9",
+      "updated_at_ms": 1794905292128
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-fable-5-2",
+            "provider": "anthropic",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6-astra",
+            "provider": "openai",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-4-argon",
+            "provider": "google",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Deep intelligence profiles should only be used for complex analysis, planning and difficult spec writing that require advanced math and reasoning capabilities. High effort: the most careful setting of this tier.",
+        "id": "deep-high",
+        "name": "Deep, high"
+      },
+      "id": "deep-high",
+      "kind": "intelligence",
+      "markdown": "---\nid: deep-high\nname: Deep, high\ndescription: Deep intelligence profiles should only be used for complex analysis, planning and difficult spec writing that require advanced math and reasoning capabilities. High effort: the most careful setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-fable-5-2 | high | claude |\n| openai | gpt-6-astra | high | codex |\n| google | gemini-4-argon | default | gemini |\n",
+      "problem": null,
+      "revision": "12",
+      "updated_at_ms": 1794905292170
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-fable-5-2",
+            "provider": "anthropic",
+            "reasoning": "low"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6-astra",
+            "provider": "openai",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-4-argon",
+            "provider": "google",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Deep intelligence profiles should only be used for complex analysis, planning and difficult spec writing that require advanced math and reasoning capabilities. Low effort: the quickest, cheapest setting of this tier.",
+        "id": "deep-low",
+        "name": "Deep, low"
+      },
+      "id": "deep-low",
+      "kind": "intelligence",
+      "markdown": "---\nid: deep-low\nname: Deep, low\ndescription: Deep intelligence profiles should only be used for complex analysis, planning and difficult spec writing that require advanced math and reasoning capabilities. Low effort: the quickest, cheapest setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-fable-5-2 | low | claude |\n| openai | gpt-6-astra | medium | codex |\n| google | gemini-4-argon | default | gemini |\n",
+      "problem": null,
+      "revision": "11",
+      "updated_at_ms": 1794905292155
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6.1-sol",
+            "provider": "openai",
+            "reasoning": "low"
+          }
+        ],
+        "description": "Sol for routing through the Codex CLI at minimum effort.",
+        "id": "routing-sol-low",
+        "name": "Routing Sol · Low"
+      },
+      "id": "routing-sol-low",
+      "kind": "intelligence",
+      "markdown": "---\nid: routing-sol-low\nname: Routing Sol · Low\ndescription: Sol for routing through the Codex CLI at minimum effort.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| openai | gpt-6.1-sol | low | codex |\n",
+      "problem": null,
+      "revision": "13",
+      "updated_at_ms": 1794905292185
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.5-flash-lite",
+            "provider": "google",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-5.6-luna",
+            "provider": "openai",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "ollama/qwen3.5:9b",
+            "provider": "ollama",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Simple intelligence profiles should be used to handle quick tasks like finding files, quick edits, simple scripts and one off tools, process work that is not critical path. High effort: the most careful setting of this tier.",
+        "id": "simple-high",
+        "name": "Simple, high"
+      },
+      "id": "simple-high",
+      "kind": "intelligence",
+      "markdown": "---\nid: simple-high\nname: Simple, high\ndescription: Simple intelligence profiles should be used to handle quick tasks like finding files, quick edits, simple scripts and one off tools, process work that is not critical path. High effort: the most careful setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-haiku-5-5 | high | claude |\n| google | gemini-3.5-flash-lite | default | gemini |\n| openai | gpt-5.6-luna | high | codex |\n| ollama | ollama/qwen3.5:9b | default | opencode |\n",
+      "problem": null,
+      "revision": "5",
+      "updated_at_ms": 1794905292072
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-haiku-5-5",
+            "provider": "anthropic",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.5-flash-lite",
+            "provider": "google",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "ollama/qwen3.5:9b",
+            "provider": "ollama",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6-luna",
+            "provider": "openai",
+            "reasoning": "medium"
+          }
+        ],
+        "description": "Simple intelligence profiles should be used to handle quick tasks like finding files, quick edits, simple scripts and one off tools, process work that is not critical path. Low effort: the quickest, cheapest setting of this tier.",
+        "id": "simple-low",
+        "name": "Simple, low"
+      },
+      "id": "simple-low",
+      "kind": "intelligence",
+      "markdown": "---\nid: simple-low\nname: Simple, low\ndescription: Simple intelligence profiles should be used to handle quick tasks like finding files, quick edits, simple scripts and one off tools, process work that is not critical path. Low effort: the quickest, cheapest setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-haiku-5-5 | medium | claude |\n| google | gemini-3.5-flash-lite | default | gemini |\n| ollama | ollama/qwen3.5:9b | default | opencode |\n| openai | gpt-6-luna | medium | codex |\n",
+      "problem": null,
+      "revision": "4",
+      "updated_at_ms": 1794905292058
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-sonnet-5-5",
+            "provider": "anthropic",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6.1-sol",
+            "provider": "openai",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.8-flash",
+            "provider": "google",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "ollama/qwen3.8:27b-96k",
+            "provider": "ollama",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "opencode/nemotron-3-ultra-free",
+            "provider": "nemotron",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "opencode/longcat-2.5-preview-free",
+            "provider": "longcat",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Standard intelligence profiles should be used for the majority of implementation tasks when detailed specifications are present. They are fully capable of following directions and solving simple problems in the process. High effort: the most careful setting of this tier.",
+        "id": "standard-high",
+        "name": "Standard, high"
+      },
+      "id": "standard-high",
+      "kind": "intelligence",
+      "markdown": "---\nid: standard-high\nname: Standard, high\ndescription: Standard intelligence profiles should be used for the majority of implementation tasks when detailed specifications are present. They are fully capable of following directions and solving simple problems in the process. High effort: the most careful setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-sonnet-5-5 | high | claude |\n| openai | gpt-6.1-sol | medium | codex |\n| google | gemini-3.8-flash | default | gemini |\n| ollama | ollama/qwen3.8:27b-96k | default | opencode |\n| nemotron | opencode/nemotron-3-ultra-free | default | opencode |\n| longcat | opencode/longcat-2.5-preview-free | default | opencode |\n",
+      "problem": null,
+      "revision": "8",
+      "updated_at_ms": 1794905292111
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-sonnet-5-5",
+            "provider": "anthropic",
+            "reasoning": "low"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-5.6-terra",
+            "provider": "openai",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.8-flash",
+            "provider": "google",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "ollama/qwen3.8:27b-96k",
+            "provider": "ollama",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Standard intelligence profiles should be used for the majority of implementation tasks when detailed specifications are present. They are fully capable of following directions and solving simple problems in the process. Low effort: the quickest, cheapest setting of this tier.",
+        "id": "standard-low",
+        "name": "Standard, low"
+      },
+      "id": "standard-low",
+      "kind": "intelligence",
+      "markdown": "---\nid: standard-low\nname: Standard, low\ndescription: Standard intelligence profiles should be used for the majority of implementation tasks when detailed specifications are present. They are fully capable of following directions and solving simple problems in the process. Low effort: the quickest, cheapest setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-sonnet-5-5 | low | claude |\n| openai | gpt-5.6-terra | medium | codex |\n| google | gemini-3.8-flash | default | gemini |\n| ollama | ollama/qwen3.8:27b-96k | default | opencode |\n",
+      "problem": null,
+      "revision": "6",
+      "updated_at_ms": 1794905292087
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-sonnet-5-5",
+            "provider": "anthropic",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6.1-terra",
+            "provider": "openai",
+            "reasoning": "high"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-3.8-flash",
+            "provider": "google",
+            "reasoning": "default"
+          },
+          {
+            "harnesses": [
+              "opencode"
+            ],
+            "model": "ollama/qwen3.8:27b-96k",
+            "provider": "ollama",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Standard intelligence profiles should be used for the majority of implementation tasks when detailed specifications are present. They are fully capable of following directions and solving simple problems in the process. Medium effort: the everyday setting of this tier.",
+        "id": "standard-medium",
+        "name": "Standard, medium"
+      },
+      "id": "standard-medium",
+      "kind": "intelligence",
+      "markdown": "---\nid: standard-medium\nname: Standard, medium\ndescription: Standard intelligence profiles should be used for the majority of implementation tasks when detailed specifications are present. They are fully capable of following directions and solving simple problems in the process. Medium effort: the everyday setting of this tier.\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-sonnet-5-5 | medium | claude |\n| openai | gpt-6.1-terra | high | codex |\n| google | gemini-3.8-flash | default | gemini |\n| ollama | ollama/qwen3.8:27b-96k | default | opencode |\n",
+      "problem": null,
+      "revision": "7",
+      "updated_at_ms": 1794905292100
+    },
+    {
+      "fields": {
+        "candidates": [
+          {
+            "harnesses": [
+              "claude"
+            ],
+            "model": "claude-sonnet-5-5",
+            "provider": "anthropic",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "codex"
+            ],
+            "model": "gpt-6.1-sol",
+            "provider": "openai",
+            "reasoning": "medium"
+          },
+          {
+            "harnesses": [
+              "gemini"
+            ],
+            "model": "gemini-2.5-flash",
+            "provider": "google",
+            "reasoning": "default"
+          }
+        ],
+        "description": "Supervisor sessions only",
+        "id": "supervisor-medium",
+        "name": "Supervisor"
+      },
+      "id": "supervisor-medium",
+      "kind": "intelligence",
+      "markdown": "---\nid: supervisor-medium\nname: Supervisor\ndescription: Supervisor sessions only\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-sonnet-5-5 | medium | claude |\n| openai | gpt-6.1-sol | medium | codex |\n| google | gemini-2.5-flash | default | gemini |\n",
+      "problem": null,
+      "revision": "14",
+      "updated_at_ms": 1794905292197
+    }
+  ],
+  "revision": "75"
+}
