@@ -120,8 +120,6 @@ test('refused manual roster refresh disconnects an open pane and clears its stal
   expect(screen.getByText(/unavailable in this scope/)).toBeInTheDocument();
 });
 
-<<<<<<< HEAD
-
 test('remembered terminal panes do not override the Swarm default and restore in Terminals', async () => {
   const { router } = renderApp('/agents/terminals');
   const roster = await screen.findByRole('complementary', { name: 'Agent roster' });
@@ -134,7 +132,8 @@ test('remembered terminal panes do not override the Swarm default and restore in
   fireEvent.click(screen.getByRole('link', { name: 'Terminals' }));
   expect(await screen.findByTestId(terminalId)).toBeInTheDocument();
   expect(router.state.location.pathname).toBe('/agents/terminals');
-=======
+});
+
 test('a roster poll that brings nothing new changes nothing on screen', async () => {
   let calls = 0, release: () => void = () => {};
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -143,7 +142,7 @@ test('a roster poll that brings nothing new changes nothing on screen', async ()
     // The interactive list keeps failing; every refetch after the first waits for the test.
     http.get('/api/manual-agents', async () => { calls += 1; if (calls > 1) await gate; return new HttpResponse(null, { status: 500 }); }),
   );
-  const { queryClient } = renderApp('/agents');
+  const { queryClient } = renderApp('/agents/terminals');
   const roster = await screen.findByRole('complementary', { name: 'Agent roster' });
   const alert = await within(roster).findByText('Interactive agents could not be loaded.');
   const rows = await within(roster).findAllByRole('button', { name: /^Add .* to workspace$/ });
@@ -155,5 +154,4 @@ test('a roster poll that brings nothing new changes nothing on screen', async ()
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   expect(within(roster).getByText('Interactive agents could not be loaded.')).toBe(alert);
   within(roster).getAllByRole('button', { name: /^Add .* to workspace$/ }).forEach((row, i) => expect(row).toBe(rows[i]));
->>>>>>> refs/remotes/central/main
 });
