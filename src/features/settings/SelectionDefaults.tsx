@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isHttpClientError, ApiError } from "../../api/client";
 import { queryKey } from "../../api/queryKeys";
-import { FALLBACK_REASONS, problemsOf, problemText, ROLE_SETTINGS, saveSelectionDefaults, useSelectionDefaults, type Fence, type FallbackReason, type Problem, type SelectionDefaults as Defaults, type UnknownCost } from "../../api/roleSettings";
+import { FALLBACK_REASONS, SELECTION_COUNT_KEYS, problemsOf, problemText, ROLE_SETTINGS, saveSelectionDefaults, useSelectionDefaults, type Fence, type FallbackReason, type Problem, type SelectionDefaults as Defaults, type UnknownCost } from "../../api/roleSettings";
 import { useSession } from "../../app/session";
 import { ActionButton } from "../../components/layout/Workspace";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
@@ -14,19 +14,38 @@ const REASON_LABELS: Record<FallbackReason, string> = {
   missing_credentials: "Credentials are missing", unavailable: "The model is unavailable", unsupported: "The worker does not support it",
   stale_unknown: "Availability is stale or unknown", policy_denied: "Policy denies it",
 };
+/** Each whole-number value, flattened (the backoff's two waits included), with its label and the server's bounds. */
+const NUMBERS = [
+  ["max_attempts", "Attempts per task", "How many attempts a task may have (1 to 32).", false],
+  ["max_uncharged_continuations", "Attempts that don’t count", "Attempts stopped by you or by AQ, lost, or never started that a task may have before one counts as a normal attempt.", false],
+  ["observation_max_age_ms", "Oldest availability reading used (ms)", "Between 1 s and 1 h.", true],
+  ["launch_deadline_ms", "Launch deadline (ms)", "How long after its grant an attempt’s agent has to start. After that AQ ends the attempt as not started and offers the task again. Above zero, at most 24 h.", true],
+  ["initial_delay_ms", "First wait after repeated launch failures (ms)", "The wait after the second launch failure in a row. It doubles with each further failure. Above zero.", true],
+  ["max_delay_ms", "Longest wait between launch retries (ms)", "At least the first wait.", true],
+  ["max_never_granted_offers", "Offers no worker takes", "How many offers of a task may expire without a worker taking them before the task is held (at least 1).", false],
+  ["max_wake_attempts", "Launches before a waiting session stops being woken", "How many launches a task may have used for its waiting session to still be woken (at least 1).", false],
+  ["max_wake_lineage_elapsed_ms", "Longest time a waiting session is woken (ms)", "Time since the task’s first offer within which its waiting session is still woken. Above zero.", true],
+] as const;
+type NumberKey = typeof NUMBERS[number][0] | "max_cost_microunits";
+const BACKOFF_KEYS = ["initial_delay_ms", "max_delay_ms"] as const;
 /** The form's text for each value; numbers stay text until saved so a half-typed value is not lost. */
-type Draft = Omit<Defaults, "max_attempts" | "max_lineage_elapsed_ms" | "observation_max_age_ms" | "max_cost_microunits" | "currency"> & {
-  max_attempts: string; max_lineage_elapsed_ms: string; observation_max_age_ms: string; max_cost_microunits: string; currency: string;
-};
-const toDraft = (d: Defaults): Draft => ({ ...d, max_attempts: String(d.max_attempts), max_lineage_elapsed_ms: String(d.max_lineage_elapsed_ms), observation_max_age_ms: String(d.observation_max_age_ms),
-  max_cost_microunits: d.max_cost_microunits === null ? "" : String(d.max_cost_microunits), currency: d.currency ?? "" });
+type Draft = Pick<Defaults, "fallback_on" | "allow_unknown_availability" | "unknown_cost" | "require_complete_accounting" | "require_hard_cost_enforcement"> & Record<NumberKey | "currency", string>;
+const toDraft = ({ launch_retry_backoff, max_cost_microunits, currency, ...d }: Defaults): Draft => ({
+  fallback_on: d.fallback_on, allow_unknown_availability: d.allow_unknown_availability, unknown_cost: d.unknown_cost,
+  require_complete_accounting: d.require_complete_accounting, require_hard_cost_enforcement: d.require_hard_cost_enforcement,
+  ...Object.fromEntries(SELECTION_COUNT_KEYS.map(key => [key, String(d[key])])) as Record<typeof SELECTION_COUNT_KEYS[number], string>,
+  initial_delay_ms: String(launch_retry_backoff.initial_delay_ms), max_delay_ms: String(launch_retry_backoff.max_delay_ms),
+  max_cost_microunits: max_cost_microunits === null ? "" : String(max_cost_microunits), currency: currency ?? "" });
 const whole = (value: string) => /^\d{1,15}$/.test(value);
-/** The values to send, or what to fix first. Bounds are the server's to judge; only what cannot be sent is caught here. */
+/** The values to send, every key the server holds, or what to fix first. Bounds are the server's to judge; only what cannot be sent is caught here. */
 function toDefaults(draft: Draft): Defaults | string {
-  for (const key of ["max_attempts", "max_lineage_elapsed_ms", "observation_max_age_ms"] as const) if (!whole(draft[key])) return "Enter whole numbers for the attempts and both times.";
+  if (!NUMBERS.every(([key]) => whole(draft[key]))) return "Enter every count and time as a whole number.";
   if (draft.max_cost_microunits !== "" && !whole(draft.max_cost_microunits)) return "Enter the cost limit as a whole number, or leave it empty for no limit.";
-  return { ...draft, fallback_on: FALLBACK_REASONS.filter(reason => draft.fallback_on.includes(reason)), max_attempts: Number(draft.max_attempts), max_lineage_elapsed_ms: Number(draft.max_lineage_elapsed_ms),
-    observation_max_age_ms: Number(draft.observation_max_age_ms), max_cost_microunits: draft.max_cost_microunits === "" ? null : Number(draft.max_cost_microunits), currency: draft.currency.trim() === "" ? null : draft.currency.trim() };
+  const counts = Object.fromEntries(SELECTION_COUNT_KEYS.map(key => [key, Number(draft[key])])) as Record<typeof SELECTION_COUNT_KEYS[number], number>;
+  return { ...counts, fallback_on: FALLBACK_REASONS.filter(reason => draft.fallback_on.includes(reason)), allow_unknown_availability: draft.allow_unknown_availability, unknown_cost: draft.unknown_cost,
+    require_complete_accounting: draft.require_complete_accounting, require_hard_cost_enforcement: draft.require_hard_cost_enforcement,
+    launch_retry_backoff: Object.fromEntries(BACKOFF_KEYS.map(key => [key, Number(draft[key])])) as Defaults["launch_retry_backoff"],
+    max_cost_microunits: draft.max_cost_microunits === "" ? null : Number(draft.max_cost_microunits), currency: draft.currency.trim() === "" ? null : draft.currency.trim() };
 }
 function duration(ms: string): string {
   if (!whole(ms)) return "";
@@ -82,7 +101,7 @@ export function SelectionDefaults() {
   }
   const coordinator = useIntelligenceDraft({ id: "selection-defaults", label: "selection defaults", dirty, locked: saving, save, order: 35 });
   const locked = saving || coordinator.saving;
-  const number = (key: "max_attempts" | "max_lineage_elapsed_ms" | "observation_max_age_ms" | "max_cost_microunits", label: string, hint: string, optional = false) => current && <div className={styles.field}>
+  const number = (key: NumberKey, label: string, hint: string, optional = false) => current && <div key={key} className={styles.field}>
     <label htmlFor={`${id}-${key}`}>{label}</label>
     <input id={`${id}-${key}`} type="text" inputMode="numeric" value={current[key]} disabled={locked} aria-describedby={`${id}-${key}-hint`} aria-invalid={!(whole(current[key]) || (optional && current[key] === ""))} onChange={event => edit({ [key]: event.target.value.trim() })} />
     <span id={`${id}-${key}-hint`} className={styles.note}>{hint}</span>
@@ -94,9 +113,7 @@ export function SelectionDefaults() {
       <p className={styles.meta}>How AQ picks among a level’s candidates and when it moves on to the next one. Every level uses these values unless its own document states another under “## Selection”.</p></div></div>
     {!saved || !current ? <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="selection defaults" onRetry={() => void query.refetch()} /> : <div className={styles.form}>
       <div className={styles.fields}>
-        {number("max_attempts", "Attempts per task", "How many candidates AQ may try for one task (1 to 32).")}
-        {number("max_lineage_elapsed_ms", "Longest time across attempts (ms)", `${duration(current.max_lineage_elapsed_ms)} · at most 7 days`)}
-        {number("observation_max_age_ms", "Oldest availability reading used (ms)", `${duration(current.observation_max_age_ms)} · between 1 s and 1 h`)}
+        {NUMBERS.map(([key, label, hint, time]) => number(key, label, time && whole(current[key]) ? `${duration(current[key])} · ${hint}` : hint))}
         <div className={styles.field}><label htmlFor={`${id}-unknown-cost`}>When a candidate’s cost is unknown</label>
           <select id={`${id}-unknown-cost`} value={current.unknown_cost} disabled={locked} onChange={event => edit({ unknown_cost: event.target.value as UnknownCost })}>
             <option value="allow_bounded">Allow it, within the limits</option><option value="deny">Do not use it</option>

@@ -1,0 +1,15 @@
+{
+  "default_profile_id": "routing-sol-low",
+  "missing": [],
+  "overrides": {
+    "playbook_compilation": "complex-high"
+  },
+  "purposes": [
+    "routing_classification",
+    "playbook_compilation",
+    "playbook_call",
+    "decision_revision",
+    "result_processing"
+  ],
+  "revision": "5"
+}

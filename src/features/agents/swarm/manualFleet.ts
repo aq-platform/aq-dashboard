@@ -54,8 +54,9 @@ function agentLifecycle(value: Record<string, unknown>) {
 export function manualAgent(value: unknown): value is ManualAgent {
   return isRecord(value) && recordKeys(value, ["id", "node_id", "project_id"], validGraphId) && agentSpec(value.spec) && agentLifecycle(value);
 }
+/** A project's slots on a node are bounded by the node's maximum: an owner's agent maximum (at most 1024) replaces the 8 a worker reports (aq-server `Capacity::maximum`). */
 function slotCount(value: unknown) {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 8;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1024;
 }
 type ReportedWorker = Omit<ManualFleet["workers"][number], "providers"> & { providers?: unknown };
 // A worker's slot limit is a server setting, so it has no dashboard ceiling.

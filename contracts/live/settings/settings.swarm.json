@@ -1,0 +1,429 @@
+{
+  "active_mode": "normal",
+  "balancing": {
+    "availability_weight": 1,
+    "hard_ceiling_percent": 95,
+    "required_harnesses": [],
+    "required_providers": [],
+    "stale_after_ms": 300000,
+    "usage_weight": 1
+  },
+  "cell_limits": [
+    {
+      "intelligence_class": "complex-high",
+      "limit": 10,
+      "provider": "anthropic"
+    },
+    {
+      "intelligence_class": "standard-high",
+      "limit": 10,
+      "provider": "anthropic"
+    },
+    {
+      "intelligence_class": "deep-high",
+      "limit": 1,
+      "provider": "openai"
+    },
+    {
+      "intelligence_class": "deep-low",
+      "limit": 1,
+      "provider": "openai"
+    }
+  ],
+  "cells": [
+    {
+      "display_name": "Complex, high",
+      "effective_limit": 10,
+      "intelligence_class": "complex-high",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Complex, low",
+      "effective_limit": null,
+      "intelligence_class": "complex-low",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Deep, high",
+      "effective_limit": null,
+      "intelligence_class": "deep-high",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Deep, low",
+      "effective_limit": null,
+      "intelligence_class": "deep-low",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, high",
+      "effective_limit": null,
+      "intelligence_class": "simple-high",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, low",
+      "effective_limit": null,
+      "intelligence_class": "simple-low",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, high",
+      "effective_limit": 10,
+      "intelligence_class": "standard-high",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 2,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, low",
+      "effective_limit": null,
+      "intelligence_class": "standard-low",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, medium",
+      "effective_limit": null,
+      "intelligence_class": "standard-medium",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Supervisor",
+      "effective_limit": null,
+      "intelligence_class": "supervisor-medium",
+      "normal_limit": null,
+      "provider": "anthropic",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Complex, high",
+      "effective_limit": null,
+      "intelligence_class": "complex-high",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Complex, low",
+      "effective_limit": null,
+      "intelligence_class": "complex-low",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Deep, high",
+      "effective_limit": null,
+      "intelligence_class": "deep-high",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Deep, low",
+      "effective_limit": null,
+      "intelligence_class": "deep-low",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, high",
+      "effective_limit": null,
+      "intelligence_class": "simple-high",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, low",
+      "effective_limit": null,
+      "intelligence_class": "simple-low",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, high",
+      "effective_limit": null,
+      "intelligence_class": "standard-high",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, low",
+      "effective_limit": null,
+      "intelligence_class": "standard-low",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, medium",
+      "effective_limit": null,
+      "intelligence_class": "standard-medium",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Supervisor",
+      "effective_limit": null,
+      "intelligence_class": "supervisor-medium",
+      "normal_limit": null,
+      "provider": "google",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, high",
+      "effective_limit": null,
+      "intelligence_class": "standard-high",
+      "normal_limit": null,
+      "provider": "longcat",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, high",
+      "effective_limit": null,
+      "intelligence_class": "standard-high",
+      "normal_limit": null,
+      "provider": "nemotron",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, high",
+      "effective_limit": null,
+      "intelligence_class": "simple-high",
+      "normal_limit": null,
+      "provider": "ollama",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, low",
+      "effective_limit": null,
+      "intelligence_class": "simple-low",
+      "normal_limit": null,
+      "provider": "ollama",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, high",
+      "effective_limit": null,
+      "intelligence_class": "standard-high",
+      "normal_limit": null,
+      "provider": "ollama",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, low",
+      "effective_limit": null,
+      "intelligence_class": "standard-low",
+      "normal_limit": null,
+      "provider": "ollama",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, medium",
+      "effective_limit": null,
+      "intelligence_class": "standard-medium",
+      "normal_limit": null,
+      "provider": "ollama",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Complex, high",
+      "effective_limit": null,
+      "intelligence_class": "complex-high",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Complex, low",
+      "effective_limit": null,
+      "intelligence_class": "complex-low",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Deep, high",
+      "effective_limit": 1,
+      "intelligence_class": "deep-high",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Deep, low",
+      "effective_limit": 1,
+      "intelligence_class": "deep-low",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Routing Sol · Low",
+      "effective_limit": null,
+      "intelligence_class": "routing-sol-low",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, high",
+      "effective_limit": null,
+      "intelligence_class": "simple-high",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Simple, low",
+      "effective_limit": null,
+      "intelligence_class": "simple-low",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, high",
+      "effective_limit": null,
+      "intelligence_class": "standard-high",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 1,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, low",
+      "effective_limit": null,
+      "intelligence_class": "standard-low",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Standard, medium",
+      "effective_limit": null,
+      "intelligence_class": "standard-medium",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    },
+    {
+      "display_name": "Supervisor",
+      "effective_limit": null,
+      "intelligence_class": "supervisor-medium",
+      "normal_limit": null,
+      "provider": "openai",
+      "reduced_limit": null,
+      "running": 0,
+      "waiting": 0
+    }
+  ],
+  "normal": null,
+  "provider_limits": [
+    {
+      "limit": 10,
+      "provider": "anthropic"
+    },
+    {
+      "limit": 10,
+      "provider": "openai"
+    }
+  ],
+  "reduced": null,
+  "revision": "64",
+  "unclassified": []
+}
