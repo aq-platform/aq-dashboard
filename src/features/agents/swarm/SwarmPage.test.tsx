@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { handlersFor } from "../../../mocks/handlers";
@@ -14,6 +14,43 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() => sessionStorage.clear());
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
+
+test.each(["/agents", "/agents/", "/agents?scope=project:example&select=node:worker&view=board"])("%s opens Swarm preserving query parameters", async (path) => {
+  const { router } = renderApp(path);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/swarm"));
+  expect(router.state.location.search).toBe(new URL(path, "http://localhost").search);
+  expect(await screen.findByRole("link", { name: "Swarm" })).toHaveAttribute("aria-current", "page");
+});
+
+test.each(["Primary", "Primary (compact)"])("Agents from %s navigation opens Swarm after visiting Terminals", async (navigation) => {
+  const { router } = renderApp("/agents/terminals?scope=project:example");
+  const terminals = await screen.findByRole("link", { name: "Terminals" });
+  expect(terminals).toHaveAttribute("aria-current", "page");
+  const nav = await screen.findByRole("navigation", { name: navigation });
+  fireEvent.click(within(nav).getByRole("link", { name: "Agents" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/swarm"));
+  expect(new URLSearchParams(router.state.location.search).get("scope")).toBe("project:example");
+  expect(await screen.findByRole("link", { name: "Swarm" })).toHaveAttribute("aria-current", "page");
+});
+
+test("Agents tabs keep Swarm first, then Terminals and History, with scoped links to each view", async () => {
+  const { router } = renderApp("/agents/swarm?scope=project:example");
+  const nav = await screen.findByRole("navigation", { name: "Agents views" });
+  const links = within(nav).getAllByRole("link");
+  expect(links.map(link => link.textContent)).toEqual(["Swarm", "Terminals", "History"]);
+  expect(links.map(link => link.getAttribute("href"))).toEqual([
+    "/agents/swarm?scope=project%3Aexample",
+    "/agents/terminals?scope=project%3Aexample",
+    "/agents/history?scope=project%3Aexample",
+  ]);
+  for (const [name, path] of [["Terminals", "/agents/terminals"], ["History", "/agents/history"], ["Swarm", "/agents/swarm"]]) {
+    fireEvent.click(screen.getByRole("link", { name: name }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
+    expect(await screen.findByRole("link", { name })).toHaveAttribute("aria-current", "page");
+  }
+  await act(() => router.navigate(-1));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/history"));
+});
 
 test("swarm route selects the swarm tab", async () => {
   renderApp("/agents/swarm");
