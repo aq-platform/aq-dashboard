@@ -63,7 +63,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
         message: "AQ is waiting for required checks on PR #102.",
       });
       await rewrite(page, [{ path: `/tasks/${base}/work`, fn: `return ${JSON.stringify(held)};` }]);
-      await page.goto(`/work/${base}?${scope}`);
+      await page.goto(`/work/${base}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
       await expect(badge).toHaveText("Status: Held · awaiting delivery");
       await expect(section(page, "Status").getByText("AQ is waiting for required checks on PR #102.")).toBeVisible();
@@ -73,7 +73,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("the server's held example reads Held with AQ's reason, never Running", async ({ page }) => {
       await rewrite(page, SERVER_EXAMPLES);
-      await page.goto(`/work/${base}?${scope}`);
+      await page.goto(`/work/${base}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
       await expect(badge).toHaveText(/^Status: Held · cancelled attempt holds it$/);
       await expect(badge).toHaveAttribute("data-status", "held");
@@ -97,7 +97,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("History shows each change's summary and from → to values from the server's example", async ({ page }) => {
       await rewrite(page, SERVER_EXAMPLES);
-      await page.goto(`/work/${base}?${scope}`);
+      await page.goto(`/work/${base}?${scope}&view=list`);
       const history = section(page, "History");
       await history.getByRole("button", { name: "History", exact: true }).click();
       await history.getByRole("button", { name: "Show all 7 changes" }).click();
@@ -117,7 +117,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       const partial = structuredClone(historyExample);
       partial.data.items[2].change = { summary: "revision changed", fields: [], edge: null, complete: false };
       await rewrite(page, [SERVER_EXAMPLES[0]!, { path: `/tasks/${base}/history`, fn: `return ${JSON.stringify(partial)};` }]);
-      await page.goto(`/work/${base}?${scope}`);
+      await page.goto(`/work/${base}?${scope}&view=list`);
       const history = section(page, "History");
       await history.getByRole("button", { name: "History", exact: true }).click();
       await history.getByRole("button", { name: "Show all 7 changes" }).click();
@@ -126,7 +126,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("W77: an unknown readiness value reads Unknown (value) and the view still works", async ({ page }) => {
       await rewrite(page, [{ path: `/tasks/${approve}/work`, fn: `json.data.readiness.state = "paused";` }]);
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
       await expect(badge).toHaveText(/^Status: Unknown \(paused\)$/);
       await expect(badge).toHaveAttribute("data-status", "unrecognized");
@@ -137,14 +137,14 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("task Results show the process outcome; an unknown value reads Unknown (value)", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const results = section(page, "Results");
       await expect(results.locator("[data-process-outcome]")).toHaveText("Process: Succeeded");
     });
 
     test("W77: an unknown process outcome reads Unknown (value) instead of failing the Results section", async ({ page }) => {
       await rewrite(page, [{ path: "/api/v1/results", fn: `for (const i of json.data.items) i.revision.process_outcome = "passed";` }]);
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const results = section(page, "Results");
       await expect(results.locator("[data-process-outcome]")).toHaveText("Process: Unknown (passed)");
       await expect(results.locator("[data-process-outcome]")).toHaveAttribute("data-process-outcome", "unrecognized");

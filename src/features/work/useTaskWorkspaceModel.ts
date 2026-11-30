@@ -6,6 +6,7 @@ import { GANTT_POLL_MS } from "./gantt/ganttData";
 import { workStateFilter } from "./labels";
 import { useTaskWork } from "./taskWork";
 import { useEscapeFocus } from "./useSelectionFocus";
+import { workViewOf } from "./workView";
 
 export type WorkSpaceProps = { project?: string; detailProject?: string; id?: string; action?: ReactNode };
 
@@ -23,7 +24,7 @@ function filteredRows(rows: GraphNode[], state: ReturnType<typeof workStateFilte
 function viewFilters(params: URLSearchParams) {
   const q = (params.get("q") ?? "").slice(0, 256);
   const state = workStateFilter(params.get("state"));
-  const view = params.get("view");
+  const view = workViewOf(params);
   const graph = view === "graph", gantt = view === "gantt";
   return { q, state, graph, gantt, openOnly: state === "open" && !graph && !gantt };
 }

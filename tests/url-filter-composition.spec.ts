@@ -30,15 +30,18 @@ async function allProjectWorkFixture(page: Page) {
 }
 
 for (const scope of ["", `?scope=project:${project}`]) {
-  test(`Work search and state compose before navigation commits (${scope ? "project" : "all projects"})`, async ({ page }) => {
+  test(`Work List search and state compose before navigation commits (${scope ? "project" : "all projects"})`, async ({ page }) => {
     if (!scope) await allProjectWorkFixture(page);
-    await page.goto(`/work${scope}`);
+    // State chips belong to List; bare Work now opens Gantt.
+    const params = new URLSearchParams(scope);
+    params.set("view", "list");
+    await page.goto(`/work?${params}`);
     await page.getByRole("searchbox", { name: "Search tasks" }).fill("Fixture");
     await page.evaluate(() => {
       document.querySelector('form[role="search"]')!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       document.querySelector<HTMLButtonElement>('button[data-state="all"]')!.click();
     });
-    const filters = { q: "Fixture", state: "all", ...(scope ? { scope: `project:${project}` } : {}) };
+    const filters = { view: "list", q: "Fixture", state: "all", ...(scope ? { scope: `project:${project}` } : {}) };
     await expectFilters(page, filters);
     await page.reload();
     await expect(page.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("Fixture");

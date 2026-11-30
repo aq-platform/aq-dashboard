@@ -11,15 +11,15 @@ beforeAll(()=>server.listen({onUnhandledFrame:"error"}));afterEach(()=>server.re
 const scope=`?scope=project:${task.project.id}`;
 test("Work uses served project routes and pinned Graph fixtures",async()=>{
  const reads:string[]=[];server.events.on("request:start",({request})=>{if(new URL(request.url).pathname.includes("tasks"))reads.push(new URL(request.url).pathname);});
- renderApp(`/work${scope}`);const list=await screen.findByRole("list",{name:"Tasks"});
+ renderApp(`/work${scope}&view=list`);const list=await screen.findByRole("list",{name:"Tasks"});
  expect(within(list).getByText(task.data.title)).toBeVisible();expect(reads).toContain(`/api/human/projects/${task.project.id}/tasks`);expect(reads.some(p=>p.startsWith("/api/v1/tasks"))).toBe(false);server.events.removeAllListeners();
 });
 test("task selection preserves scope and opens requirements and acceptance",async()=>{
- const {router}=renderApp(`/work${scope}`);const list=await screen.findByRole("list",{name:"Tasks"});await userEvent.click(within(list).getByRole("link",{name:new RegExp(task.data.title)}));
+ const {router}=renderApp(`/work${scope}&view=list`);const list=await screen.findByRole("list",{name:"Tasks"});await userEvent.click(within(list).getByRole("link",{name:new RegExp(task.data.title)}));
  const detail=await screen.findByRole("region",{name:task.data.title});expect(within(detail).getByRole("heading",{name:"Acceptance criteria"})).toBeVisible();expect(router.state.location.search).toContain(task.project.id);expect(within(detail).getByText(task.data.body)).toBeVisible();
 });
 test("task state chips filter loaded tasks and live in the URL",async()=>{
- const {router}=renderApp(`/work${scope}`);await screen.findByRole("list",{name:"Tasks"});const chip=within(screen.getByRole("group",{name:"Task state"})).getByRole("button",{name:"Canceled"});await userEvent.click(chip);expect(new URLSearchParams(router.state.location.search).get("state")).toBe("canceled");expect(chip).toHaveAttribute("aria-pressed","true");const list=screen.getByRole("list",{name:"Tasks"});await waitFor(()=>expect(within(list).getAllByRole("listitem")).toHaveLength(1));expect(list).toHaveTextContent("Fixture: Retire legacy lease path");expect(screen.getByRole("heading",{name:"1 task loaded"})).toBeVisible();
+ const {router}=renderApp(`/work${scope}&view=list`);await screen.findByRole("list",{name:"Tasks"});const chip=within(screen.getByRole("group",{name:"Task state"})).getByRole("button",{name:"Canceled"});await userEvent.click(chip);expect(new URLSearchParams(router.state.location.search).get("state")).toBe("canceled");expect(chip).toHaveAttribute("aria-pressed","true");const list=screen.getByRole("list",{name:"Tasks"});await waitFor(()=>expect(within(list).getAllByRole("listitem")).toHaveLength(1));expect(list).toHaveTextContent("Fixture: Retire legacy lease path");expect(screen.getByRole("heading",{name:"1 task loaded"})).toBeVisible();
 });
 test("project Open follows a history-only page to find later open tasks", async () => {
   const cursors: (string | null)[] = [];
@@ -29,16 +29,22 @@ test("project Open follows a history-only page to find later open tasks", async 
     return HttpResponse.json({...task,data:{items:[{...task.data, task_state:cursor ? "draft" : "completed",
       title:cursor ? "Visible later draft" : "Historical task"}], next_cursor:cursor ? null : "next"}});
   }));
-  renderApp(`/work${scope}`);
+  renderApp(`/work${scope}&view=list`);
   const list = await screen.findByRole("list",{name:"Tasks"});
   expect(within(list).getByText("Visible later draft")).toBeVisible();
   expect(within(list).queryByText("Historical task")).toBeNull();
   expect(cursors).toEqual([null,"next"]);
 });
 test("task search uses the project read and retains its URL",async()=>{
- const {router}=renderApp(`/work${scope}`);await screen.findByRole("list",{name:"Tasks"});await userEvent.type(screen.getByRole("searchbox",{name:"Search tasks"}),"No matching title{Enter}");await waitFor(()=>expect(router.state.location.search).toContain("q=No+matching+title"));expect(await screen.findByText("No records returned for this search.")).toBeVisible();
+ const {router}=renderApp(`/work${scope}&view=list`);await screen.findByRole("list",{name:"Tasks"});await userEvent.type(screen.getByRole("searchbox",{name:"Search tasks"}),"No matching title{Enter}");await waitFor(()=>expect(router.state.location.search).toContain("q=No+matching+title"));expect(await screen.findByText("No records returned for this search.")).toBeVisible();
 });
-test("Work asks for a project on servers without the all-project capability",async()=>{renderApp("/work");expect(await screen.findByRole("heading",{name:"Choose a project"})).toBeVisible();});
+test("List asks for a project on servers without the all-project capability",async()=>{renderApp("/work?view=list");expect(await screen.findByRole("heading",{name:"Choose a project"})).toBeVisible();});
+test("bare Work opens Gantt without the all-project List capability",async()=>{
+ renderApp("/work");
+ expect(await screen.findByRole("region",{name:"Scrollable dependency tracks"})).toBeVisible();
+ expect(screen.getByRole("button",{name:"Gantt"})).toHaveAttribute("aria-pressed","true");
+ expect(screen.queryByRole("heading",{name:"Choose a project"})).toBeNull();
+});
 
 function enableAllProjects() {
   const capabilities = [...bootstrap.data.capabilities,
@@ -66,7 +72,7 @@ test("All projects fetches a bounded page, loads more and uses the row's project
       items: cursor ? [{ ...task.data, workspace_id: task.project.workspace_id }] : items,
       projects: cursor ? [task.project] : [otherProject], next_cursor: cursor ? null : "next-page" });
   }));
-  const { router } = renderApp("/work?state=all");
+  const { router } = renderApp("/work?view=list&state=all");
   const list = await screen.findByRole("list", { name: "Tasks" });
   expect(within(list).getAllByRole("listitem")).toHaveLength(50);
   expect(cursors).toEqual([null]);
@@ -99,7 +105,7 @@ test("Open combines independently paginated active and draft reads; All history 
     return HttpResponse.json({contract:"human-work-task-list-1", items, projects:[task.project],
       unavailable_projects:0, next_cursor:size === 50 ? "active-next" : null});
   }));
-  const {router} = renderApp("/work");
+  const {router} = renderApp("/work?view=list");
   expect(await screen.findByRole("heading",{name:"51 tasks loaded"})).toBeVisible();
   expect(screen.getByRole("button",{name:"Open"})).toHaveAttribute("aria-pressed","true");
   await userEvent.click(screen.getByRole("button",{name:"Load more tasks"}));
@@ -117,7 +123,7 @@ test("All projects forwards search and status together and starts a new cursor c
     requests.push(new URL(request.url).searchParams);
     return HttpResponse.json({ contract: "human-work-task-list-1", items: [], projects: [], unavailable_projects: 0, next_cursor: null });
   }));
-  const { router } = renderApp("/work?state=completed");
+  const { router } = renderApp("/work?view=list&state=completed");
   await screen.findByText("No matching tasks across projects.");
   await userEvent.type(screen.getByRole("searchbox", { name: "Search tasks" }), "release gate{Enter}");
   await waitFor(() => expect(requests.at(-1)?.get("q")).toBe("release gate"));
@@ -125,15 +131,15 @@ test("All projects forwards search and status together and starts a new cursor c
   expect(requests.at(-1)?.has("cursor")).toBe(false);
   expect(new URLSearchParams(router.state.location.search).get("q")).toBe("release gate");
 });
-test("failed and empty Graph lists remain distinct",async()=>{server.use(...handlersFor("reads-failed"));renderApp(`/work${scope}`);expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load tasks");expect(screen.queryByText("No records returned for this search.")).not.toBeInTheDocument();});
-test("successful empty Graph list says no records returned",async()=>{server.use(...handlersFor("empty"));renderApp(`/work${scope}`);expect(await screen.findByText("No records returned for this search.")).toBeVisible();});
+test("failed and empty Graph lists remain distinct",async()=>{server.use(...handlersFor("reads-failed"));renderApp(`/work${scope}&view=list`);expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load tasks");expect(screen.queryByText("No records returned for this search.")).not.toBeInTheDocument();});
+test("successful empty Graph list says no records returned",async()=>{server.use(...handlersFor("empty"));renderApp(`/work${scope}&view=list`);expect(await screen.findByText("No records returned for this search.")).toBeVisible();});
 test("missing task is neutral and never echoes an arbitrary route",async()=>{renderApp(`/work/secret-task-id${scope}`);expect(await screen.findByText("This item does not exist or is not available to you.")).toBeVisible();expect(screen.queryByText("secret-task-id")).not.toBeInTheDocument();});
 test("literal task titles stay text on the served route",async()=>{
  server.use(http.get(`/api/human/projects/${task.project.id}/tasks`,()=>HttpResponse.json({...task,data:{items:[{...task.data,title:'<img src=x onerror="alert(1)">'}],next_cursor:null}})));
- renderApp(`/work${scope}`);const list=await screen.findByRole("list",{name:"Tasks"});expect(within(list).getByText('<img src=x onerror="alert(1)">')).toBeVisible();expect(list.querySelector("img")).toBeNull();
+ renderApp(`/work${scope}&view=list`);const list=await screen.findByRole("list",{name:"Tasks"});expect(within(list).getByText('<img src=x onerror="alert(1)">')).toBeVisible();expect(list.querySelector("img")).toBeNull();
 });
 test("task rows are one line: a status icon with an accessible name, no status label or revision (item 16)",async()=>{
- renderApp(`/work${scope}&state=all`);const list=await screen.findByRole("list",{name:"Tasks"});
+ renderApp(`/work${scope}&view=list&state=all`);const list=await screen.findByRole("list",{name:"Tasks"});
  for(const item of within(list).getAllByRole("listitem")){expect(item.textContent).not.toMatch(/ · r\d|Unverified|Verified|Disputed/);const icon=within(item).getByRole("img");expect(icon).toHaveAttribute("title",icon.getAttribute("aria-label"));}
  // The list page's executions mark the replay task running; others show their lifecycle.
  const replay=within(list).getByRole("link",{name:/Fixture: Replay reconciliation/});expect(within(replay).getByRole("img",{name:"Running"})).toBeVisible();expect(replay).toHaveAttribute("title","Fixture: Replay reconciliation");
@@ -145,13 +151,13 @@ test("task rows are one line: a status icon with an accessible name, no status l
 });
 test("list rows keep a short marker for retired and deleted records",async()=>{
  server.use(http.get(`/api/human/projects/${task.project.id}/tasks`,()=>HttpResponse.json({...task,data:{items:[{...task.data,retired:true}],next_cursor:null}})));
- renderApp(`/work${scope}`);const list=await screen.findByRole("list",{name:"Tasks"});expect(within(list).getByText("Retired")).toBeVisible();
+ renderApp(`/work${scope}&view=list`);const list=await screen.findByRole("list",{name:"Tasks"});expect(within(list).getByText("Retired")).toBeVisible();
 });
 test("legacy graph root clears on List and the selection carries into Gantt",async()=>{
  const tasks=`/work/00000000-0000-0000-0000-000000000104${scope}&view=graph&root=00000000-0000-0000-0000-000000000104`;
  const {router}=renderApp(tasks);const params=()=>new URLSearchParams(router.state.location.search);
  await userEvent.click(await screen.findByRole("button",{name:"List"}));
- await waitFor(()=>expect(params().get("view")).toBeNull());expect(params().get("root")).toBeNull();
+ await waitFor(()=>expect(params().get("view")).toBe("list"));expect(params().get("root")).toBeNull();
  const list=await screen.findByRole("list",{name:"Tasks"});const row=within(list).getByRole("link",{name:/Fixture: Replay reconciliation/});
  expect(new URL(row.getAttribute("href")!,"http://x").searchParams.get("root")).toBeNull();await userEvent.click(row);
  await screen.findByRole("region",{name:"Fixture: Replay reconciliation"});
@@ -167,4 +173,28 @@ test("the inspector is the single task view: full copyable task ID, no Open full
  expect(within(detail).getByRole("button",{name:"Copy task ID"})).toBeVisible();
  // The work read names the holding attempt; the mock fixture's replay task has one.
  expect(await within(detail).findByRole("link",{name:"Open terminal"})).toHaveAttribute("href",expect.stringContaining("/agents/00000000-0000-0000-0000-000000000302"));
+});
+
+test("Work opens on the gantt by default, lists Gantt first and keeps List reachable",async()=>{
+ const {router}=renderApp(`/work${scope}`);
+ expect(await screen.findByRole("region",{name:"Scrollable dependency tracks"})).toBeVisible();
+ expect(screen.queryByRole("list",{name:"Tasks"})).toBeNull();
+ const views=within(screen.getByRole("navigation",{name:"Work view"})).getAllByRole("button");
+ expect(views.map(button=>button.textContent)).toEqual(["Gantt","List"]);
+ expect(views[0]).toHaveAttribute("aria-pressed","true");expect(views[1]).toHaveAttribute("aria-pressed","false");
+ await userEvent.click(views[1]!);
+ expect(await screen.findByRole("list",{name:"Tasks"})).toBeVisible();
+ expect(new URLSearchParams(router.state.location.search).get("view")).toBe("list");
+});
+test("a task link that names no view opens the gantt with the task selected",async()=>{
+ renderApp(`/work/00000000-0000-0000-0000-000000000105${scope}`);
+ expect(await screen.findByRole("region",{name:"Scrollable dependency tracks"})).toBeVisible();
+ expect(await screen.findByRole("region",{name:"Fixture: Replay reconciliation"})).toBeVisible();
+});
+test("All projects opens on the gantt by default, not the list",async()=>{
+ enableAllProjects();
+ renderApp("/work");
+ expect(await screen.findByRole("heading",{name:"Dependency tracks"})).toBeVisible();
+ expect(screen.queryByRole("list",{name:"Tasks"})).toBeNull();
+ expect(screen.getByRole("button",{name:"Gantt"})).toHaveAttribute("aria-pressed","true");
 });

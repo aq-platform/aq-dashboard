@@ -58,7 +58,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("P1-01 fallback (server without held): a task held by a finished attempt never reads Running, in the list or the inspector", async ({ page }) => {
       await rewrite(page, FINISHED);
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
       await expect(badge).toHaveText(/Held by a finished attempt/);
       await expect(badge).not.toHaveText(/Running/);
@@ -76,7 +76,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("P1-11: closing Reprioritize returns focus to the action menu", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await inspector(page).getByRole("button", { name: actionsMenu }).click();
       await page.getByRole("menuitem", { name: "Reprioritize" }).click();
       const dialog = page.getByRole("dialog", { name: "Reprioritize" });
@@ -91,7 +91,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("P1-05, P1-11: a comment renders links and quotes; deleting it moves focus to its placeholder", async ({ page }) => {
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const comments = section(page, "Comments");
       const entries = comments.getByRole("list", { name: "Comments" }).locator(":scope > li");
       await expect(entries).toHaveCount(1);
@@ -114,7 +114,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("P1-06: after an edit conflict the other version is shown and Save waits for a choice", async ({ page }) => {
-      await page.goto(`/work/${approve}?${scope}`);
+      await page.goto(`/work/${approve}?${scope}&view=list`);
       const comments = section(page, "Comments");
       const item = comments.getByRole("list", { name: "Comments" }).locator(":scope > li").first();
       await item.getByRole("button", { name: /^Edit/ }).click();
@@ -142,7 +142,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("P1-04: a focused control is never hidden under the pinned header", async ({ page }) => {
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(section(page, "Attempts").getByRole("button", { name: "Copy session ID" }).first()).toBeVisible();
       // Open History below Attempts so the page is long enough to scroll an attempt row up under the header.
       await section(page, "History").getByRole("button", { name: "History", exact: true }).click();
@@ -183,7 +183,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     test("P1-10: a long result summary is clamped to three lines at normal weight", async ({ page }) => {
       const long = `Fixture · Changes: ${Array.from({ length: 40 }, (_, i) => `crates/aq-server/src/file_${i}.rs`).join(",")}`;
       await rewrite(page, [{ path: "/api/v1/results", fn: `for (const d of json.data.items) d.revision.summary = ${JSON.stringify(long)};` }]);
-      await page.goto(`/work/${replay}?${scope}`);
+      await page.goto(`/work/${replay}?${scope}&view=list`);
       const link = section(page, "Results").getByRole("link", { name: /^Fixture · Changes:/ });
       await expect(link).toBeVisible();
       await link.scrollIntoViewIfNeeded();
@@ -196,7 +196,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     if (desktop) {
       test("P1-03: at 1440x900 the comment composer and the latest comment start are on the first screen", async ({ page }) => {
-        await page.goto(`/work/${replay}?${scope}`);
+        await page.goto(`/work/${replay}?${scope}&view=list`);
         const comments = section(page, "Comments");
         await expect(comments.getByRole("button", { name: "Comments", exact: true })).toBeInViewport();
         await expect(comments.getByLabel("Add a comment")).toBeInViewport({ ratio: 1 });
@@ -206,7 +206,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       });
     } else {
       test("P1-02: the pinned header is a compact bar; content keeps most of the screen", async ({ page }) => {
-        await page.goto(`/work/${replay}?${scope}`);
+        await page.goto(`/work/${replay}?${scope}&view=list`);
         const bar = inspector(page).locator("[data-inspector-bar]");
         await expect(bar.getByRole("heading", { level: 2, name: "Fixture: Replay reconciliation" })).toBeVisible();
         await page.evaluate(() => window.scrollTo(0, 900));
@@ -229,7 +229,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       });
 
       test("P1-12: copy buttons and comment Edit/Delete are at least 44px to tap", async ({ page }) => {
-        await page.goto(`/work/${replay}?${scope}`);
+        await page.goto(`/work/${replay}?${scope}&view=list`);
         const sizes = async (targets: Locator) => targets.evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }));
         await expect(section(page, "Attempts").getByRole("button", { name: "Copy attempt ID" }).first()).toBeVisible();
         const copies = await sizes(inspector(page).getByRole("button", { name: /^Copy / }));

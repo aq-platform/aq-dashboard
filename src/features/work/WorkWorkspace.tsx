@@ -22,6 +22,7 @@ import { AllProjectWorkList } from "./AllProjectWorkList";
 import { useSelectionFocus } from "./useSelectionFocus";
 import { IncomingWorkspaceRequests } from "./resources/IncomingWorkspaceRequests";
 import { WorkFilters } from "./WorkFilters";
+import { workViewOf } from "./workView";
 import { useTaskWorkspaceModel, type WorkSpaceProps, type Model } from "./useTaskWorkspaceModel";
 import styles from "./WorkWorkspace.module.css";
 
@@ -42,14 +43,18 @@ export function WorkWorkspace({ action }: { action?: ReactNode }) {
 function allProjectsWorkspace({ action, id, params, allProjects }: {
   action?: ReactNode; id?: string; params: URLSearchParams; allProjects: boolean;
 }) {
-  if (params.get("view") === "gantt") {
-    const taskProject = params.get("taskProject");
+  const taskProject = params.get("taskProject");
+  // Gantt reads through the project graph APIs, independently of the all-project List capability.
+  // A task link still needs its project; an explicit view=gantt is always honoured.
+  const defaultGantt = !id || validGraphId(taskProject);
+  if (workViewOf(params) === "gantt" && (params.has("view") || defaultGantt)) {
     const selected = validGraphId(id) && validGraphId(taskProject) ? id : undefined;
     return <TaskWorkspace key="all" id={selected} detailProject={selected ? taskProject! : undefined} action={action}/>;
   }
   if (allProjects && id) {
     const listParams = new URLSearchParams(params);
-    for (const name of ["view", "root", "focus", "revision", "taskProject"]) listParams.delete(name);
+    for (const name of ["root", "focus", "revision", "taskProject"]) listParams.delete(name);
+    listParams.set("view", "list");
     return <Navigate to={{ pathname: "/work", search: listParams.toString() }} replace/>;
   }
   return <div className={styles.page} data-view="list">
@@ -71,7 +76,7 @@ function workViewParams(previous: URLSearchParams, gantt: boolean) {
   const next = new URLSearchParams(previous);
   if (gantt) next.set("view", "gantt");
   else {
-    next.delete("view");
+    next.set("view", "list");
     const taskProject = next.get("taskProject");
     if (!next.has("scope") && validGraphId(taskProject)) next.set("scope", `project:${taskProject}`);
     next.delete("taskProject");
@@ -83,13 +88,13 @@ function workViewParams(previous: URLSearchParams, gantt: boolean) {
 
 function WorkView() {
   const [params, setParams] = useLatestSearchParams();
-  const showGantt = params.get("view") === "gantt" || params.get("view") === "graph";
+  const showGantt = workViewOf(params) !== "list";
   function changeView(gantt: boolean) {
     setParams(previous => workViewParams(previous, gantt));
   }
   return <nav aria-label="Work view" className={styles.segmented}>
-    <ActionButton aria-pressed={!showGantt} onClick={() => changeView(false)}><List size={18} aria-hidden />List</ActionButton>
     <ActionButton aria-pressed={showGantt} onClick={() => changeView(true)}><ChartGantt size={18} aria-hidden />Gantt</ActionButton>
+    <ActionButton aria-pressed={!showGantt} onClick={() => changeView(false)}><List size={18} aria-hidden />List</ActionButton>
   </nav>;
 }
 

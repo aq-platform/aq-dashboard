@@ -21,7 +21,7 @@ for (const vp of VIEWPORTS) {
 
     for (const path of ["/work", "/knowledge"]) {
       test(`${path} without projects.read explains instead of loading`, async ({ page }) => {
-        await page.goto(`${path}?scenario=projects-unlisted`);
+        await page.goto(`${path}?scenario=projects-unlisted${path === "/work" ? "&view=list" : ""}`);
         const main = page.locator("#content");
         const status = main.getByRole("status").filter({ hasText: "isn't offered" });
         await expect(status).toContainText("Project listing is not offered by this AQ server");
@@ -44,7 +44,7 @@ for (const vp of VIEWPORTS) {
 
     for (const path of ["/work", "/knowledge"]) {
       test(`${path} failed read shows no zero count`, async ({ page }) => {
-        await page.goto(`${path}?scenario=reads-failed&scope=project:${project}`);
+        await page.goto(`${path}?scenario=reads-failed&scope=project:${project}${path === "/work" ? "&view=list" : ""}`);
         const title = path === "/work" ? "Tasks unavailable" : "Records unavailable";
         // The client retries a 503 read before reporting it, so allow the retry budget.
         await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible({ timeout: 15_000 });

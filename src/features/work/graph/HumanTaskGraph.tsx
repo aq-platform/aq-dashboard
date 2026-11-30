@@ -19,7 +19,7 @@ export const PHONE_QUERY = "(max-width: 767px)";
 
 function withParams(search: string, change: (p: URLSearchParams) => void) { const p = new URLSearchParams(search); change(p); const value = p.toString(); return value ? `?${value}` : ""; }
 /** The phone graph exit: the task list in the same scope and filters, without the graph state. */
-export function graphListTarget(search: string): To { return { pathname: "/work", search: withParams(search, p => { p.delete("view"); p.delete("root"); }) }; }
+export function graphListTarget(search: string): To { return { pathname: "/work", search: withParams(search, p => { p.set("view", "list"); p.delete("root"); }) }; }
 
 function focusedElement(dialog: HTMLDialogElement | null) {
  const active=document.activeElement;
@@ -61,7 +61,7 @@ function TaskSheet({ node, edges, nodes, search, closeTo }: { node?: GraphNode; 
   return <section className={styles.sheet} aria-labelledby={heading}>
     <div className={styles.sheetHead}><div><p className={styles.sheetEyebrow}>Selected task · {nodeLabel(node.task_state)}</p><h3 id={heading}>{node.title}</h3></div><Link className={styles.sheetClose} to={closeTo} aria-label="Close task summary"><X size={18} aria-hidden /></Link></div>
     {node.acceptance_criteria && <p className={styles.sheetText}>{node.acceptance_criteria}</p>}
-    <Link className={styles.sheetOpen} to={{ pathname: `/work/${encodeURIComponent(node.id)}`, search: withParams(search, p => { p.delete("view"); p.delete("root"); }) }}>Open task</Link>
+    <Link className={styles.sheetOpen} to={{ pathname: `/work/${encodeURIComponent(node.id)}`, search: withParams(search, p => { p.set("view", "list"); p.delete("root"); }) }}>Open task</Link>
     {related.length ? <ul className={styles.sheetRelations}>{related.slice(0, 3).map(e => <li key={e.id}>{relationPhrase(e, node.id)} · {nodes.get(e.source === node.id ? e.target : e.source)?.title}</li>)}{related.length > 3 && <li>+{related.length - 3} more under Recorded relationships</li>}</ul> : <p className={styles.muted}>No relationships among the shown tasks.</p>}
   </section>;
 }
@@ -76,7 +76,7 @@ function taskTarget(route: {id:string;search:string;root?:string}): To {
   const {id,search,root}=route;
   return {pathname:`/work/${encodeURIComponent(id)}`,search:withParams(search, params => {
     if (root !== undefined) {params.set("view","graph");params.set("root",root);}
-    else {params.delete("view");params.delete("root");}
+    else {params.set("view","list");params.delete("root");}
   })};
 }
 type GraphRoute = {project:string;root:string;selected?:string;search:string};

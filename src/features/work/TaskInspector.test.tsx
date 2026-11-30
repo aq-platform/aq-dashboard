@@ -428,7 +428,7 @@ const workRead = (id: string, execution: { attempt_id: string; session_id: strin
 test("aq-server #99: the server's held example reads Held with AQ's reason, in the badge, Status and the list row", async () => {
   // work.json is the base fixture task's work read (same project and task IDs).
   server.use(http.get(`${graph}/${workExample.data.task_id}/work`, () => HttpResponse.json(workExample)));
-  const { region } = await open(workExample.data.task_id);
+  const { region } = await open(workExample.data.task_id, "&view=list");
   const badge = await within(region).findByText(/^Held/, { selector: "[data-task-status] span" });
   expect(badge).toHaveTextContent("Held · cancelled attempt holds it");
   expect(badge).not.toHaveTextContent(/Held by a/);
