@@ -42,7 +42,7 @@ test('project slots update independently and pending agents change into ready gr
  const a=pending(graphId(103));fleet.sessions=[a];const view=adaptSwarm(SWARM_MOCKUP,new Date().toISOString());
  const merged=mergeManual(view,fleet,graphProject,`agent:${a.id}`);const worker=merged.machines[0]!.nodes[0]!;expect(worker.slots.total).toBe(3);expect(worker.agents.find(v=>v.manual)?.terminalId).toBeNull();
  a.status='running';a.worker_seen_at_ms=Date.now();expect(mergeManual(view,fleet,graphProject,`agent:${a.id}`).machines[0]!.nodes[0]!.agents.find(v=>v.manual)?.terminalId).toBe(a.id);
- expect(()=>adaptManualFleet({...fleet,slots:[{node_id:node.node.id,project_id:graphProject,slots:999,revision:1}]})).toThrow();
+ expect(()=>adaptManualFleet({...fleet,slots:[{node_id:node.node.id,project_id:graphProject,slots:1025,revision:1}]})).toThrow();expect(adaptManualFleet({...fleet,slots:[{node_id:node.node.id,project_id:graphProject,slots:12,revision:1}]}).slots[0]!.slots).toBe(12);
 });
 
 test('fresh original-worker reports keep manual capacity online while native execution is paused',()=>{

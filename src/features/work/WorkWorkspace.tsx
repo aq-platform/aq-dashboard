@@ -1,5 +1,6 @@
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import type { ReactNode } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { ChartGantt, List, ListChecks } from "lucide-react";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { useScope } from "../../app/scope";
@@ -29,7 +30,7 @@ export function WorkWorkspace({ action }: { action?: ReactNode }) {
   const [scope] = useScope();
   const { bootstrap } = useSession();
   const id = useParams().taskId;
-  const [params] = useSearchParams();
+  const [params] = useLatestSearchParams();
   if (scope.kind !== "project") return allProjectsWorkspace({ action, id, params, allProjects: bootstrap.capability("human.work.tasks.read").enabled });
   const missing = <p role="status">This item does not exist or is not available to you.</p>;
   // A malformed task id inside a valid project still offers the "All tasks" exit (WK-E).
@@ -81,7 +82,7 @@ function workViewParams(previous: URLSearchParams, gantt: boolean) {
 }
 
 function WorkView() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLatestSearchParams();
   const showGantt = params.get("view") === "gantt" || params.get("view") === "graph";
   function changeView(gantt: boolean) {
     setParams(previous => workViewParams(previous, gantt));

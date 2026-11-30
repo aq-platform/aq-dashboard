@@ -25,9 +25,10 @@ const isDocumentKey = (key: Key): key is typeof DOCUMENT_LIMIT_KEYS[number] => (
 type Draft = Partial<Record<Key, string>>;
 const toDraft = (limits: ProfileLimits) => Object.fromEntries(FIELDS.flatMap(([key]) => { const value = isDocumentKey(key) ? limits.documents[key] : limits[key]; return value === undefined ? [] : [[key, String(value)]]; })) as Draft;
 const whole = (value: string) => /^\d{1,15}$/.test(value);
-function toLimits(draft: Draft): ProfileLimits {
-  const documents = Object.fromEntries(DOCUMENT_LIMIT_KEYS.map(key => [key, Number(draft[key])])) as ProfileLimits["documents"];
-  return { documents, snapshots_kept: Number(draft.snapshots_kept), operations_kept: Number(draft.operations_kept), ...(draft.refusals_kept === undefined ? {} : { refusals_kept: Number(draft.refusals_kept) }) };
+/** The saved limits with the entries in place: a save replaces the whole set, so what is not shown is sent back as read. */
+function toLimits(draft: Draft, saved: ProfileLimits): ProfileLimits {
+  const documents = { ...saved.documents, ...Object.fromEntries(DOCUMENT_LIMIT_KEYS.map(key => [key, Number(draft[key])])) };
+  return { ...saved, documents, snapshots_kept: Number(draft.snapshots_kept), operations_kept: Number(draft.operations_kept), ...(draft.refusals_kept === undefined ? {} : { refusals_kept: Number(draft.refusals_kept) }) };
 }
 type Pending = Fence & { limits: ProfileLimits };
 
@@ -76,7 +77,7 @@ export function ProfileStoreLimits({ scope }: { scope: string }) {
     if (!draft || !saved) return true;
     if (!dirty) return true;
     if (invalid) { setError("Enter every limit as a whole number."); return false; }
-    return send({ limits: toLimits(draft), expected_revision: saved.revision, operation_id: crypto.randomUUID() });
+    return send({ limits: toLimits(draft, saved.limits), expected_revision: saved.revision, operation_id: crypto.randomUUID() });
   }
   const coordinator = useIntelligenceDraft({ id: `profile-limits:${scope}`, label: "limits", dirty, locked: saving, save, order: 90 });
   const locked = saving || coordinator.saving;

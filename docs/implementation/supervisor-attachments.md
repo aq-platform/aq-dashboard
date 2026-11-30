@@ -1,7 +1,7 @@
 # Supervisor spec attachments (dashboard side)
 
-Pinned contract: `contracts/live/supervisor-conversation` at aq-server `7206f5a1f1f2527f1a3afef476259cf621760a8c`
-(`schema.json` sha256 `eda588e205779a11b74a319628f603a55e311358b3de345200d87fe6031f3ed3`, verified by a test against `source.json`).
+Pinned contract: `contracts/live/supervisor-conversation` at aq-server `eb523372faa8d82c0905f3f4c44ad7a02df6d3b7` (PR #378, the long-running supervisor cutover)
+(`schema.json` sha256 `f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28`, verified by a test against `source.json`).
 Server prerequisites: upload/read contract (aq-server #226), extraction (#229), supervisor runtime contents (#230).
 
 ## Delivered (contract-backed, verified against an in-memory stand-in of the contract)

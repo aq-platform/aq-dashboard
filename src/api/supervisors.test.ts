@@ -1,11 +1,17 @@
 import {adaptSupervisors,controlBody} from './supervisors';
 import {adaptManualFleet} from '../features/agents/swarm/manualAgents';
+import list from '../../contracts/live/supervisors/list.example.json';
 // Shapes from aq-server 09ee5e98: crates/aq-supervisor-control/src/api.rs (`list`, `Control`),
 // crates/aq-manual-sessions/src/intelligence.rs (`choices`, `Selection`) and tests/it_server/manual_agents.rs.
 const id='e0000000-0000-4000-8000-000000000001',actor='e0000000-0000-4000-8000-000000000002';
 const choice={snapshot_digest:'sha256:abc',profile_id:'manual-model',candidate_id:'openai:gpt-test:high',name:'Standard',provider:'openai',model:'gpt-test',reasoning:'high',harness:'codex'};
 const stored={profile_id:'manual-model',candidate_id:'openai:gpt-test:high',name:'Standard',provider:'openai',model:'gpt-test',reasoning:'high',harness:'codex'};
-const control=(extra:Record<string,unknown>={})=>({id,actor_id:actor,project_id:null,label:'Global supervisor',enabled:true,revision:1,profile:stored,phase:'stopped',stage:'Stopped',observed_at_ms:1,generation:1,session_id:null,last_error:null,...extra});
+const control=(extra:Record<string,unknown>={})=>({id,actor_id:actor,project_id:null,label:'Global supervisor',enabled:true,revision:1,profile:stored,phase:'stopped',stage:'Stopped',observed_at_ms:1,generation:null,session_id:null,last_error:null,...extra});
+test('persistent session phases read, including the server list fixture; per-turn phases are refused',()=>{
+ expect(adaptSupervisors(list).supervisors.map(s=>s.phase)).toEqual(['running','stopped']);
+ for(const phase of ['starting','running','restarting','stopping','stopped','crashlooping','unavailable'])expect(adaptSupervisors({supervisors:[control({phase})],profiles:[],server_time_ms:2}).supervisors[0]!.phase).toBe(phase);
+ for(const phase of ['idle','working','waiting','failed','uncertain'])expect(()=>adaptSupervisors({supervisors:[control({phase})],profiles:[],server_time_ms:2})).toThrow();
+});
 test('level choices without a version or options are read, with the snapshot they came from',()=>{
  const fleet=adaptSupervisors({supervisors:[control()],profiles:[choice],server_time_ms:2});
  expect(fleet.profiles[0]).toEqual(choice);expect(fleet.supervisors[0]!.unavailable_reason).toBeUndefined();

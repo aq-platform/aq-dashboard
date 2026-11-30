@@ -123,12 +123,6 @@
 .workspace[data-presentation=dock] .headerActions button { min-inline-size: var(--control-height); padding-inline: var(--space-2); }
 .workspace[data-presentation=dock] .message { max-inline-size: 94%; }
 .workspace[data-presentation=dock] .metadata { font-size: var(--font-size-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Short dock status; the full delivery text shows on hover or keyboard focus. */
-.delivery { border-radius: 2px; }
-.deliveryDetail { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.metadata:has(.delivery:is(:hover, :focus-visible)) { overflow: visible; position: relative; }
-.delivery:is(:hover, :focus-visible) .deliveryDetail { inset-block-start: 100%; inset-inline-end: 0; z-index: 1; inline-size: max-content; max-inline-size: 30ch; block-size: auto; clip-path: none; white-space: normal; margin-block-start: var(--space-1); padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-raised); color: var(--color-text); text-align: start; }
-.delivery:is(:hover, :focus-visible) .separator { display: none; }
 .workspace[data-presentation=dock] .composer { padding: var(--space-3); }
 .workspace[data-presentation=dock] .send .compactControl { display: none; }
 @media (max-width: 1199px) { .launcherBar { display: none; } }

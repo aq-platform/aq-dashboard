@@ -1,0 +1,16 @@
+{
+  "limits": {
+    "check_log_bytes": 16384,
+    "decision_repeat_ms": 120000,
+    "git_transfer_timeout_ms": 600000,
+    "github_poll_interval_ms": 30000,
+    "hold_followup_interval_ms": 1800000,
+    "longest_check_wait_ms": 3600000,
+    "longest_merge_queue_wait_ms": 14400000,
+    "main_freshness_ms": 30000,
+    "main_sync_interval_ms": 60000,
+    "max_push_bytes": 268435456,
+    "require_landed_results": true
+  },
+  "revision": "38"
+}
