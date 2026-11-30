@@ -1,5 +1,6 @@
+import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import type { CapabilityState } from "../../api/adapters/bootstrap";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { validGraphId } from "../../api/adapters/humanGraph";
 import { HOST_DECISIONS } from "../../api/adapters/hostDecisions";
 import { QUESTIONS_READ } from "../../api/adapters/questions";
@@ -46,7 +47,7 @@ function DecisionHeader({ content, offered }: { content: ReturnType<typeof useDe
 
 function useDecisionRoute() {
   const [scope] = useScope();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLatestSearchParams();
   const state: InboxState = params.get("state") === "closed" ? "closed" : "open";
   const { decisionId } = useParams();
   const kind = selectionKind(params.get("kind"));

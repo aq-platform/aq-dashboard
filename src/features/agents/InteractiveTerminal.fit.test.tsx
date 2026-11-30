@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { InteractiveTerminal } from './InteractiveTerminal';
 
 // The pane's measured size, as FitAddon would propose it; tests change it to simulate a resize.
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   onResize: undefined as ((size: { cols: number; rows: number }) => void) | undefined,
   managed: undefined as undefined | { emit: (state: Record<string, unknown>) => void },
   managedResize: vi.fn(),
+  live: null as null | { id: string; finiteInput: boolean },
+  manualOpened: [] as unknown[][],
 }));
 vi.mock('../../app/session', () => ({ useSession: () => ({
   bootstrap: { capability: () => ({ enabled: true }), principal: { displayName: 'Owner' } },
@@ -16,7 +18,7 @@ vi.mock('../../app/session', () => ({ useSession: () => ({
 }) }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { return mocks.proposed; } } }));
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
-  rows = 24; cols = 80; options = {}; element = document.createElement('div'); textarea = document.createElement('textarea');
+  rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6' }; element = document.createElement('div'); textarea = document.createElement('textarea');
   buffer = { active: { baseY: 0, length: 0, getLine: () => undefined } };
   parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }) };
   loadAddon() {} open() {} attachCustomKeyEventHandler() {} onData() { return { dispose() {} }; } onBinary() { return { dispose() {} }; }
@@ -29,12 +31,15 @@ vi.mock('@xterm/xterm', () => ({ Terminal: class {
   reset() { mocks.reset += 1; }
   dispose() {} scrollLines() {} focus() {}
 } }));
-vi.mock('../../api/manualTerminalClient', () => ({ connectManualTerminal: () => ({
+vi.mock('../../api/manualTerminalClient', () => ({ connectManualTerminal: (...args: unknown[]) => (mocks.manualOpened.push(args.slice(1)), {
   close: vi.fn(), sendInput: vi.fn(), sendEscape: vi.fn(), repaint: vi.fn(), release: vi.fn(), resize: mocks.resizeSent,
 }) }));
 
 // A managed task/attempt terminal: the test drives the connection's state (controller or watcher, session grid).
-vi.mock('../../api/nativeTerminalClient', () => ({ connectNativeTerminal: (options: { state: (state: Record<string, unknown>) => void }) => {
+vi.mock('../../api/nativeTerminalClient', () => ({
+  liveAttempt: async () => mocks.live,
+  attemptTerminalPath: (id: string) => `/api/attempt-terminals/${id}/terminal`,
+  connectNativeTerminal: (options: { state: (state: Record<string, unknown>) => void }) => {
   mocks.managed = { emit: state => options.state({ message: 'x', connected: true, controlling: false, canControl: true, paused: false, ...state }) };
   return { close: vi.fn(), sendInput: vi.fn(), sendEscape: vi.fn(), repaint: vi.fn(), release: vi.fn(), takeControl: vi.fn(), resize: mocks.managedResize };
 } }));
@@ -47,29 +52,33 @@ function stubObservers() {
 }
 const resizeContainer = () => act(() => { mocks.observers.forEach(callback => callback()); });
 
-describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]] as const)('%s terminal fits its pane', (_kind, props) => {
+// A running attempt's live tmux attach takes the same path as a worker's host shell.
+describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }], ['live attempt', {}]] as const)('%s terminal fits its pane', (kind, props) => {
   let rectSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
-    mocks.proposed = undefined; mocks.reset = 0; mocks.observers = []; mocks.onResize = undefined;
+    mocks.proposed = undefined; mocks.reset = 0; mocks.observers = []; mocks.onResize = undefined; mocks.manualOpened = [];
+    mocks.live = kind === 'live attempt' ? { id: 'attempt-1', finiteInput: false } : null;
     mocks.resizeSent.mockClear(); mocks.terminalResize.mockClear();
     stubObservers();
     rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(900, 500));
   });
   afterEach(() => { rectSpy.mockRestore(); vi.unstubAllGlobals(); });
 
-  const mount = () => {
+  const mount = async () => {
     const client = new QueryClient();
     const view = render(<QueryClientProvider client={client}><InteractiveTerminal terminalId="shell-1" name="Shell" {...props} /></QueryClientProvider>);
+    await waitFor(() => expect(view.container.querySelector('[data-interactive-terminal]')).not.toBeNull());
     return { ...view, done: () => { view.unmount(); client.clear(); } };
   };
 
-  test('opens at the pane size, then follows container resizes without a reset or reconnect', () => {
+  test('opens at the pane size, then follows container resizes without a reset or reconnect', async () => {
     mocks.proposed = { cols: 132, rows: 41 };
-    const { container, done } = mount();
+    const { container, done } = await mount();
     try {
       expect(mocks.terminalResize).toHaveBeenLastCalledWith(132, 41);
       expect(mocks.resizeSent).toHaveBeenLastCalledWith(132, 41);
       expect(container.querySelector<HTMLElement>('[data-cols]')?.dataset.cols).toBe('132');
+      if (kind === 'live attempt') expect(mocks.manualOpened).toEqual([['/api/attempt-terminals/attempt-1/terminal', 'attempt']]);
       mocks.proposed = { cols: 100, rows: 30 };
       resizeContainer();
       expect(mocks.terminalResize).toHaveBeenLastCalledWith(100, 30);
@@ -79,9 +88,9 @@ describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]
     } finally { done(); }
   });
 
-  test('an unchanged size sends nothing, so repeated observer callbacks cannot loop', () => {
+  test('an unchanged size sends nothing, so repeated observer callbacks cannot loop', async () => {
     mocks.proposed = { cols: 120, rows: 36 };
-    const { done } = mount();
+    const { done } = await mount();
     try {
       const sent = mocks.resizeSent.mock.calls.length;
       for (let n = 0; n < 5; n += 1) resizeContainer();
@@ -89,10 +98,10 @@ describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]
     } finally { done(); }
   });
 
-  test('a hidden pane keeps its size and is fitted when it is shown', () => {
+  test('a hidden pane keeps its size and is fitted when it is shown', async () => {
     mocks.proposed = { cols: NaN, rows: NaN };
     rectSpy.mockReturnValue(rect(0, 0));
-    const { done } = mount();
+    const { done } = await mount();
     try {
       expect(mocks.terminalResize).not.toHaveBeenCalled();
       rectSpy.mockReturnValue(rect(900, 500)); mocks.proposed = { cols: 110, rows: 32 };
@@ -106,21 +115,22 @@ describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]
 describe('managed task terminal', () => {
   let rectSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
-    mocks.proposed = { cols: 132, rows: 41 }; mocks.observers = []; mocks.onResize = undefined; mocks.managed = undefined;
+    mocks.proposed = { cols: 132, rows: 41 }; mocks.observers = []; mocks.onResize = undefined; mocks.managed = undefined; mocks.live = null;
     mocks.managedResize.mockClear(); mocks.terminalResize.mockClear(); mocks.resizeSent.mockClear();
     stubObservers();
     rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(900, 500));
   });
   afterEach(() => { rectSpy.mockRestore(); vi.unstubAllGlobals(); });
-  const mount = () => {
+  const mount = async () => {
     const client = new QueryClient();
     const view = render(<QueryClientProvider client={client}><InteractiveTerminal terminalId="task-1" name="Worker" /></QueryClientProvider>);
+    await waitFor(() => expect(view.container.querySelector('[data-interactive-terminal]')).not.toBeNull());
     return { ...view, done: () => { view.unmount(); client.clear(); } };
   };
   const pane = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-cols]')!;
 
-  test('the controller fits the pane and asks the session to follow each distinct size', () => {
-    const { container, done } = mount();
+  test('the controller fits the pane and asks the session to follow each distinct size', async () => {
+    const { container, done } = await mount();
     try {
       act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: false }));
       // A watcher keeps the session's grid and never resizes it.
@@ -141,9 +151,9 @@ describe('managed task terminal', () => {
     } finally { done(); }
   });
 
-  test('a session already at the pane size is not resized, and a watcher keeps its grid when the pane changes', () => {
+  test('a session already at the pane size is not resized, and a watcher keeps its grid when the pane changes', async () => {
     mocks.proposed = { cols: 120, rows: 40 };
-    const { container, done } = mount();
+    const { container, done } = await mount();
     try {
       act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: true }));
       expect(mocks.managedResize).not.toHaveBeenCalled();
@@ -158,9 +168,9 @@ describe('managed task terminal', () => {
   test.each([
     [{ cols: 20, rows: 2 }, 80, 8],
     [{ cols: 900, rows: 600 }, 500, 300],
-  ] as const)('bounds the controller grid proposed as %o', (proposed, cols, rows) => {
+  ] as const)('bounds the controller grid proposed as %o', async (proposed, cols, rows) => {
     mocks.proposed = proposed;
-    const { container, done } = mount();
+    const { container, done } = await mount();
     try {
       act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: true }));
       expect(mocks.managedResize).toHaveBeenCalledExactlyOnceWith(cols, rows);
@@ -170,9 +180,9 @@ describe('managed task terminal', () => {
   });
 
   test.each([undefined, { cols: NaN, rows: 30 }, { cols: 100, rows: Infinity }])(
-    'retains the session grid for invalid fit dimensions %o', proposed => {
+    'retains the session grid for invalid fit dimensions %o', async proposed => {
       mocks.proposed = proposed;
-      const { container, done } = mount();
+      const { container, done } = await mount();
       try {
         act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: true }));
         expect(mocks.managedResize).not.toHaveBeenCalled();
@@ -181,11 +191,11 @@ describe('managed task terminal', () => {
     },
   );
 
-  test('fits the phone frame on viewport events and removes listeners on unmount', () => {
+  test('fits the phone frame on viewport events and removes listeners on unmount', async () => {
     const viewport = Object.assign(new EventTarget(), { width: 390, height: 600, offsetTop: 10 });
     const remove = vi.spyOn(viewport, 'removeEventListener');
     vi.stubGlobal('visualViewport', viewport);
-    const { container, done } = mount();
+    const { container, done } = await mount();
     const frame = container.querySelector<HTMLElement>('[data-fixed]')!.parentElement!;
     try {
       expect(frame.style.maxHeight).toBe('602px');
@@ -200,10 +210,10 @@ describe('managed task terminal', () => {
     expect(remove).toHaveBeenCalledWith('scroll', expect.any(Function));
   });
 
-  test('a hidden pane is fitted and resized once it is shown', () => {
+  test('a hidden pane is fitted and resized once it is shown', async () => {
     mocks.proposed = { cols: NaN, rows: NaN };
     rectSpy.mockReturnValue(rect(0, 0));
-    const { done } = mount();
+    const { done } = await mount();
     try {
       act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: true }));
       expect(mocks.managedResize).not.toHaveBeenCalled();

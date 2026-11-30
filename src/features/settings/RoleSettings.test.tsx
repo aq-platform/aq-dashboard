@@ -492,8 +492,13 @@ describe("Selection defaults", () => {
   test("shows the one set of defaults and saves the whole set at its revision", async () => {
     const form = await open();
     expect(within(form).getByLabelText("Attempts per task")).toHaveValue("2");
-    expect(within(form).getByLabelText("Longest time across attempts (ms)")).toHaveValue("3600000");
-    expect(form).toHaveTextContent("1 h · at most 7 days");
+    expect(within(form).queryByLabelText("Longest time across attempts (ms)")).toBeNull();
+    expect(within(form).getByLabelText("Launch deadline (ms)")).toHaveValue("300000");
+    expect(within(form).getByLabelText("Launch deadline (ms)")).toHaveAccessibleDescription(/^5 min · How long after its grant/);
+    expect(within(form).getByLabelText("First wait after repeated launch failures (ms)")).toHaveValue("30000");
+    expect(within(form).getByLabelText("Longest wait between launch retries (ms)")).toHaveValue("300000");
+    expect(within(form).getByLabelText("Longest time a waiting session is woken (ms)")).toHaveValue("86400000");
+    expect(within(form).getByLabelText("Attempts that don’t count")).toHaveValue("5");
     expect(within(form).getByLabelText("When a candidate’s cost is unknown")).toHaveValue("allow_bounded");
     expect(within(form).getByRole("checkbox", { name: "The model is unavailable" })).toBeChecked();
     expect(within(form).getByRole("checkbox", { name: "Use a candidate whose availability is unknown" })).not.toBeChecked();
@@ -503,11 +508,15 @@ describe("Selection defaults", () => {
     await userEvent.click(within(form).getByRole("checkbox", { name: "Policy denies it" }));
     await userEvent.type(within(form).getByLabelText("Cost limit (millionths of the currency)"), "5000000");
     await userEvent.type(within(form).getByLabelText("Currency of the cost limit"), "usd");
+    await userEvent.clear(within(form).getByLabelText("Longest wait between launch retries (ms)"));
+    await userEvent.type(within(form).getByLabelText("Longest wait between launch retries (ms)"), "600000");
     await userEvent.click(within(form).getByRole("button", { name: "Save selection defaults" }));
     expect(await within(form).findByText("Saved.")).toBeVisible();
     expect(sent).toEqual([{ method: "PUT", path: "/api/settings/selection-defaults", search: "", body: { expected_revision: "0", operation_id: expect.any(String), selection_defaults: {
-      max_attempts: 3, fallback_on: ["missing_credentials", "unavailable", "unsupported", "stale_unknown"], max_lineage_elapsed_ms: 3600000, observation_max_age_ms: 30000,
-      allow_unknown_availability: false, unknown_cost: "allow_bounded", require_complete_accounting: false, require_hard_cost_enforcement: false, max_cost_microunits: 5000000, currency: "USD" } } }]);
+      max_attempts: 3, fallback_on: ["missing_credentials", "unavailable", "unsupported", "stale_unknown"], observation_max_age_ms: 30000,
+      allow_unknown_availability: false, unknown_cost: "allow_bounded", require_complete_accounting: false, require_hard_cost_enforcement: false, max_cost_microunits: 5000000, currency: "USD",
+      max_uncharged_continuations: 5, max_wake_attempts: 3, max_wake_lineage_elapsed_ms: 86400000, max_never_granted_offers: 8,
+      launch_retry_backoff: { initial_delay_ms: 30000, max_delay_ms: 600000 }, launch_deadline_ms: 300000 } } }]);
     expect(within(form).getByLabelText("Attempts per task")).toHaveValue("3");
     expect(within(form).getByRole("button", { name: "Save selection defaults" })).toBeDisabled();
   });
@@ -515,7 +524,7 @@ describe("Selection defaults", () => {
     const form = await open();
     await userEvent.clear(within(form).getByLabelText("Attempts per task"));
     await userEvent.click(within(form).getByRole("button", { name: "Save selection defaults" }));
-    expect(await within(form).findByRole("alert")).toHaveTextContent("Enter whole numbers for the attempts and both times.");
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Enter every count and time as a whole number.");
     expect(sent).toEqual([]);
     await userEvent.type(within(form).getByLabelText("Attempts per task"), "99");
     await userEvent.click(within(form).getByRole("button", { name: "Save selection defaults" }));
@@ -541,7 +550,9 @@ describe("Selection defaults", () => {
 });
 
 describe("Store limits", () => {
-  const LIMITS = { documents: { max_document_bytes: 65_536, max_set_bytes: 1_048_576, max_documents_per_kind: 128, max_name_bytes: 128, max_description_bytes: 2000 }, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000 };
+  const LIMITS = { documents: { max_document_bytes: 65_536, max_set_bytes: 1_048_576, max_documents_per_kind: 128, max_name_bytes: 128, max_description_bytes: 2000 }, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000,
+    driver: { admissions: 8, events: 8, outbox_events: 32, routing_asks: 32, announcements: 16, delivery_operations: 8, tick_transitions: 256, tick_budget_ms: 15_000, route_error_retries: 3 },
+    startup: { ceiling_bytes: 262_144, thread_bytes: 8192, thread_comments: 20 } };
   async function openLimits(tab: "roles" | "intelligence" | "execution" = "roles", table = "Roles") {
     await openTab(tab, table);
     await userEvent.click(await screen.findByText("Limits"));
@@ -558,7 +569,7 @@ describe("Store limits", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: "Snapshots kept" }), { target: { value: "30" } });
     await userEvent.click(within(form).getByRole("button", { name: "Save limits" }));
     expect(await within(form).findByText("Saved.")).toBeVisible();
-    expect(sent).toEqual([{ method: "PUT", path: "/api/settings/profiles/limits", search: "", body: { limits: { documents: { ...LIMITS.documents, max_document_bytes: 131_072 }, snapshots_kept: 30, operations_kept: 200, refusals_kept: 1000 }, expected_revision: "0", operation_id: expect.any(String) } }]);
+    expect(sent).toEqual([{ method: "PUT", path: "/api/settings/profiles/limits", search: "", body: { limits: { ...LIMITS, documents: { ...LIMITS.documents, max_document_bytes: 131_072 }, snapshots_kept: 30 }, expected_revision: "0", operation_id: expect.any(String) } }]);
     expect(one).toHaveValue("131072");
     // The editor's byte count follows the saved limit.
     const editor = await edit("Fixture developer");

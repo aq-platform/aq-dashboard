@@ -15,7 +15,7 @@ test.each(["none", "USD"])("selection fields retain their types with currency %s
   const markdown = `${before.markdown}\n## Selection
 - max_attempts: 3
 - fallback_on: [unavailable]
-- max_lineage_elapsed_ms: 1000
+- max_uncharged_continuations: 0
 - observation_max_age_ms: 2000
 - allow_unknown_availability: true
 - unknown_cost: allow_bounded
@@ -26,7 +26,7 @@ test.each(["none", "USD"])("selection fields retain their types with currency %s
 `;
   await saveDocument("intelligence", before.id, { ...fence, markdown });
   expect((await readDocument("intelligence", before.id)).fields?.selection).toEqual({
-    max_attempts: 3, fallback_on: ["unavailable"], max_lineage_elapsed_ms: 1000,
+    max_attempts: 3, fallback_on: ["unavailable"], max_uncharged_continuations: 0,
     observation_max_age_ms: 2000, allow_unknown_availability: true, unknown_cost: "allow_bounded",
     require_complete_accounting: false, require_hard_cost_enforcement: true,
     max_cost_microunits: currency === "none" ? null : 500, currency: currency === "none" ? null : "USD",

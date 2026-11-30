@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
+import { Icon } from "../../../components/icons";
 import { InteractiveTerminal } from "../InteractiveTerminal";
 import { useManualAgents } from "../swarm/manualAgents";
 import { useTerminalSession } from "./terminalSession";
@@ -33,24 +35,27 @@ function historyLink(row: Row, search: string) {
   params.set("session", row.key);
   return { pathname: "/agents/history", search: `?${params}` };
 }
-function PaneOutput({ row, session, started, search }: { row: Row; session: Session; started: boolean; search: string }) {
+type Repaint = (() => void) | null;
+function PaneOutput({ row, session, started, search, onRepaint }: { row: Row; session: Session; started: boolean; search: string; onRepaint: (repaint: Repaint) => void }) {
   if (!session.permitted) return <p role="status" className={styles.empty}>This session is unavailable in this scope. Close this pane to free its slot.</p>;
   return <>
     {session.ended && <div className={styles.ended} role="status">{session.status === "failed" ? "Failed" : "Ended"} · <Link to={historyLink(row, search)}>History</Link></div>}
     <div className={styles.live}>{started && session.terminalId ?
-      <InteractiveTerminal terminalId={session.terminalId} name={row.key} label={`${session.title} terminal output`} manual={row.manual} inputEnabled={!session.ended} compact /> :
+      <InteractiveTerminal terminalId={session.terminalId} name={row.key} label={`${session.title} terminal output`} manual={row.manual} inputEnabled={!session.ended} compact onRepaint={onRepaint} /> :
       <p className={styles.empty}>{emptyMessage(row, session)}</p>}</div>
   </>;
 }
 function stopAvailable(row: Row, session: Session) {
   return row.manual && session.permitted && !session.ended && session.status !== "Loading";
 }
-function PaneHeader({ row, session, expanded, onExpand, onClose, stop }: Pick<PaneProps, "row" | "expanded" | "onExpand" | "onClose"> & { session: Session; stop: () => void }) {
+function PaneHeader({ row, session, expanded, onExpand, onClose, stop, repaint }: Pick<PaneProps, "row" | "expanded" | "onExpand" | "onClose"> & { session: Session; stop: () => void; repaint: Repaint }) {
+  const size = expanded ? "Restore" : "Expand";
   return <header className={styles.paneHead}>
       <strong>{session.title}</strong><span>{session.permitted ? session.status : "Unavailable"}</span>
-      <button onClick={onExpand}>{expanded ? "Restore" : "Expand"}</button>
       {stopAvailable(row, session) && <button disabled={session.status === "stopping"} onClick={stop}>Stop</button>}
-      <button onClick={onClose} aria-label={`Close ${session.title} pane`}>Close</button>
+      {repaint && <button className={styles.iconButton} onClick={repaint} aria-label="Repaint" title="Repaint"><Icon icon={RefreshCw} size={16} /></button>}
+      <button className={styles.iconButton} onClick={onExpand} aria-label={size} title={size}><Icon icon={expanded ? Minimize2 : Maximize2} size={16} /></button>
+      <button className={styles.iconButton} onClick={onClose} aria-label={`Close ${session.title} pane`} title="Close"><Icon icon={X} size={16} /></button>
     </header>;
 }
 export function Pane(props: PaneProps) {
@@ -59,13 +64,15 @@ export function Pane(props: PaneProps) {
   const [error, setError] = useState<string | null>(null);
   const session = useTerminalSession(row, project, present, manual?.error);
   const started = useStarted(row, session);
+  const [repaint, setRepaint] = useState<Repaint>(null);
+  const onRepaint = useCallback((next: Repaint) => setRepaint(() => next), []);
   function stop() {
     void manual?.stop(row.id).catch(() => setError("Stop could not be confirmed."));
   }
   return <section className={styles.pane} data-selected={selected || undefined} data-hidden={hidden || undefined} data-narrow-hidden={narrowHidden || undefined}
     onFocusCapture={onFocus} onClick={onFocus} aria-label={`${session.title} terminal`}>
-    <PaneHeader row={row} session={session} expanded={expanded} onExpand={onExpand} onClose={onClose} stop={stop} />
+    <PaneHeader row={row} session={session} expanded={expanded} onExpand={onExpand} onClose={onClose} stop={stop} repaint={repaint} />
     {error && <p role="alert">{error}</p>}
-    <PaneOutput row={row} session={session} started={started} search={search} />
+    <PaneOutput row={row} session={session} started={started} search={search} onRepaint={onRepaint} />
   </section>;
 }

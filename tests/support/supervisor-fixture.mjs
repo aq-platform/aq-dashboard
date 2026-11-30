@@ -16,8 +16,8 @@ const enabled = ["supervisor.history.read", "supervisor.conversation", "supervis
 bootstrap.data.capabilities = [...new Set([...requirements.required_capabilities, ...enabled])].map(name => ({ name, version: "1", enabled: enabled.includes(name), reason: "Labelled G8 test double" }));
 bootstrap.data.global_supervisor = { status: "available", conversation_id: id(1) };
 const discovery = { contract: "human-supervisor-conversation-1", conversation: { id: id(1), revision: "1", label: "Global supervisor" }, runtime: { state: "unavailable", binding: null, reason: "central_runtime_not_connected" }, limits: { body_bytes: 16384, attachments: 4, context_refs: 16, history_page: 16 } };
-const message = (cursor, body, messageId = randomUUID()) => ({ message_id: messageId, thread_id: id(1), conversation_id: id(1), cursor, author: { kind: "human", user_id: id(4) }, body, body_digest: hash(body), created_at_ms: Date.now(), logical_admission: "queued", host_delivery: "delivered", agent_receipt: null });
-const reply = (anchor, body) => ({ ...message(`${anchor}.1`, body), author: { kind: "supervisor", actor_id: id(7), generation: 1, session_id: id(8) }, dispatch: { dispatch_id: randomUUID(), host_operation_id: randomUUID(), batch_digest: "a".repeat(64) }, host_delivery: "not_attempted" });
+const message = (cursor, body, messageId = randomUUID()) => ({ message_id: messageId, thread_id: id(1), conversation_id: id(1), cursor, author: { kind: "human", user_id: id(4) }, body, body_digest: hash(body), created_at_ms: Date.now(), logical_admission: "queued", host_delivery: "not_attempted", agent_receipt: null });
+const reply = (anchor, body) => ({ ...message(`${anchor}.1`, body), author: { kind: "supervisor", actor_id: id(7), generation: 0, session_id: id(8) }, attachments: [] });
 const items = [message("1", "[Fixture] What should I look at first?"), reply("1", "[Fixture] Review the pending recovery plan. You can inspect its evidence before deciding."), message("2", "[Fixture] Keep the global conversation available while I inspect work."), reply("2", "[Fixture] This conversation stays the same across projects and presentations.")];
 let anchor = 2;
 const operations = new Map();
@@ -91,7 +91,7 @@ function supervisorControls() {
   return {
     supervisors: [{
       id: id(1), actor_id: id(7), project_id: null, label: "Global supervisor", enabled: true, revision: 1,
-      profile: null, phase: "idle", stage: "Labelled G8 test double", observed_at_ms: null,
+      profile: null, phase: "running", stage: "Labelled G8 test double", observed_at_ms: null,
       generation: null, session_id: null, last_error: null,
     }],
     profiles: [], server_time_ms: Date.now(),

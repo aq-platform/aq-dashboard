@@ -9,17 +9,18 @@ import { graphId, graphProject } from '../../../test/humanGraph';
 import { SWARM_MOCKUP } from '../../../mocks/swarm';
 import { renderApp } from '../../../test/renderApp';
 
-const mounts = vi.hoisted(() => ({ counts: new Map<string, number>() }));
+const mounts = vi.hoisted(() => ({ counts: new Map<string, number>(), repaints: 0 }));
 vi.mock('../InteractiveTerminal', async () => {
   const React = await import('react');
-  return { InteractiveTerminal: ({ terminalId, inputEnabled }: {terminalId: string; inputEnabled?: boolean}) => {
+  return { InteractiveTerminal: ({ terminalId, inputEnabled, onRepaint }: {terminalId: string; inputEnabled?: boolean; onRepaint?: (repaint: (() => void) | null) => void}) => {
     React.useEffect(() => { mounts.counts.set(terminalId, (mounts.counts.get(terminalId) ?? 0) + 1); }, [terminalId]);
+    React.useEffect(() => { onRepaint?.(() => { mounts.repaints += 1; }); return () => onRepaint?.(null); }, [onRepaint]);
     return <div data-testid={`terminal-${terminalId}`} data-input-enabled={String(inputEnabled)}>Fixture terminal {terminalId}</div>;
   } };
 });
 const server = setupServer(...handlersFor('default', { fixtures: true }));
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-beforeEach(() => { sessionStorage.clear(); mounts.counts.clear(); server.use(http.get('/api/v1/bootstrap', () => HttpResponse.json({...bootstrap,data:{...bootstrap.data,capabilities:[...bootstrap.data.capabilities.filter(c => c.name !== "swarm.read"),{name:"swarm.read",version:"1",enabled:true}]}}))); });
+beforeEach(() => { sessionStorage.clear(); mounts.counts.clear(); mounts.repaints = 0; server.use(http.get('/api/v1/bootstrap', () => HttpResponse.json({...bootstrap,data:{...bootstrap.data,capabilities:[...bootstrap.data.capabilities.filter(c => c.name !== "swarm.read"),{name:"swarm.read",version:"1",enabled:true}]}}))); });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
@@ -31,6 +32,12 @@ test('four fixture sessions remain mounted through selection, search, expand and
   await waitFor(() => expect(screen.getAllByTestId(/^terminal-/)).toHaveLength(4));
   const initial = new Map(mounts.counts);
   fireEvent.change(within(roster).getByRole('textbox', { name: 'Search agents' }), { target: { value: 'Replay' } });
+  // The pane header holds the terminal's controls as icon buttons: Repaint, Expand and Close.
+  const repaint = screen.getAllByRole('button', { name: 'Repaint' });
+  expect(repaint).toHaveLength(4);
+  fireEvent.click(repaint[0]!);
+  expect(mounts.repaints).toBe(1);
+  expect(screen.getAllByRole('button', { name: 'Expand' })[0]).toHaveAttribute('title', 'Expand');
   fireEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]!);
   fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
   expect(mounts.counts).toEqual(initial);
@@ -113,6 +120,7 @@ test('refused manual roster refresh disconnects an open pane and clears its stal
   expect(screen.getByText(/unavailable in this scope/)).toBeInTheDocument();
 });
 
+<<<<<<< HEAD
 
 test('remembered terminal panes do not override the Swarm default and restore in Terminals', async () => {
   const { router } = renderApp('/agents/terminals');
@@ -126,4 +134,26 @@ test('remembered terminal panes do not override the Swarm default and restore in
   fireEvent.click(screen.getByRole('link', { name: 'Terminals' }));
   expect(await screen.findByTestId(terminalId)).toBeInTheDocument();
   expect(router.state.location.pathname).toBe('/agents/terminals');
+=======
+test('a roster poll that brings nothing new changes nothing on screen', async () => {
+  let calls = 0, release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  server.use(
+    http.get('/api/v1/bootstrap', () => HttpResponse.json({...bootstrap,data:{...bootstrap.data,capabilities:[...bootstrap.data.capabilities.filter(c => !['swarm.read','tasks.create'].includes(c.name)),{name:'swarm.read',version:'1',enabled:true},{name:'tasks.create',version:'1',enabled:true}]}})),
+    // The interactive list keeps failing; every refetch after the first waits for the test.
+    http.get('/api/manual-agents', async () => { calls += 1; if (calls > 1) await gate; return new HttpResponse(null, { status: 500 }); }),
+  );
+  const { queryClient } = renderApp('/agents');
+  const roster = await screen.findByRole('complementary', { name: 'Agent roster' });
+  const alert = await within(roster).findByText('Interactive agents could not be loaded.');
+  const rows = await within(roster).findAllByRole('button', { name: /^Add .* to workspace$/ });
+  void queryClient.refetchQueries();
+  await waitFor(() => expect(calls).toBeGreaterThan(1));
+  // While the poll is in flight, the column shows exactly what it showed before.
+  expect(within(roster).getByText('Interactive agents could not be loaded.')).toBe(alert);
+  release();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(within(roster).getByText('Interactive agents could not be loaded.')).toBe(alert);
+  within(roster).getAllByRole('button', { name: /^Add .* to workspace$/ }).forEach((row, i) => expect(row).toBe(rows[i]));
+>>>>>>> refs/remotes/central/main
 });

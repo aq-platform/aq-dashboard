@@ -8,7 +8,7 @@ import { SupervisorConversation } from "./SupervisorConversation";
 import { useDockFocus, useDockOffset } from "./useSupervisorDock";
 import styles from "./SupervisorConversation.module.css";
 import { PageHeaderActionContext } from "../../components/layout/PageHeader";
-const unavailablePhases = new Set(["unavailable", "failed", "uncertain", "stopped", "stopping"]);
+const unavailablePhases = new Set(["unavailable", "crashlooping", "stopped", "stopping"]);
 type Supervisor = NonNullable<ReturnType<typeof useSupervisors>["data"]>["supervisors"][number];
 function supervisorAvailability(selected: Supervisor | undefined, projectId: string | null) {
   if (selected) return selected.enabled && !unavailablePhases.has(selected.phase);

@@ -5,10 +5,13 @@ import {selectionOf,validLaunchProfile,type IntelligenceSelection,type LaunchPro
 /** A stored choice: a level and candidate, with what the candidate said when it was saved. A choice carried from before levels may lack fields. */
 export type StoredProfile=Partial<LaunchProfile>;
 /** `unavailable_reason` (aq-supervisor-control `list`): why an enabled supervisor is not running on its stored choice, e.g. "its level `standard-medium` no longer lists gpt-6.1-sol on codex; choose a level". Absent when the choice resolves. */
-export type SupervisorControl={id:string;actor_id:string;project_id:string|null;label:string;enabled:boolean;revision:number;profile:StoredProfile|null;unavailable_reason?:string;phase:'idle'|'working'|'waiting'|'stopped'|'stopping'|'failed'|'uncertain'|'unavailable';stage:string;observed_at_ms:number|null;generation:number|null;session_id:string|null;last_error:string|null};
+export type SupervisorControl={id:string;actor_id:string;project_id:string|null;label:string;enabled:boolean;revision:number;profile:StoredProfile|null;unavailable_reason?:string;phase:SupervisorPhase;stage:string;observed_at_ms:number|null;session_id:string|null;last_error:string|null};
 export type SupervisorFleet={supervisors:SupervisorControl[];profiles:LaunchProfile[];server_time_ms:number};
 export type SupervisorIntent={operation_id:string;expected_revision:number;enabled:boolean;intelligence_profile?:IntelligenceSelection};
-const phases = new Set(['idle', 'working', 'waiting', 'stopped', 'stopping', 'failed', 'uncertain', 'unavailable']);
+const PHASES = ['starting', 'running', 'restarting', 'stopping', 'stopped', 'crashlooping', 'unavailable'] as const;
+/** The persistent session's phase; `unavailable` for a stale or absent heartbeat, `stopped` for a disabled supervisor without a live session. */
+export type SupervisorPhase = typeof PHASES[number];
+const phases = new Set<unknown>(PHASES);
 const boundedText = (value: unknown, limit: number) => typeof value === 'string' && value.length <= limit;
 
 function validControl(value: unknown): boolean {
@@ -25,7 +28,7 @@ function validSettings(value: Record<string, unknown>): boolean {
 }
 
 function validObservation(value: Record<string, unknown>): boolean {
-  return phases.has(String(value.phase)) && boundedText(value.stage, 256)
+  return phases.has(value.phase) && boundedText(value.stage, 256)
     && nullable(value.observed_at_ms, Number.isSafeInteger)
     && nullable(value.last_error, error => typeof error === 'string')
     && optional(value.unavailable_reason, reason => boundedText(reason, 1024));

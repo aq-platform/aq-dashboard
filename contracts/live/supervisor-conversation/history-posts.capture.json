@@ -1,0 +1,81 @@
+{
+  "contract": "human-supervisor-conversation-1",
+  "conversation": {
+    "id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d",
+    "label": "Global supervisor",
+    "revision": "1"
+  },
+  "direction": "backward",
+  "has_more": false,
+  "items": [
+    {
+      "agent_receipt": null,
+      "author": {
+        "kind": "human",
+        "user_id": "fa27f834-6ed2-4c86-a522-80e4dec6e825"
+      },
+      "body": "next owner message",
+      "body_digest": "sha256:84bd8e0f0c80f4d209e1507167eefdad6afe2e7c8af02aaf3d48caa7342de2fa",
+      "conversation_id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d",
+      "created_at_ms": 1000000,
+      "cursor": "1",
+      "host_delivery": "not_attempted",
+      "logical_admission": "queued",
+      "message_id": "b1b17061-1852-4703-8a7f-5984857577db",
+      "thread_id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d"
+    },
+    {
+      "agent_receipt": null,
+      "attachments": [],
+      "author": {
+        "actor_id": "ba9f1689-977f-4e7e-98fa-63e839a0ef4b",
+        "generation": 0,
+        "kind": "supervisor",
+        "session_id": "832093bd-9bf7-41ba-9564-24fd6ebfe3fc"
+      },
+      "body": "A decision is needed on the release.",
+      "body_digest": "sha256:edc4634af1574cd8e14dcbe46cacb7ad9cab210746e061e265da29fde2ec2578",
+      "conversation_id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d",
+      "created_at_ms": 1000000,
+      "cursor": "1.1",
+      "host_delivery": "not_attempted",
+      "logical_admission": "queued",
+      "message_id": "9a27771a-1f04-4c2b-1c44-1400f0c280a1",
+      "thread_id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d"
+    },
+    {
+      "agent_receipt": null,
+      "author": {
+        "kind": "human",
+        "user_id": "fa27f834-6ed2-4c86-a522-80e4dec6e825"
+      },
+      "body": "owner follow-up",
+      "body_digest": "sha256:00f9d16d2ac0943276a3290babb622a6585b062b2c0d5fe0d682d921ac609729",
+      "context": [
+        {
+          "id": "d5f5eddd-dcab-4ea6-8534-9497fa5c4c00",
+          "revision": null,
+          "type": "project"
+        }
+      ],
+      "conversation_id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d",
+      "created_at_ms": 1000000,
+      "cursor": "2",
+      "host_delivery": "not_attempted",
+      "logical_admission": "queued",
+      "message_id": "498eab3f-51c8-48aa-bd7c-408ac455235d",
+      "thread_id": "dfd192d3-16fb-4d75-ae3a-33e7632db38d"
+    }
+  ],
+  "next_cursor": null,
+  "runtime": {
+    "binding": {
+      "instance_id": "6ed160c9-48ff-40fa-a03d-1d1186834ec3",
+      "phase": "running",
+      "session_id": "832093bd-9bf7-41ba-9564-24fd6ebfe3fc"
+    },
+    "reason": "central_session_active",
+    "state": "available"
+  },
+  "through_cursor": "2"
+}

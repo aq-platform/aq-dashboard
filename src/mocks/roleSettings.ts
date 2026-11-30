@@ -21,7 +21,7 @@ const KEYS: Record<DocumentKind, string[]> = {
 const HEADINGS: Record<DocumentKind, string[]> = { role: ["Role", "Rules"], intelligence: ["Candidates", "Selection"], execution: ["Credentials", "Limits"] };
 const OPERATIONS = ["task.read", "task.create_subtask", "task.edit", "comment.read", "comment.write", "knowledge.read", "knowledge.author", "question.ask", "question.read", "wait.register", "wait.read", "wait.ack", "message.send", "message.read", "message.ack", "result.read", "source.write"];
 const CONFINEMENTS = ["container", "container-permitted", "native", "native-required"];
-const SELECTION_KEYS = ["max_attempts", "fallback_on", "max_lineage_elapsed_ms", "observation_max_age_ms", "allow_unknown_availability", "unknown_cost", "require_complete_accounting", "require_hard_cost_enforcement", "max_cost_microunits", "currency"];
+const SELECTION_KEYS = ["max_attempts", "fallback_on", "observation_max_age_ms", "allow_unknown_availability", "unknown_cost", "require_complete_accounting", "require_hard_cost_enforcement", "max_cost_microunits", "currency", "max_uncharged_continuations"];
 
 type Entries = Map<string, { line: number; value: string }>;
 type Section = { line: number; lines: { line: number; text: string }[] };
@@ -174,7 +174,12 @@ function validate(state: State): Problem[] {
   const roles = parsed.filter(p => p.document.kind === "role");
   if (roles.length > 0 && roles.every(p => p.fields.enabled === false)) problems.push({ document: "roles", field: "", message: "at least one role must be enabled" });
   const d = state.defaults;
-  if (d.max_attempts < 1 || d.max_attempts > 32 || d.observation_max_age_ms < 1000 || d.observation_max_age_ms > 3_600_000 || d.max_lineage_elapsed_ms < 1 || d.max_lineage_elapsed_ms > 604_800_000) problems.push({ document: "selection defaults", field: "", message: "selection policy bounds" });
+  // aq-server `SelectionDefaults::check`, in its order.
+  const backoff = d.launch_retry_backoff;
+  if (backoff.initial_delay_ms === 0 || backoff.max_delay_ms < backoff.initial_delay_ms) problems.push({ document: "selection defaults", field: "", message: "launch retry backoff must have 0 < initial_delay_ms <= max_delay_ms" });
+  if (d.launch_deadline_ms === 0 || d.launch_deadline_ms > 24 * 3_600_000) problems.push({ document: "selection defaults", field: "", message: "launch deadline must be above zero and at most 24 hours" });
+  if (d.max_wake_attempts === 0 || d.max_wake_lineage_elapsed_ms === 0 || d.max_never_granted_offers === 0) problems.push({ document: "selection defaults", field: "", message: "wake and never-granted limits must be above zero" });
+  if (d.max_attempts < 1 || d.max_attempts > 32 || d.observation_max_age_ms < 1000 || d.observation_max_age_ms > 3_600_000) problems.push({ document: "selection defaults", field: "", message: "selection policy bounds" });
   if ((d.max_cost_microunits === null) !== (d.currency === null)) problems.push({ document: "selection defaults", field: "", message: "selection cost basis" });
   return problems;
 }
@@ -221,9 +226,14 @@ export const FIXTURE_LEVELS = FIXTURE_DOCUMENTS.filter(([kind]) => kind === "int
 const FIXTURE_AT = Date.UTC(2026, 10, 12, 9, 0, 0);
 const initial = (): State => ({
   revision: 1, documents: FIXTURE_DOCUMENTS.map(([kind, id, markdown]) => ({ kind, id, markdown, revision: 1, updated_at_ms: FIXTURE_AT })),
-  defaults: { max_attempts: 2, fallback_on: [...FALLBACK_REASONS], max_lineage_elapsed_ms: 3_600_000, observation_max_age_ms: 30_000, allow_unknown_availability: false, unknown_cost: "allow_bounded", require_complete_accounting: false, require_hard_cost_enforcement: false, max_cost_microunits: null, currency: null },
+  // aq-server `SelectionDefaults::default()`.
+  defaults: { max_attempts: 2, fallback_on: [...FALLBACK_REASONS], observation_max_age_ms: 30_000, allow_unknown_availability: false, unknown_cost: "allow_bounded", require_complete_accounting: false, require_hard_cost_enforcement: false, max_cost_microunits: null, currency: null,
+    max_uncharged_continuations: 5, max_wake_attempts: 3, max_wake_lineage_elapsed_ms: 86_400_000, max_never_granted_offers: 8, launch_retry_backoff: { initial_delay_ms: 30_000, max_delay_ms: 300_000 }, launch_deadline_ms: 300_000 },
   defaultsRevision: 0,
-  limits: { documents: { max_document_bytes: 65_536, max_set_bytes: 1_048_576, max_documents_per_kind: 128, max_name_bytes: 128, max_description_bytes: 2000 }, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000 },
+  limits: { documents: { max_document_bytes: 65_536, max_set_bytes: 1_048_576, max_documents_per_kind: 128, max_name_bytes: 128, max_description_bytes: 2000 }, snapshots_kept: 20, operations_kept: 200, refusals_kept: 1000,
+    // Groups the page does not show; a save must send them back (aq-server `StoreLimits` defaults).
+    driver: { admissions: 8, events: 8, outbox_events: 32, routing_asks: 32, announcements: 16, delivery_operations: 8, tick_transitions: 256, tick_budget_ms: 15_000, route_error_retries: 3 },
+    startup: { ceiling_bytes: 262_144, thread_bytes: 8192, thread_comments: 20 } },
   limitsRevision: 0,
 });
 /** A stand-in for the snapshot digest: 64 hex characters that change with the content. */
@@ -285,7 +295,8 @@ export function roleSettingsHandlers() {
     http.put("/api/settings/selection-defaults", async ({ request }) => {
       const body = await request.json().catch(() => null) as { selection_defaults?: SelectionDefaults; expected_revision?: unknown; operation_id?: unknown } | null;
       if (!body || typeof body.selection_defaults !== "object" || !body.selection_defaults) return fail(400, "bad_request", "Invalid settings request");
-      const defaults = body.selection_defaults;
+      // As the server: a key the request leaves out keeps its stored value.
+      const defaults = { ...state.defaults, ...body.selection_defaults };
       return apply(["defaults", body], body, state.defaultsRevision, (next, revision) => { next.defaults = defaults; next.defaultsRevision = revision; return []; });
     }),
     http.get("/api/settings/profiles/limits", () => HttpResponse.json({ revision: String(state.limitsRevision), limits: state.limits })),

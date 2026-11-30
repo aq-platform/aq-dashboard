@@ -32,15 +32,27 @@ export type ProfileSnapshot = { revision: string; active_digest: string | null }
 export const FALLBACK_REASONS = ["missing_credentials", "unavailable", "unsupported", "stale_unknown", "policy_denied"] as const;
 export type FallbackReason = typeof FALLBACK_REASONS[number];
 export type UnknownCost = "allow_bounded" | "deny";
-/** The selection policy every level starts from; a level overrides single keys in its own document. */
+/** The waits between launch retries after repeated verified nonstarts: the first, doubled up to the most. */
+export type LaunchRetryBackoff = { initial_delay_ms: number; max_delay_ms: number };
+/**
+ * The selection policy every level starts from (aq-server `aq_profiles::roles::SelectionDefaults`); a level overrides
+ * single keys in its own document. The wake, never-granted and launch keys are defaults only: no level states them.
+ */
 export type SelectionDefaults = {
-  max_attempts: number; fallback_on: FallbackReason[]; max_lineage_elapsed_ms: number; observation_max_age_ms: number;
+  max_attempts: number; fallback_on: FallbackReason[]; observation_max_age_ms: number;
   allow_unknown_availability: boolean; unknown_cost: UnknownCost; require_complete_accounting: boolean; require_hard_cost_enforcement: boolean;
   max_cost_microunits: number | null; currency: string | null;
+  max_uncharged_continuations: number; max_wake_attempts: number; max_wake_lineage_elapsed_ms: number; max_never_granted_offers: number;
+  launch_retry_backoff: LaunchRetryBackoff; launch_deadline_ms: number;
 };
+/** The whole-number keys of the selection defaults, besides the cost limit and the backoff. */
+export const SELECTION_COUNT_KEYS = ["max_attempts", "observation_max_age_ms", "max_uncharged_continuations", "max_wake_attempts", "max_wake_lineage_elapsed_ms", "max_never_granted_offers", "launch_deadline_ms"] as const;
 export const DOCUMENT_LIMIT_KEYS = ["max_document_bytes", "max_set_bytes", "max_documents_per_kind", "max_name_bytes", "max_description_bytes"] as const;
-/** `refusals_kept` (tasks whose last refused offer is kept for the task read) is absent on a server that does not have it. */
-export type ProfileLimits = { documents: Record<typeof DOCUMENT_LIMIT_KEYS[number], number>; snapshots_kept: number; operations_kept: number; refusals_kept?: number };
+/**
+ * `refusals_kept` (tasks whose last refused offer is kept for the task read) is absent on a server that does not have it.
+ * Every other group (`driver`, `startup`, …) is kept as read: a save replaces the whole set, so it is sent back unchanged.
+ */
+export type ProfileLimits = { documents: Record<typeof DOCUMENT_LIMIT_KEYS[number], number>; snapshots_kept: number; operations_kept: number; refusals_kept?: number; [group: string]: unknown };
 
 /**
  * The order levels are shown in: easier work first (simple, standard, complex, deep) and, within each, lower effort
@@ -143,20 +155,23 @@ export function adaptSelectionDefaults(v: unknown): { revision: string; selectio
   ensure(isRecord(v) && revision(v.revision));
   ensure(isRecord(v.selection_defaults));
   const d = v.selection_defaults;
-  ensure(count(d.max_attempts));
+  for (const key of SELECTION_COUNT_KEYS) ensure(count(d[key]));
   ensure(Array.isArray(d.fallback_on) && d.fallback_on.every(reason => FALLBACK_REASONS.includes(reason as FallbackReason)));
-  ensure(count(d.max_lineage_elapsed_ms));
-  ensure(count(d.observation_max_age_ms));
   ensure(typeof d.allow_unknown_availability === "boolean");
   ensure(d.unknown_cost === "allow_bounded" || d.unknown_cost === "deny");
   ensure(typeof d.require_complete_accounting === "boolean");
   ensure(typeof d.require_hard_cost_enforcement === "boolean");
   ensure(d.max_cost_microunits === null || count(d.max_cost_microunits));
   ensure(d.currency === null || text(d.currency, 16));
+  const backoff = d.launch_retry_backoff;
+  ensure(isRecord(backoff) && count(backoff.initial_delay_ms) && count(backoff.max_delay_ms));
   return { revision: v.revision, selection_defaults: {
-    max_attempts: d.max_attempts, fallback_on: d.fallback_on as FallbackReason[], max_lineage_elapsed_ms: d.max_lineage_elapsed_ms, observation_max_age_ms: d.observation_max_age_ms,
+    max_attempts: d.max_attempts as number, fallback_on: d.fallback_on as FallbackReason[], observation_max_age_ms: d.observation_max_age_ms as number,
     allow_unknown_availability: d.allow_unknown_availability, unknown_cost: d.unknown_cost, require_complete_accounting: d.require_complete_accounting,
     require_hard_cost_enforcement: d.require_hard_cost_enforcement, max_cost_microunits: d.max_cost_microunits, currency: d.currency,
+    max_uncharged_continuations: d.max_uncharged_continuations as number, max_wake_attempts: d.max_wake_attempts as number,
+    max_wake_lineage_elapsed_ms: d.max_wake_lineage_elapsed_ms as number, max_never_granted_offers: d.max_never_granted_offers as number,
+    launch_retry_backoff: { initial_delay_ms: backoff.initial_delay_ms, max_delay_ms: backoff.max_delay_ms }, launch_deadline_ms: d.launch_deadline_ms as number,
   } };
 }
 export function adaptProfileLimits(v: unknown): { revision: string; limits: ProfileLimits } {
@@ -165,10 +180,9 @@ export function adaptProfileLimits(v: unknown): { revision: string; limits: Prof
   ensure(count(v.limits.snapshots_kept));
   ensure(count(v.limits.operations_kept));
   ensure(v.limits.refusals_kept === undefined || count(v.limits.refusals_kept));
-  const documents = {} as ProfileLimits["documents"];
-  for (const key of DOCUMENT_LIMIT_KEYS) { const value = v.limits.documents[key]; ensure(count(value)); documents[key] = value; }
-  // A save replaces the whole set, so a limit that is read is kept and sent back.
-  return { revision: v.revision, limits: { documents, snapshots_kept: v.limits.snapshots_kept, operations_kept: v.limits.operations_kept, ...(v.limits.refusals_kept === undefined ? {} : { refusals_kept: v.limits.refusals_kept }) } };
+  for (const key of DOCUMENT_LIMIT_KEYS) ensure(count(v.limits.documents[key]));
+  // A save replaces the whole set, so the limits are kept as read, groups this page does not show included, and sent back.
+  return { revision: v.revision, limits: v.limits as ProfileLimits };
 }
 
 /** The problems of a refused save or delete (400), each naming its document and field; empty for any other failure. */
