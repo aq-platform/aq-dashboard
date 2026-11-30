@@ -1,11 +1,11 @@
 import {apiGet,apiSend} from './client';
 import {ContractError, boundedList, isRecord, nullable, optional} from './adapters/contract';
-import {supervisorId} from './adapters/supervisor';
+import {supervisorId,validSupervisorObservations,type SupervisorObservations} from './adapters/supervisor';
 import {selectionOf,validLaunchProfile,type IntelligenceSelection,type LaunchProfile} from '../features/agents/swarm/manualAgents';
 /** A stored choice: a level and candidate, with what the candidate said when it was saved. A choice carried from before levels may lack fields. */
 export type StoredProfile=Partial<LaunchProfile>;
 /** `unavailable_reason` (aq-supervisor-control `list`): why an enabled supervisor is not running on its stored choice, e.g. "its level `standard-medium` no longer lists gpt-6.1-sol on codex; choose a level". Absent when the choice resolves. */
-export type SupervisorControl={id:string;actor_id:string;project_id:string|null;label:string;enabled:boolean;revision:number;profile:StoredProfile|null;unavailable_reason?:string;phase:SupervisorPhase;stage:string;observed_at_ms:number|null;session_id:string|null;last_error:string|null};
+export type SupervisorControl=SupervisorObservations & {id:string;actor_id:string;project_id:string|null;label:string;enabled:boolean;revision:number;profile:StoredProfile|null;unavailable_reason?:string;phase:SupervisorPhase;stage:string;observed_at_ms:number|null;session_id:string|null;last_error:string|null};
 export type SupervisorFleet={supervisors:SupervisorControl[];profiles:LaunchProfile[];server_time_ms:number};
 export type SupervisorIntent={operation_id:string;expected_revision:number;enabled:boolean;intelligence_profile?:IntelligenceSelection};
 const PHASES = ['starting', 'running', 'restarting', 'stopping', 'stopped', 'crashlooping', 'unavailable'] as const;
@@ -18,7 +18,7 @@ function validControl(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const { id, actor_id, project_id } = value;
   return supervisorId(id) && supervisorId(actor_id) && nullable(project_id, supervisorId)
-    && validSettings(value) && validObservation(value);
+    && validSettings(value) && validObservation(value) && validSupervisorObservations(value);
 }
 
 function validSettings(value: Record<string, unknown>): boolean {

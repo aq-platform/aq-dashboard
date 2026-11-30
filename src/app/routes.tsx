@@ -36,6 +36,7 @@ export const appRoutes: RouteObject[] = [
           children: [
           { index: true, Component: IndexRedirect },
           { path: "overview", lazy: () => import("../features/overview") },
+          { path: "supervisors", lazy: () => import("../features/supervisor/SupervisorsPage") },
           { path: "supervisor", lazy: () => import("../features/supervisor") },
           { path: "performance", lazy: () => import("../features/performance") },
           { path: "performance/tasks/:taskId", lazy: () => import("../features/performance") },
