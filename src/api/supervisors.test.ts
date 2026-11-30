@@ -45,3 +45,11 @@ test('manual sessions read launch_profiles as level candidates',()=>{
  expect(fleet.launch_profiles).toHaveLength(2);
  expect(()=>adaptManualFleet({launch_profiles:[{...choice,model:3}],sessions:[],workers:[],slots:[],projects:[],server_time_ms:2})).toThrow();
 });
+test('published extended observations survive adaptation; optional fields may be missing but never malformed',()=>{
+ const s=adaptSupervisors(list).supervisors[0]!;
+ expect(s).toMatchObject({running_since_ms:999000,restarts:2,unread_count:1,open_findings:1,last_command:{command:'supervisor.inspect',decision:'allow',recorded_at_ms:101}});
+ for(const extra of [{restarts:-1},{unread_count:'1'},{open_findings:0.5},{running_since_ms:'now'},{last_command:{command:'inspect'}}]){
+  expect(()=>adaptSupervisors({supervisors:[control(extra)],profiles:[],server_time_ms:2})).toThrow();
+ }
+ expect(adaptSupervisors({supervisors:[control()],profiles:[],server_time_ms:2}).supervisors[0]!.restarts).toBeUndefined();
+});

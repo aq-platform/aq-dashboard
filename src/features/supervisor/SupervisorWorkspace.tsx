@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useSession } from "../../app/session";
 import { useDraft } from "../../app/useDraft";
 import { SupervisorControls, useSupervisors, validSupervisorScope } from "./SupervisorControls";
+import { SupervisorTabs } from "./SupervisorTabs";
 import { SupervisorConversation } from "./SupervisorConversation";
 import { useDockFocus, useDockOffset } from "./useSupervisorDock";
 import styles from "./SupervisorConversation.module.css";
@@ -47,7 +48,7 @@ function useConversationScope(opened: boolean, full: boolean) {
     />
   );
   const runtimeAvailable = supervisorAvailability(selected, projectId);
-  return { scope, projectId, label: selected?.label, management, runtimeAvailable };
+  return { scope, selected, projectId, label: selected?.label, management, runtimeAvailable };
 }
 
 function usePresentation() {
@@ -187,7 +188,7 @@ export function SupervisorWorkspace({ children }: { children: ReactNode }) {
   const view = usePresentation();
   const { queryContext } = useSession();
   const { pathname } = useLocation();
-  const { scope, ...conversation } = useConversationScope(view.opened, view.full);
+  const { scope, selected, ...conversation } = useConversationScope(view.opened, view.full);
   const surfaces = useDockOffset(view.docked);
   const mode = view.full ? "full" : "dock";
   const launcher = view.showLauncher ? (
@@ -216,13 +217,13 @@ export function SupervisorWorkspace({ children }: { children: ReactNode }) {
         </div>
         <div ref={view.presentation} className={styles.presentation} hidden={!view.visible} data-mode={mode}>
           {view.opened && (
-            <SupervisorConversation
+            <SupervisorTabs key={scope} selected={selected} full={view.full}><SupervisorConversation
               key={`${queryContext.principalId}:${queryContext.authorizationRevision}:${queryContext.contractVersion}:${scope}`}
               {...conversation}
               presentation={mode}
               visible={view.visible}
               controls={<ConversationControls view={view} />}
-            />
+            /></SupervisorTabs>
           )}
         </div>
       </div>

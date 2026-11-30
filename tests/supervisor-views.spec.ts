@@ -1,0 +1,51 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+const list = JSON.parse(readFileSync('contracts/live/supervisors/list.example.json', 'utf8'));
+const discovery = JSON.parse(readFileSync('contracts/live/supervisor-conversation/discovery.example.json', 'utf8'));
+
+async function fixture(page: Page) {
+  await page.addInitScript(({ list, discovery }) => {
+    const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+    const wrap = (inner: typeof fetch): typeof fetch => async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname === '/api/supervisors') return json(list);
+      if (url.pathname === '/api/human/conversations/global') return json(discovery);
+      if (url.pathname === `/api/human/conversations/${discovery.conversation.id}/messages`) return json({ contract: discovery.contract, conversation: discovery.conversation, runtime: discovery.runtime, direction: 'backward', through_cursor: '0', items: [], has_more: false, next_cursor: null });
+      if (/\/api\/supervisors\/[^/]+\/(inbox|actions|notes)$/.test(url.pathname)) return json({ items: [{ id: 'fixture-record', subject: '[Fixture] Supervisor observation', body: '[Fixture] A retained record from the selected supervisor.' }] });
+      const response = await inner(input, init);
+      if (url.pathname !== '/api/v1/bootstrap') return response;
+      const body = await response.json();
+      const caps = ['supervisor.history.read', 'supervisor.conversation', 'dashboard.actions', 'supervisor.message.enqueue'];
+      body.data.capabilities = [...body.data.capabilities.filter((c: { name: string }) => !caps.includes(c.name)), ...caps.map(name => ({ name, version: '1', enabled: true }))];
+      return json(body);
+    };
+    let current = wrap(window.fetch.bind(window));
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => current, set: value => { current = wrap(value); } });
+  }, { list, discovery });
+}
+for (const width of [1440, 390, 320]) {
+  test(`supervisor columns and tabs at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await fixture(page);
+    await page.goto('/supervisors');
+    await expect(page.getByRole('columnheader', { name: 'Open findings' })).toBeVisible();
+    await expect(page.getByText('supervisor.inspect')).toBeVisible();
+    await page.screenshot({ path: `/tmp/aq-supervisors-${width}.png` });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('link', { name: 'Global supervisor', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Chat', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'Global supervisor', exact: true })).toBeVisible();
+    await page.screenshot({ path: `/tmp/aq-supervisor-chat-${width}.png` });
+    for (const tab of ['Inbox', 'Actions', 'Notes']) {
+      await page.getByRole('tab', { name: tab, exact: true }).click();
+      await expect(page.getByText('[Fixture] A retained record from the selected supervisor.')).toBeVisible();
+    }
+    await page.screenshot({ path: `/tmp/aq-supervisor-notes-${width}.png` });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('tab', { name: 'Inbox', exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Terminal' })).toBeFocused();
+    await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Global supervisor', exact: true })).toBeVisible();
+  });
+}

@@ -9,8 +9,10 @@ type Options = Parameters<typeof connectInteractiveTerminal>[0];
 const OUTPUT_BOUND = 1024 * 1024;
 const INPUT_BOUND = 65536;
 
-export function connectManualTerminal(options: Options, path = `/api/manual-agents/${options.terminalId}/terminal`, mode: 'manual' | 'attempt' | 'attempt-watch' = 'manual') {
-  const fixed = mode !== 'manual', readOnly = mode === 'attempt-watch';
+export function connectManualTerminal(options: Options, path = `/api/manual-agents/${options.terminalId}/terminal`, mode: 'manual' | 'attempt' | 'attempt-watch' | 'supervisor' = 'manual') {
+  const supervisor = mode === 'supervisor';
+  const fixed = mode !== 'manual';
+  let readOnly = mode === 'attempt-watch' || supervisor;
   const abort = new AbortController(), client = crypto.randomUUID();
   let socket: WebSocket | null = null;
   let closed = false, connected = false, paused = options.initiallyPaused ?? false, repainting = false;
@@ -18,7 +20,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
   let observed: number | null = null, clock: { serverMs: number; at: number } | undefined, grid: TerminalGrid | undefined;
   let writing = Promise.resolve(), failure: string | null = null, didConnect = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  const connectedMessage = readOnly ? 'Connected' : 'Connected — ready for typing';
+  const connectedMessage = () => readOnly ? (supervisor ? 'Connected · Read only' : 'Connected') : 'Connected — ready for typing';
 
   function canSend() { return connected && !paused && !repainting; }
   function canRetry() { return !didConnect && !paused && tries < 5; }
@@ -47,6 +49,8 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
       if (closed) return;
       if (!isRecord(value) || !Number.isSafeInteger(value.generation)) throw new Error('Invalid terminal connection');
       generation = Number(value.generation);
+      // A supervisor attachment starts as a watcher; only an explicit server grant permits input.
+      if (supervisor) readOnly = value.owner_input !== true || !options.allowControl;
       openSocket();
     } catch {
       if (!closed) freeze('Live terminal is connecting — reconnect to the same agent');
@@ -61,7 +65,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
     didConnect = true;
     connected = true;
     repainting = false;
-    emit(connectedMessage);
+    emit(connectedMessage());
   }
 
   function resetGrid(ws: WebSocket, frame: Record<string, unknown>) {
@@ -91,7 +95,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
       if (closed || paused) return;
       await options.write(bytes);
       observed = clock ? clock.serverMs + performance.now() - clock.at : Date.now();
-      emit(connectedMessage);
+      emit(connectedMessage());
     } finally { pending -= bytes.length; }
   }
 
