@@ -87,13 +87,8 @@ function workViewParams(previous: URLSearchParams, gantt: boolean) {
 }
 
 function WorkView() {
-<<<<<<< HEAD
-  const [params, setParams] = useSearchParams();
-  const showGantt = workViewOf(params) !== "list";
-=======
   const [params, setParams] = useLatestSearchParams();
-  const showGantt = params.get("view") === "gantt" || params.get("view") === "graph";
->>>>>>> refs/remotes/central/main
+  const showGantt = workViewOf(params) !== "list";
   function changeView(gantt: boolean) {
     setParams(previous => workViewParams(previous, gantt));
   }
