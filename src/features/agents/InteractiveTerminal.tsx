@@ -46,6 +46,8 @@ export interface TerminalPaneProps {
   label?: string;
   /** Persistent manual session transport. */
   manual?: boolean;
+  /** Persistent supervisor pane; input authority is granted by its connect response. */
+  supervisorId?: string;
   /** Service-user host shell, separate from an agent. */
   hostShell?: boolean;
   /** A queued attempt's live tmux attach, resolved by `InteractiveTerminal`: it takes the host shell's path. */
@@ -61,7 +63,7 @@ export function InteractiveTerminal(props: TerminalPaneProps) {
   const { queryContext: c } = useSession();
   // A running attempt's terminal is a live tmux attach, like a worker's host shell; only an attempt
   // with finite input (or none found) keeps the observed-output path.
-  const native = !props.manual && !props.hostShell;
+  const native = !props.manual && !props.hostShell && !props.supervisorId;
   const live = useQuery({
     queryKey: queryKey(c, 'terminal-live-attempt', { terminalId: props.terminalId }),
     queryFn: ({ signal }) => liveAttempt(props.terminalId, signal),
@@ -72,12 +74,12 @@ export function InteractiveTerminal(props: TerminalPaneProps) {
   return <TerminalPane key={`${props.terminalId}:${c.principalId}:${c.authorizationRevision}:${c.contractVersion}:${attemptId ?? ''}`} {...props} attemptId={attemptId} />;
 }
 /** The pane reports `data-cols` (rendered) and `data-fit-cols` (what its width fits, before the 80-column floor). */
-function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, attemptId, onRepaint, inputEnabled = true, compact = false }: TerminalPaneProps) {
+function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, supervisorId, attemptId, onRepaint, inputEnabled = true, compact = false }: TerminalPaneProps) {
   const { bootstrap, queryContext } = useSession();
   const queryClient = useQueryClient();
-  const controlCapability = bootstrap.capability('terminal.control'), allowControl = manual || hostShell || controlCapability.enabled;
+  const controlCapability = bootstrap.capability('terminal.control'), allowControl = !!supervisorId || manual || hostShell || controlCapability.enabled;
   // Only an observed output stream keeps its session's grid; every live tmux attach fits its pane.
-  const fixed = !manual && !hostShell && !attemptId;
+  const fixed = !!supervisorId || (!manual && !hostShell && !attemptId);
   const phone = useMediaQuery('(max-width: 767px)');
   const ids = useId(), helpId = `${ids}-help`, menuId = `${ids}-more`, messageNoteId = `${ids}-message-note`;
   const actions = useRef<HTMLDivElement>(null);
@@ -123,6 +125,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       return true;
     });
     function connectTransport(options: Parameters<typeof connectInteractiveTerminal>[0]): TerminalConnection {
+      if (supervisorId) return connectManualTerminal(options, `/api/supervisors/${encodeURIComponent(supervisorId)}/terminal`, 'supervisor');
       if (hostShell) return connectManualTerminal(options, `/api/worker-terminals/shells/${terminalId}/terminal`);
       if (attemptId) return connectManualTerminal(options, attemptTerminalPath(attemptId), 'attempt');
       if (manual) return connectManualTerminal(options);
@@ -208,7 +211,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       if (wheelHandler) wheelTarget.removeEventListener('wheel', wheelHandler, true);
       data.dispose(); binary?.dispose(); resize?.dispose(); guarded.forEach(g => g.dispose()); term.dispose(); terminal.current = null;
     };
-  }, [terminalId, name, manual, hostShell, attemptId, fixed, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
+  }, [terminalId, name, manual, hostShell, supervisorId, attemptId, fixed, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
   // Ending a process fences input and stops reconnect/lease work without disposing its screen.
   useEffect(() => {
     if (inputEnabled) return;

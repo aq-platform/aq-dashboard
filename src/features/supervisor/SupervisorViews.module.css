@@ -1,0 +1,28 @@
+.page { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; min-block-size: 0; gap: var(--space-3); }
+.page > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.page h1 { margin: 0; font-size: var(--font-size-display); }
+.navigation { display: flex; flex: none; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+.navigation > a { flex: none; margin-inline-start: auto; padding: var(--space-2); }
+.tabs { display: flex; gap: var(--space-2); overflow-x: auto; flex: 0 1 auto; min-inline-size: 0; align-items: center; }
+.tabs button { flex: none; min-block-size: var(--control-height); padding: var(--space-2) var(--space-3); background: var(--color-panel); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius-control); cursor: pointer; font: inherit; }
+.tabs button[aria-selected=true] { color: var(--color-accent); border-color: var(--color-accent); }
+.pane[hidden] { display: none; }
+.chat { display: flex; flex: 1; flex-direction: column; min-block-size: 0; }
+.chat[hidden] { display: none; }
+.pane { flex: 1; min-block-size: 0; overflow: auto; overflow-wrap: anywhere; }
+.terminalPane { display: flex; flex-direction: column; }
+.terminalPane > h2 { flex: none; }
+.terminalPane > [data-interactive-terminal] { flex: 1; }
+.pane > ul { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+.pane li { padding: var(--space-3); background: var(--color-panel); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
+.pane p { white-space: pre-wrap; }
+.tableScroll { overflow: auto; min-inline-size: 0; }
+.table { border-collapse: collapse; inline-size: 100%; text-align: start; }
+.table :is(th,td) { padding: var(--space-3); border-block-end: 1px solid var(--color-border); text-align: start; }
+.table thead th { white-space: nowrap; color: var(--color-text-secondary); }
+.table td { min-inline-size: 6rem; }
+@media (max-width: 767px) {
+  .tabs { gap: var(--space-1); }
+  .tabs button { padding-inline: var(--space-2); }
+  .navigation > a { font-size: var(--font-size-xs); }
+}

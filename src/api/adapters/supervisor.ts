@@ -346,3 +346,18 @@ export function mergeSupervisorMessages(current: SupervisorMessage[], incoming: 
   check(new Set(messages.map(item => item.cursor)).size === messages.length);
   return messages;
 }
+
+/** P11 list observations are optional on servers predating the persistent panes. */
+export type SupervisorObservations = {
+  running_since_ms?: number | null;
+  restarts?: number;
+  unread_count?: number;
+  open_findings?: number;
+  last_command?: { command: string; decision: string; recorded_at_ms: number } | null;
+};
+export function validSupervisorObservations(value: Record<string, unknown>): boolean {
+  return optional(value.running_since_ms, v => nullable(v, v => integer(v, 0)))
+    && ["restarts", "unread_count", "open_findings"].every(key => optional(value[key], v => integer(v, 0)))
+    && optional(value.last_command, v => nullable(v, v => isRecord(v)
+      && text(v.command, 1, 1024) && text(v.decision, 1, 256) && integer(v.recorded_at_ms, 0)));
+}

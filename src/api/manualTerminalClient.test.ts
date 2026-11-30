@@ -86,3 +86,31 @@ describe('attempt resize authority', () => {
     } finally { m.c.close(); }
   });
 });
+
+describe('supervisor pane authority', () => {
+  for (const grant of [undefined, false, true]) {
+    it(`types only with an explicit server owner_input grant (${String(grant)})`, async () => {
+      vi.stubGlobal('WebSocket', Socket);
+      vi.mocked(apiSend).mockResolvedValue({ generation: 7, ...(grant === undefined ? {} : { owner_input: grant }) });
+      const states: TerminalState[] = [];
+      const path = '/api/supervisors/10000000-0000-4000-8000-000000000001/terminal';
+      const c = connectManualTerminal({ terminalId: 'session', allowControl: true, read: vi.fn(), write: vi.fn(async () => {}), reset: vi.fn(), state: s => states.push(s) }, path, 'supervisor');
+      try {
+        await vi.waitFor(() => expect(Socket.instances).toHaveLength(1));
+        const socket = Socket.instances[0]!;
+        c.sendInput(Uint8Array.of(65)); expect(socket.sent).toEqual([]);
+        expect(new URL(socket.url).pathname).toBe(`${path}/live`);
+        expect(new URL(socket.url).searchParams.get('read_only')).toBe(String(grant !== true));
+        socket.frame(JSON.stringify({ kind: 'ready', server_time_ms: 1000, columns: 120, rows: 40 }));
+        await vi.waitFor(() => expect(states.at(-1)?.connected).toBe(true));
+        c.sendInput(Uint8Array.of(65)); c.resize(80, 24); c.sendEscape();
+        expect(states.at(-1)?.controlling).toBe(grant === true);
+        expect(socket.sent.length).toBe(grant === true ? 3 : 0);
+        socket.frame(Uint8Array.of(66).buffer);
+        socket.close();
+        c.sendInput(Uint8Array.of(67));
+        expect(states.at(-1)?.controlling).toBe(false);
+      } finally { c.close(); }
+    });
+  }
+});
