@@ -48,7 +48,7 @@ export function SupervisorTabs({ selected, children, full }: { selected?: Superv
         }} tabIndex={active === name ? 0 : -1}>{name}</button>)}
     </div><Link to="/supervisors">Supervisors</Link></nav>}
     <div className={styles.chat} hidden={active !== 'Chat'} role={full ? 'tabpanel' : undefined} id="supervisor-panel-Chat" aria-labelledby={full ? 'supervisor-tab-Chat' : undefined}>{children}</div>
-    {full && tabs.filter(name => name !== 'Chat').map(name => <section key={name} hidden={active !== name} className={styles.pane} role="tabpanel" id={`supervisor-panel-${name}`} aria-labelledby={`supervisor-tab-${name}`} tabIndex={0}>
+    {full && tabs.filter(name => name !== 'Chat').map(name => <section key={name} hidden={active !== name} className={`${styles.pane} ${name === 'Terminal' ? styles.terminalPane : ''}`} role="tabpanel" id={`supervisor-panel-${name}`} aria-labelledby={`supervisor-tab-${name}`} tabIndex={0}>
       {active === name && <>
       {!selected ? <p>Supervisor unavailable.</p> : <><h2>{selected.label} · {active}</h2>
         {active === 'Terminal' ? selected.session_id ? <Suspense fallback={<p role="status">Loading terminal…</p>}><InteractiveTerminal terminalId={selected.session_id} supervisorId={selected.id} name={selected.label} label="Supervisor terminal" /></Suspense> : <p>No live supervisor session.</p>

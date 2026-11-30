@@ -13,7 +13,8 @@ test.describe("desktop-1440", () => {
     await page.getByRole("button", { name: "Open supervisor" }).click();
     const dock = page.getByRole("region", { name: "Global supervisor conversation" });
     await expect(dock.getByRole("heading", { name: "Global supervisor" })).toBeVisible();
-    const pane = dock.locator("xpath=..");
+    // Chat now sits inside a tabpanel; measure the presentation surface itself.
+    const pane = dock.locator("xpath=ancestor::*[@data-mode][1]");
     const header = (await page.getByRole("banner").boundingBox())!;
     const box = (await pane.boundingBox())!;
     expect(Math.abs(box.x + box.width - 1440)).toBeLessThanOrEqual(1);
@@ -55,7 +56,7 @@ test.describe("phone-390", () => {
     const conversation = page.getByRole("region", { name: "Global supervisor conversation" });
     await expect(conversation.getByRole("heading", { level: 1, name: "Global supervisor" })).toBeVisible();
     await expect(page.locator("[data-docked]")).toHaveCount(0);
-    await expect(conversation.locator("xpath=..")).toHaveAttribute("data-mode", "full");
+    await expect(conversation.locator("xpath=ancestor::*[@data-mode][1]")).toHaveAttribute("data-mode", "full");
     await expect(conversation.getByRole("button", { name: "Expand conversation" })).toHaveCount(0);
     if (shots) await page.screenshot({ path: `${shots}/supervisor-dock-m.png` });
     const results = await new AxeBuilder({ page })

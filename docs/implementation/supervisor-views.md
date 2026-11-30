@@ -35,7 +35,7 @@ fixture list, Chat and Notes at 1440, 390 and 320 pixels under `/tmp`. The new l
 and record views have no separately approved mockup. Live nonempty supervisor
 terminal and pane data, and whole-page visual acceptance, remain unqualified.
 
-## Local verification
+## Retained attempt verification
 
 - `npm test > /tmp/aq-supervisor-npm-test.log 2>&1`: exit 0; 169 test files passed, 1,804 tests passed and three skipped. jsdom emitted its existing canvas and scrollTo implementation notices.
 
@@ -51,3 +51,54 @@ server, not the production bundle. Reviewed desktop and phone captures are in
 [evidence/supervisor-views](evidence/supervisor-views/). Chat uses the published
 empty history shape; list and Notes are nonempty labelled fixtures. Phone tables
 and tabs scroll inside their own regions; the page itself does not overflow.
+
+## Browser-check follow-up (2026-11-30)
+
+The retained implementation adds a Chat tabpanel between the conversation and
+its presentation surface. Two dock checks still assumed that surface was the
+conversation's immediate parent. They now locate the nearest `data-mode`
+ancestor, retaining the existing geometry, border, phone-navigation and axe
+assertions. No assertions were removed or deadlines increased.
+
+The supervisor-view browser fixtures now exercise a connected fixed-grid terminal
+without an owner-input grant, draft retention through all five tabs, and axe
+checks of the list and record view at 1440, 390 and 320 pixels. The terminal
+capture exposed a layout defect: output collapsed to its minimum height. The
+Terminal tab now uses a flex column and gives the terminal the remaining height;
+its browser check asserts that fit. Hidden tabpanels still use `display: none`.
+
+Commands and results for this follow-up:
+
+- `npm test > /tmp/aq-supervisor-npm-test.log 2>&1`: exit 0; 169 files passed, 1,812 tests passed and three skipped. The full run completed in 632.20 seconds, with existing jsdom canvas/scrollTo notices.
+- `npm test -- src/features/supervisor/SupervisorViews.test.tsx src/api/manualTerminalClient.test.ts src/api/supervisors.test.ts src/api/adapters/supervisorLiveContract.test.ts src/api/supervisorPanes.test.ts > /tmp/aq-supervisor-focused.log 2>&1`: exit 0; five files, 35 tests passed, including published fixtures and missing/present owner-input grants.
+- `npm run typecheck > /tmp/aq-supervisor-typecheck-final.log 2>&1`: exit 0 after the final source change.
+- `PLAYWRIGHT_BROWSERS_PATH=/tmp/aq-playwright pnpm exec playwright test tests/supervisor-dock.spec.ts tests/supervisor-views.spec.ts --output=/tmp/aq-supervisor-browser-final --workers=1 > /tmp/aq-supervisor-browser-final.log 2>&1`: exit 0; seven tests passed, including dock geometry and axe checks. This preceded the terminal-height correction.
+- `PLAYWRIGHT_BROWSERS_PATH=/tmp/aq-playwright pnpm exec playwright test tests/supervisor-views.spec.ts --output=/tmp/aq-supervisor-terminal-fit --workers=1 > /tmp/aq-supervisor-terminal-fit.log 2>&1`: exit 0; three tests passed after the correction, including terminal fit at each viewport.
+
+Earlier failed checks were retained under `/tmp`: the same five supervisor spec
+files (views, chrome, viewport, dock, launcher) with `--workers=2` and
+`--output=/tmp/aq-supervisor-browser-before` could not launch Chromium because
+system libraries were missing. After installing libraries, the run with
+`--output=/tmp/aq-supervisor-browser-repro` passed 17 and failed three initial-page
+loading assertions under concurrent unit-test load. All four dock checks passed
+in the subsequent single-worker run. The chrome, viewport and launcher specs
+passed in the reproduction run. The entire repository browser suite was not run.
+
+`PLAYWRIGHT_BROWSERS_PATH=/tmp/aq-playwright pnpm exec playwright install --with-deps chromium`
+failed on sandbox user-switching restrictions. Browser download via
+`PLAYWRIGHT_BROWSERS_PATH=/tmp/aq-playwright pnpm exec playwright install chromium`
+passed. Dependency installation with `APT_CONFIG=/tmp/aq-apt.conf` and downloads
+in `/tmp/aq-apt-archives` installed the libraries needed to run the tests, but
+returned exit 1 for package-configuration errors. The passing browser runs above
+are the evidence that Chromium worked here.
+
+Reviewed source changes using `diff -u` against copies of the supplied files in
+`/tmp/aq-supervisor-original`; this checkout has no Git metadata. Reviewed actual
+1440px and 390px terminal screenshots, as well as list/Chat/Notes captures. New
+terminal captures are in `evidence/supervisor-views/aq-supervisor-terminal-1440.png`
+and `aq-supervisor-terminal-390.png`. Reviewer: implementation agent; served
+application: Vite mock mode with labelled frontend fixtures. The terminal now
+fills its tab and phone controls remain above navigation. These captures do not
+qualify live server pane contracts or a production bundle. Published pane
+fixtures and the referenced P11 plan are still absent from this checkout; the
+rollout assumptions documented above remain the implementation boundary.
