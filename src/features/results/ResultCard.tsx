@@ -17,6 +17,7 @@ import { ActionButton } from "../../components/layout/Workspace";
 import { Icon } from "../../components/icons";
 import { formatAge } from "../../components/time/relative";
 import { ResultMedia } from "./ResultMedia";
+import { ResultText } from "./ResultText";
 import { ResultMediaUpload } from "./ResultMediaUpload";
 import { OperationStatus, useResultOperation } from "./useResultOperation";
 import { useComments } from "./useResultComments";
@@ -113,7 +114,7 @@ function CardSummary({ detail }: { detail: ResultDetail }) {
   return (
     <>
       <h2 id={summaryId} className={styles.title} data-clamped={(long && !expanded) || undefined}>
-        {wrapPaths(detail.revision.summary)}
+        <ResultText text={detail.revision.summary} />
       </h2>
       {long && (
         <button
@@ -332,13 +333,6 @@ function resultStatus(a: ResultDetail["assessment"]) {
   if (a.unresolved_review) return { label: "Needs review", tone: "attention", icon: CircleAlert } as const;
   if (a.acceptance === "unreviewed") return { label: "Submitted", tone: "neutral", icon: Clock } as const;
   return { label: humanize(a.acceptance), tone: "neutral", icon: Clock } as const;
-}
-/** Let file lists wrap after path separators instead of mid-word (RA-12). */
-function wrapPaths(text: string) {
-  const parts = text.split(/(?<=[/\\])/);
-  return parts.length < 2
-    ? text
-    : parts.flatMap((part, i) => (i < parts.length - 1 ? [part, <wbr key={i} />] : [part]));
 }
 function humanize(value: string) {
   const text = value.replace(/_/g, " ");
