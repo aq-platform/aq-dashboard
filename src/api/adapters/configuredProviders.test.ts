@@ -12,3 +12,12 @@ test("human-provider-accounts-2 per-profile entries are accepted and bounded", (
   expect(adaptConfiguredProviders(v2()).accounts[0]!.profiles).toEqual([profile]);
   for (const raw of [{ ...v2(), schema_version: 1 }, { ...v2(), accounts: [{ ...account, profiles: [{ ...profile, secret: "x" }] }] }, { ...v2(), accounts: [{ ...account, profiles: [profile, profile] }] }, { ...v2(), accounts: [{ ...account, profiles: [{ ...profile, needs_reload: "yes" }] }] }]) expect(() => adaptConfiguredProviders(raw)).toThrow();
 });
+
+test("startup inventory accepts numeric revisions and an absent configuration", () => {
+  const v2 = { ...page(), contract: "human-provider-accounts-2", schema_version: 2, accounts: [] };
+  expect(adaptConfiguredProviders({ ...v2, revision: null }).accounts).toEqual([]);
+  expect(adaptConfiguredProviders({ ...v2, revision: 12 }).revision).toBe(12);
+  for (const revision of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, {}]) {
+    expect(() => adaptConfiguredProviders({ ...v2, revision })).toThrow();
+  }
+});
