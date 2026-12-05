@@ -1,6 +1,11 @@
 import { ContractError, isRecord } from "./contract";
-export type ConfiguredAccount = { provider: string; account_reference: string; enabled: boolean; provisionable: boolean; credential_profiles: number };
-export type ConfiguredProviders = { schema_version: 1; contract: "human-provider-accounts-1"; source: "startup_configuration"; server_time_ms: number; revision: number | null; accounts: ConfiguredAccount[] };
+/** One credential profile of an account (contract human-provider-accounts-2). `credential` is a reference, never secret material. */
+export type CredentialProfile = { id: string; credential: string; enabled: boolean; needs_reload: boolean; provisionable: boolean; revision: string; version: string };
+/** `profiles` is present only for human-provider-accounts-2; the older contract reports the count alone. */
+export type ConfiguredAccount = { provider: string; account_reference: string; enabled: boolean; provisionable: boolean; credential_profiles: number; profiles?: CredentialProfile[] };
+export type ConfiguredProviders =
+  | { schema_version: 1; contract: "human-provider-accounts-1"; source: "startup_configuration"; server_time_ms: number; revision: number | null; accounts: ConfiguredAccount[] }
+  | { schema_version: 2; contract: "human-provider-accounts-2"; source: string; server_time_ms: number; revision: string; accounts: ConfiguredAccount[] };
 function ensure(value: unknown): asserts value { if (!value) throw new ContractError("Invalid configured provider accounts"); }
 function shape(value: unknown, fields: string): asserts value is Record<string, unknown> { ensure(isRecord(value)); const names = fields.split(" "); ensure(Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name))); }
 function integer(value: unknown, maximum = Number.MAX_SAFE_INTEGER): value is number { return Number.isSafeInteger(value) && typeof value === "number" && value > 0 && value <= maximum; }
@@ -13,25 +18,48 @@ function validateAccount(account: unknown): asserts account is ConfiguredAccount
   ensure(integer(account.credential_profiles, 32));
 }
 
-function validateAccounts(accounts: unknown[]): void {
+function validateProfile(profile: unknown): asserts profile is CredentialProfile {
+  shape(profile, "id credential enabled needs_reload provisionable revision version");
+  ensure(label(profile.id) && label(profile.credential) && label(profile.revision) && label(profile.version));
+  ensure(typeof profile.enabled === "boolean" && typeof profile.needs_reload === "boolean" && typeof profile.provisionable === "boolean");
+}
+
+function validateAccountV2(account: unknown): asserts account is ConfiguredAccount & { profiles: CredentialProfile[] } {
+  shape(account, "provider account_reference enabled provisionable credential_profiles profiles");
+  ensure(label(account.provider) && label(account.account_reference));
+  ensure(typeof account.enabled === "boolean" && typeof account.provisionable === "boolean");
+  ensure(Number.isSafeInteger(account.credential_profiles) && (account.credential_profiles as number) >= 0 && (account.credential_profiles as number) <= 32);
+  ensure(Array.isArray(account.profiles) && account.profiles.length <= 32);
+  const ids = new Set<string>();
+  for (const profile of account.profiles) { validateProfile(profile); ensure(!ids.has(profile.id)); ids.add(profile.id); }
+}
+
+function validateAccounts(accounts: unknown[], version: 1 | 2): void {
   let profiles = 0;
   const seen = new Set<string>();
   for (const account of accounts) {
-    validateAccount(account);
+    if (version === 1) validateAccount(account); else validateAccountV2(account);
     const key = JSON.stringify([account.provider, account.account_reference]);
     ensure(!seen.has(key));
     seen.add(key);
-    profiles += account.credential_profiles;
+    profiles += Math.max(account.credential_profiles, account.profiles?.length ?? 0);
   }
   ensure(profiles <= 32);
 }
 
+/** Accepts human-provider-accounts-2 (per-profile entries) and the older count-only human-provider-accounts-1. */
 export function adaptConfiguredProviders(raw: unknown): ConfiguredProviders {
   shape(raw, "schema_version contract source server_time_ms revision accounts");
-  ensure(raw.schema_version === 1 && raw.contract === "human-provider-accounts-1" && raw.source === "startup_configuration");
-  ensure(integer(raw.server_time_ms) && (raw.revision === null || integer(raw.revision)));
+  ensure(integer(raw.server_time_ms));
   ensure(Array.isArray(raw.accounts) && raw.accounts.length <= 32);
-  validateAccounts(raw.accounts);
+  if (raw.schema_version === 2 && raw.contract === "human-provider-accounts-2") {
+    ensure(label(raw.source) && label(raw.revision));
+    validateAccounts(raw.accounts, 2);
+    return raw as ConfiguredProviders;
+  }
+  ensure(raw.schema_version === 1 && raw.contract === "human-provider-accounts-1" && raw.source === "startup_configuration");
+  ensure(raw.revision === null || integer(raw.revision));
+  validateAccounts(raw.accounts, 1);
   ensure(raw.revision !== null || raw.accounts.length === 0);
   return raw as ConfiguredProviders;
 }
