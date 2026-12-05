@@ -19,11 +19,11 @@ export function ProviderAccounts() {
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => readConfiguredProviders(signal, 15_000), enabled: capability.enabled, retry: false });
   const [pending, setPending] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, ReloadResult>>({});
-  async function reload(account: ConfiguredAccount, profile: CredentialProfile) {
+  async function reload(account: ConfiguredAccount, profile: CredentialProfile, revision: number) {
     const id = JSON.stringify([account.provider, account.account_reference, profile.id]);
     setPending(id); setResults(old => { const next = { ...old }; delete next[id]; return next; });
     let result: ReloadResult;
-    try { result = await reloadProviderCredential({ operation_id: crypto.randomUUID(), credential: profile.credential }); }
+    try { result = await reloadProviderCredential({ operation_id: crypto.randomUUID(), credential: profile.credential, revision }); }
     catch { result = { kind: "unknown" }; }
     setResults(old => ({ ...old, [id]: result }));
     setPending(null);
@@ -42,8 +42,10 @@ export function ProviderAccounts() {
             : <ul className={styles.list} aria-label={`${configuredAccountLabel(account)} credential profiles`}>
               {account.profiles.map(profile => {
                 const id = JSON.stringify([account.provider, account.account_reference, profile.id]);
+                const revision = typeof profile.revision === "string" && !/^\d+$/.test(profile.revision) ? NaN : Number(profile.revision);
+                const canReload = Number.isSafeInteger(revision) && revision > 0;
                 const result = results[id]; const busy = pending === id;
-                const ok = result?.kind === "outcome" && result.outcome === "reloaded";
+                const ok = result?.kind === "outcome" && (result.outcome === "reloaded" || result.outcome === "unchanged");
                 return <li key={profile.id} className={styles.row}>
                   <div><strong>{profile.id}</strong><p className={styles.meta}>Credential {profile.credential} · version {profile.version}</p></div>
                   <div className={styles.state}>{profile.enabled ? (profile.provisionable ? "Available" : "Unavailable") : "Disabled"}
@@ -51,7 +53,7 @@ export function ProviderAccounts() {
                     {busy && <p role="status" className={styles.meta}>Reloading…</p>}
                     {result && !busy && <p role={ok ? "status" : "alert"} className={ok ? styles.meta : styles.error}>{reloadMessage(result)}</p>}
                   </div>
-                  <ActionButton disabled={pending !== null} aria-label={`Reload ${profile.id} for ${configuredAccountLabel(account)}`} onClick={() => void reload(account, profile)}>{busy ? "Reloading…" : "Reload"}</ActionButton>
+                  <ActionButton disabled={pending !== null || !canReload} aria-label={`Reload ${profile.id} for ${configuredAccountLabel(account)}`} onClick={() => void reload(account, profile, revision)}>{busy ? "Reloading…" : "Reload"}</ActionButton>
                 </li>;
               })}
             </ul>}

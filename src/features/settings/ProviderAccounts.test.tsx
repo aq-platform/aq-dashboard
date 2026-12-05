@@ -8,9 +8,9 @@ import { renderApp } from "../../test/renderApp";
 import { RELOAD_PATH } from "../../api/providerCredentials";
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" })); afterEach(() => server.resetHandlers()); afterAll(() => server.close());
-const profile = (id: string, needs_reload = false) => ({ id, credential: `codex-${id}`, enabled: true, needs_reload, provisionable: !needs_reload, revision: "3", version: "7" });
-const v2 = (needs = false) => ({ contract: "human-provider-accounts-2", schema_version: 2, revision: "12", server_time_ms: 123, source: "server_store",
-  accounts: [{ provider: "openai", account_reference: "team", enabled: true, provisionable: true, credential_profiles: 2, profiles: [profile("main", needs), profile("spare")] }] });
+const profile = (id: string, needs_reload = false) => ({ id, credential: `${id}@7`, enabled: true, needs_reload, provisionable: !needs_reload, revision: 3, version: "7", ...(needs_reload && { rejection: { reason: "invalid_grant", since_ms: 100 } }) });
+const v2 = (needs = false) => ({ contract: "human-provider-accounts-2", schema_version: 2, revision: 12, server_time_ms: 123, source: "startup_configuration",
+  accounts: [{ provider: "openai", account_reference: "team", enabled: true, provisionable: true, credential_profiles: 2, ...(needs && { login_state: { state: "needs_reload", reason: "invalid_grant", since_ms: 100 } }), profiles: [profile("main", needs), profile("spare")] }] });
 const v1 = { schema_version: 1, contract: "human-provider-accounts-1", source: "startup_configuration", server_time_ms: 123, revision: 1, accounts: [{ provider: "openai", account_reference: "team", enabled: true, provisionable: true, credential_profiles: 2 }] };
 function setup(read: () => object, reply: (body: Record<string, unknown>) => Response) {
   const posts: Record<string, unknown>[] = []; let reads = 0;
@@ -35,17 +35,18 @@ test("reload per profile sends one request per click with a fresh operation id a
   await userEvent.click(reloadMain());
   expect(await screen.findByText("Credential reloaded (version 8).")).toBeVisible();
   expect(posts).toHaveLength(1);
-  expect(posts[0]).toEqual({ operation_id: expect.any(String), credential: "codex-main" });
+  expect(posts[0]).toEqual({ params: { operation_id: expect.any(String), credential: "main@7", revision: 3 } });
   await waitFor(() => expect(reads()).toBeGreaterThan(before));
   await waitFor(() => expect(within(list).queryByText("Needs reload")).toBeNull());
   await userEvent.click(reloadMain());
   await waitFor(() => expect(posts).toHaveLength(2));
-  expect(posts[1]!.operation_id).not.toBe(posts[0]!.operation_id);
+  expect(posts[1]!.params).not.toEqual(posts[0]!.params);
 });
 
 test.each([
   ["needs_reload", HttpResponse.json({ status: "needs_reload", version: "7" }), /provider still rejects it/],
   ["source_missing", HttpResponse.json({ request_id: "r", code: "source_missing", message: "x", retryable: false }, { status: 422 }), /source file was not found/],
+  ["live conflict", HttpResponse.json({ error: "conflict", message: "probe_failed: provider login probe failed" }, { status: 409 }), /provider check of the new login did not succeed/],
   ["probe_failed", HttpResponse.json({ error: "probe_failed", message: "x" }, { status: 409 }), /provider check of the new login did not succeed/],
   ["forbidden", HttpResponse.json({ error: "forbidden" }, { status: 403 }), /not allowed to reload/],
   ["server error", HttpResponse.json({}, { status: 503 }), /outcome is unknown/],
