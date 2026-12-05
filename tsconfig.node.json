@@ -20,6 +20,7 @@
     "vite.config.ts",
     "playwright.config.ts",
     "playwright.live.config.ts",
+    "playwright.release.config.ts",
     "tests"
   ]
 }

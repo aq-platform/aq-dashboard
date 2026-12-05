@@ -30,6 +30,23 @@ jobs:
         run: |
           node scripts/bundle-manifest.mjs dist --official
           node scripts/release-archive.mjs dist "$RUNNER_TEMP/dashboard-release" "$RELEASE_TAG" "$GITHUB_REPOSITORY"
+      # Release gate (docs/release-preflight.md): the candidate bundle is loaded in a browser against
+      # the target AQ server's real API, read-only. A failure stops here, before anything is
+      # published, so no new archive can be pinned and the previous bundle keeps serving.
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Preflight the candidate bundle against the target AQ API
+        env:
+          AQ_RELEASE_TARGET_URL: ${{ vars.AQ_RELEASE_TARGET_URL }}
+          AQ_RELEASE_RESULT: ${{ vars.AQ_RELEASE_RESULT }}
+          AQ_RELEASE_PREVIEW_PREFIX: ${{ vars.AQ_RELEASE_PREVIEW_PREFIX }}
+          TARGET_HEADERS: ${{ secrets.AQ_RELEASE_TARGET_HEADERS }}
+        run: |
+          if [ -n "$TARGET_HEADERS" ]; then
+            umask 077
+            printf '%s' "$TARGET_HEADERS" > "$RUNNER_TEMP/aq-release-headers.json"
+            export AQ_RELEASE_HEADERS_FILE="$RUNNER_TEMP/aq-release-headers.json"
+          fi
+          pnpm release:preflight --bundle dist
       - name: Publish archive, digest and release record
         env:
           GH_TOKEN: ${{ github.token }}
