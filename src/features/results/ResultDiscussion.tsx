@@ -8,6 +8,7 @@ import {useSession} from "../../app/session";
 import {formatElapsed} from "../../components/time/relative";
 import {ActionButton} from "../../components/layout/Workspace";
 import {ResultMedia} from "./ResultMedia";
+import {ResultText} from "./ResultText";
 import {ResultMediaUpload} from "./ResultMediaUpload";
 import {OperationStatus,useResultOperation} from "./useResultOperation";
 import {FeedbackDraft} from "./FeedbackDraft";
@@ -58,9 +59,9 @@ export function CommentView({comment,detail,inThread=false}:{comment:ResultComme
   <span className={styles.avatar} aria-hidden="true">{self?"Y":shortId(comment.author_id).slice(-2).toUpperCase()}</span>
   <div className={styles.commentMain}>
    <p className={styles.commentMeta}><strong>{author}</strong>{!inThread&&<span className={styles.commentAnchor}> · {anchorLabel(comment.anchor)}</span>}<time dateTime={iso(comment.created_at_ms)} title={new Date(comment.created_at_ms).toLocaleString()}>{when==="unknown time"?when:`${when} after result`}</time></p>
-   <p className={styles.commentText}>{comment.body}</p>
+   <p className={styles.commentText}><ResultText text={comment.body}/></p>
    {comment.thread_state!=="open"&&<span className={styles.threadState}>Thread {comment.thread_state}</span>}
-   {comment.history.length>0&&<details className={styles.history}><summary>Original annotation and corrections</summary>{comment.history.map(h=><p key={h.revision}>{h.body}<span className={styles.meta}> · {shortId(h.author_id)} · {new Date(h.recorded_at_ms).toLocaleString()} · revision {h.revision}</span></p>)}</details>}
+   {comment.history.length>0&&<details className={styles.history}><summary>Original annotation and corrections</summary>{comment.history.map(h=><p key={h.revision}><ResultText text={h.body}/><span className={styles.meta}> · {shortId(h.author_id)} · {new Date(h.recorded_at_ms).toLocaleString()} · revision {h.revision}</span></p>)}</details>}
   </div>
  </article>;
 }

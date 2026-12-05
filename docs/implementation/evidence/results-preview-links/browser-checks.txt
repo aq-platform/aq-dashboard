@@ -1,0 +1,21 @@
+[WebServer] (node:5152) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:5163) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 8 tests using 2 workers
+
+(node:5185) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5186) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [chromium] › tests/results-card.spec.ts:49:5 › phone-390 › result cards follow the RS-H card anatomy (4.9s)
+  ✓  1 [chromium] › tests/results-card.spec.ts:49:5 › desktop-1440 › result cards follow the RS-H card anatomy (5.2s)
+  ✓  4 [chromium] › tests/results-discussion.spec.ts:57:3 › phone-390 › /results comments sheet is full width with anchored threads (4.3s)
+  ✓  3 [chromium] › tests/results-discussion.spec.ts:35:3 › desktop-1440 › /results discussion panel is ~420px with anchored threads (5.4s)
+  ✓  5 [chromium] › tests/results-preview-links.spec.ts:17:3 › complete preview URLs in feed and revision discussion at 1440px (5.4s)
+  ✓  6 [chromium] › tests/results-preview-links.spec.ts:17:3 › complete preview URLs in feed and revision discussion at 390px (5.4s)
+  ✓  7 [chromium] › tests/results-preview-links.spec.ts:17:3 › complete preview URLs in feed and revision discussion at 320px (5.2s)
+  ✓  8 [chromium] › tests/results-preview-links.spec.ts:17:3 › complete preview URLs in feed and revision discussion at 900px (4.7s)
+
+  8 passed (23.1s)
