@@ -1,0 +1,13 @@
+{
+  "contract": "human-provider-accounts-2",
+  "route": "GET /api/human/provider-accounts",
+  "source_repository": "aq-platform/aq-server",
+  "source_commit": "d87ada05096b215fa1dbc95ee4010ccf4ca7aec0",
+  "source_file": "crates/aq-provider-quota/src/inventory.rs",
+  "generator": "serde_json::to_string_pretty of inventory::project() and inventory::mark_needs_reload() over the crate's synthetic test credentials; see README.md",
+  "captured_at": "2026-12-05",
+  "sha256": {
+    "fixtures/empty.json": "778cfc963c27a59eaadeece5cee18f0ff860dc362076bb5dd8009a89e58a22df",
+    "fixtures/seeded.json": "a2c5f7d5399e41f2428543c62d25260b9066820831292cc36bc8d5c78a7ab773"
+  }
+}

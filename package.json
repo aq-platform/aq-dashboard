@@ -18,6 +18,7 @@
     "preview": "vite preview",
     "test:live": "playwright test --config playwright.live.config.ts",
     "test:visual": "playwright test --config playwright.visual.config.ts",
+    "release:preflight": "node scripts/release-preflight.mjs",
     "lint": "node scripts/lint.mjs"
   },
   "dependencies": {
