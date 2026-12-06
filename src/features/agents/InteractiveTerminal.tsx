@@ -13,6 +13,7 @@ import { terminalOptions, matchTmuxCharacterWidths, guardUntrustedOutput, guardO
 import { canFocusTerminal } from './terminal/terminalFocus';
 import { attachTouchScroll } from './terminal/terminalTouchScroll';
 import { snapshotLines } from './terminal/terminalSnapshot';
+import { terminalSink } from './terminal/terminalSink';
 import { ActionButton } from '../../components/layout/Workspace';
 import { useMediaQuery } from '../../components/useMediaQuery';
 import { formatAge } from '../../components/time/relative';
@@ -78,8 +79,13 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   const { bootstrap, queryContext } = useSession();
   const queryClient = useQueryClient();
   const controlCapability = bootstrap.capability('terminal.control'), allowControl = !!supervisorId || manual || hostShell || controlCapability.enabled;
-  // Only an observed output stream keeps its session's grid; every live tmux attach fits its pane.
-  const fixed = !!supervisorId || (!manual && !hostShell && !attemptId);
+  // An observed output stream keeps its session's grid; a controller may ask the session to follow its pane.
+  const observed = !!supervisorId || (!manual && !hostShell && !attemptId);
+  // A running attempt's live attach is drawn by the worker's read-only, `ignore-size` tmux client on a PTY
+  // of the agent pane's size, so its bytes are only valid on the grid its `ready` frame names. The viewer
+  // keeps that grid (panning when the pane is narrower) and never asks to resize the agent's pane.
+  const serverGrid = !!attemptId;
+  const fixed = observed || serverGrid;
   const phone = useMediaQuery('(max-width: 767px)');
   const ids = useId(), helpId = `${ids}-help`, menuId = `${ids}-more`, messageNoteId = `${ids}-message-note`;
   const actions = useRef<HTMLDivElement>(null);
@@ -133,14 +139,12 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       return connectInteractiveTerminal(options);
     }
     const job = crypto.randomUUID();
-    // xterm 6.0.0 drops a UTF-8 character whose bytes arrive split after its second byte
-    // (box drawing, ellipsis, dashes), so decode across chunk boundaries here.
-    let decoder = new TextDecoder();
+    const sink = terminalSink(term);
     const freeze = () => { const lines = snapshotLines(term.buffer.active, term.rows); if (lines.length) setSnapshot(lines); };
     const transport: TerminalConnection = connectTransport({ terminalId, allowControl, initiallyPaused: uncertain.current, expect: binding.current,
       read: (part, fetcher) => queryClient.fetchQuery({ queryKey: queryKey(queryContext, 'terminal-tail', { terminalId, part, watchJob: job }), queryFn: fetcher, retry: false, staleTime: 0, gcTime: 0 }),
-      write: bytes => new Promise<void>(resolve => { feed?.append(bytes); term.write(decoder.decode(bytes, { stream: true }), resolve); }),
-      reset: () => { freeze(); feed?.restart(); decoder = new TextDecoder(); term.reset(); },
+      write: bytes => { feed?.append(bytes); return sink.write(bytes); },
+      reset: () => { freeze(); feed?.restart(); return sink.reset(); },
       state: next => {
         uncertain.current ||= next.inputDeliveryUncertain === true;
         if (next.binding) binding.current = next.binding;
@@ -151,8 +155,9 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
           relayout.current();
         }
         if (!next.connected) freeze();
-        controllingRef.current = next.controlling;
-        if (!next.controlling) requested.current = grid.current;
+        // Fitting the pane is the controller's request to resize the session; a server grid is never fitted.
+        controllingRef.current = next.controlling && !serverGrid;
+        if (!controllingRef.current) requested.current = grid.current;
         term.options.disableStdin = !next.controlling;
         feed?.status(next.message, next.connected); setState(next);
       },
@@ -192,13 +197,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       if (viewport.scrollHeight > viewport.clientHeight) viewport.scrollTop += distance;
       else term.scrollLines(Math.sign(distance) * Math.ceil(Math.abs(distance) / rowHeight));
     };
-    // A live attempt scrolls through tmux's mouse (copy mode). Until tmux asks for the mouse,
-    // keep xterm from turning the wheel into arrow keys typed at the agent.
-    const tmuxWheel = (event: WheelEvent) => {
-      if (term.modes.mouseTrackingMode !== 'none') return;
-      event.stopImmediatePropagation(); event.preventDefault();
-    };
-    const wheelHandler = fixed ? wheel : attemptId ? tmuxWheel : null;
+    const wheelHandler = fixed ? wheel : null;
     if (wheelHandler) wheelTarget.addEventListener('wheel', wheelHandler, { capture: true, passive: false });
     const touch = attachTouchScroll(host.current, { lineHeight: () => fontSizeRef.current * TERMINAL_LINE_HEIGHT, scroll: lines => {
       const viewport = frame.current;
@@ -211,7 +210,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       if (wheelHandler) wheelTarget.removeEventListener('wheel', wheelHandler, true);
       data.dispose(); binary?.dispose(); resize?.dispose(); guarded.forEach(g => g.dispose()); term.dispose(); terminal.current = null;
     };
-  }, [terminalId, name, manual, hostShell, supervisorId, attemptId, fixed, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
+  }, [terminalId, name, manual, hostShell, supervisorId, attemptId, fixed, serverGrid, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
   // Ending a process fences input and stops reconnect/lease work without disposing its screen.
   useEffect(() => {
     if (inputEnabled) return;
@@ -272,7 +271,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   // Why typing is temporarily unavailable (N-07), from what this pane knows: capability, delivery pause, connection, policy.
   const controlReason = !controlBlocked ? null
     : !allowControl ? controlCapability.enabled ? 'Terminal control is not offered by this AQ server' : controlCapability.reason
-    : state.paused ? !fixed ? null : 'Input delivery is uncertain, so typing is paused. Reconnect to check this terminal again.'
+    : state.paused ? !observed ? null : 'Input delivery is uncertain, so typing is paused. Reconnect to check this terminal again.'
     : !state.connected ? 'Connecting to the terminal for input.'
     : 'This terminal does not accept input: its AQ terminal policy has input turned off.';
   const controlReasonId = `${ids}-control-reason`;
@@ -310,7 +309,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
     </div>}
     <>
       <div className={styles.frame} ref={frame}>
-        <div className={styles.host} ref={host} data-fixed={fixed || undefined} data-fit={(fixed && state.controlling) || undefined} hidden={frozen} />
+        <div className={styles.host} ref={host} data-fixed={fixed || undefined} data-fit={(observed && state.controlling) || undefined} hidden={frozen} />
         {/* Input is frozen while disconnected: the last observation is text, never a live terminal. */}
         {frozen && <figure className={styles.observation} aria-label="Last observation">
           <pre tabIndex={0}>{snapshot.join('\n')}</pre>

@@ -51,7 +51,8 @@ export function connectNativeTerminal(options: Options): TerminalConnection {
     input = connectInteractiveTerminal({
       ...options,
       write: bytes => showingViewer ? Promise.resolve() : (finiteWrite = options.write(bytes)),
-      reset: () => { if (!showingViewer) options.reset(); },
+      // Returned, so the finite stream's next frame is written after the reset completes.
+      reset: () => showingViewer ? undefined : options.reset(),
       state: next => { finiteState = next; emit(); },
     });
   });

@@ -85,7 +85,9 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
   const s = scenario(name);
   const sessions = fixtures ? FIXTURE_SESSIONS : SESSIONS;
   // `?scenario=questions` (fixture mode) adds the labelled F5 agent questions to the decision inbox.
-  const questions = fixtures && name === "questions";
+  // `?scenario=question-choices` adds creator-defined choices and Results-linked questions (proposed contract).
+  const choices = fixtures && name === "question-choices";
+  const questions = fixtures && (name === "questions" || choices);
   const decisionBootstrap = fixtures ? withDecisionFixtures(withFixtureCapabilities(s.bootstrap, s.media)) : s.bootstrap;
   const bootstrap = questions ? withQuestionFixtures(decisionBootstrap) : decisionBootstrap;
   const workspaceResources = fixtures && name === "workspace-resources";
@@ -107,7 +109,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
     ...supervisorHandlers(name),
     ...decisionHandlers({ reads: s.reads, conflict: name === "decision-conflict", principal: bootstrap.principal.id }),
     ...(fixtures ? [...terminalHandlers(FIXTURE_TERMINALS), ...resultsHandlers({ media: s.media })] : []),
-    ...(questions ? questionHandlers() : []),
+    ...(questions ? questionHandlers({ choices }) : []),
     ...swarmDemoGraphHandlers(name),
     ...humanGraphHandlers(s.reads, s.graph),
     ...swarmHandlers(s.reads, name),

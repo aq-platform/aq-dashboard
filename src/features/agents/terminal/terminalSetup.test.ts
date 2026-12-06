@@ -45,3 +45,15 @@ it('ignores task mouse modes and preserves other terminal modes and keyboard seq
     expect(isObservedMouseReport('\x1b[1;5D')).toBe(false);
   } finally { mouse.dispose(); term.dispose(); }
 });
+
+it('answers none of the queries a tmux viewer client or the harnesses send, and still applies colour settings', async () => {
+  const term = new Terminal({ cols: 80, rows: 24 });
+  const data: string[] = []; const input = term.onData(value => data.push(value));
+  const guards = guardObservedTerminalQueries(term);
+  try {
+    // tmux attach: CSI > c, CSI > q; Claude: DECRQM; Codex: OSC 10/11; DECRQSS.
+    await new Promise<void>(resolve => term.write('\x1b[>c\x1b[>q\x1b[?2026$p\x1b[4$p\x1bP$qm\x1b\\\x1b]10;?\x1b\\\x1b]11;?\x07\x1b]10;#ffffff\x07Agent', resolve));
+    expect(data).toEqual([]);
+    expect(term.buffer.active.getLine(0)?.translateToString(true)).toBe('Agent');
+  } finally { guards.forEach(g => g.dispose()); input.dispose(); term.dispose(); }
+});

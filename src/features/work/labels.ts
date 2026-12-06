@@ -43,15 +43,21 @@ export const ATTEMPT_LABEL: Record<TaskDetailView["attempts"][number]["outcome"]
 };
 
 /** Lifecycle chips on the Work toolbar, in workflow order. Selection lives in `?state=`. */
-export const WORK_STATE_FILTERS = ["open", "draft", "active", "completed", "canceled", "all"] as const;
+export const WORK_STATE_FILTERS = ["open", "draft", "active", "running", "completed", "canceled", "all"] as const;
 export type WorkStateFilter = (typeof WORK_STATE_FILTERS)[number];
 export const WORK_STATE_LABEL: Record<WorkStateFilter, string> = {
   open: "Open",
   all: "All history",
   draft: "Draft",
   active: "Active",
+  running: "Running",
   completed: "Completed",
   canceled: "Canceled",
+};
+/** Chip tooltips where the label alone is ambiguous: Active is the lifecycle state, Running is a live attempt. */
+export const WORK_STATE_HINT: Partial<Record<WorkStateFilter, string>> = {
+  active: "Active lifecycle: ready, queued, waiting, held or running",
+  running: "Only tasks with an attempt executing on a worker now",
 };
 export const workStateFilter = (value: string | null): WorkStateFilter =>
   (WORK_STATE_FILTERS as readonly string[]).includes(value ?? "") ? (value as WorkStateFilter) : "open";
@@ -93,6 +99,13 @@ export function listStatus(task: { task_state: string | null }, holding: string 
   if (readiness === "held") return "held";
   if (!holding) return "active";
   return typeof holding === "string" && attemptEnded(holding) ? "held" : "running";
+}
+/**
+ * The Running chip's predicate: an active task held by an attempt that has not ended (granted or started). A ready or
+ * queued task with no attempt, a task held by a finished attempt and a closed task are not running.
+ */
+export function runningTask(task: { task_state: string | null }, holding: string | boolean | null | undefined): boolean {
+  return listStatus(task, holding) === "running";
 }
 /** Rare record states keep a short inline marker on the one-line row. */
 export function recordMarker(task: { retired?: boolean; deleted?: boolean }): string | null {

@@ -3,6 +3,7 @@ import { terminalJson } from './terminalClient';
 import { describe, expect, it, vi } from 'vitest';
 import { adaptInteractiveInfo, adaptInputReceipt } from './adapters/terminalControl';
 import { connectInteractiveTerminal, MAX_AUTOMATIC_RECONNECTS, TAKEOVER_NOTICE_LOST, TAKEOVER_NOTICE_TOOK, TERMINAL_CADENCE } from './interactiveTerminalClient';
+import { streamBoundary } from './interactiveTerminalProtocol';
 import { ApiError } from './client';
 import { terminalInputChunks } from './terminalInput';
 vi.mock('./terminalClient', () => ({ terminalJson: vi.fn() }));
@@ -363,5 +364,16 @@ describe('controller-scoped resize', () => {
       m.c.resize?.(100, 30); await new Promise(resolve => setTimeout(resolve, 20));
       expect(g.resizes).toEqual([]);
     } finally { m.c.close(); }
+  });
+});
+
+describe('joining a stream mid-way', () => {
+  const at = (text: string) => streamBoundary(Uint8Array.from(text, c => c.charCodeAt(0)));
+  it('starts at the first ESC or after the first line feed, never inside a sequence or character', () => {
+    expect(at('\x1b[2J')).toBe(0);
+    expect(at('38;5;245mtext\x1b[0m')).toBe(13);
+    expect(at('\x94\x80 tail\r\nnext')).toBe(9);
+    expect(at('title\x07\x1b[H')).toBe(6);
+    expect(at('no boundary yet')).toBe(-1);
   });
 });

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   managedResize: vi.fn(),
   live: null as null | { id: string; finiteInput: boolean },
   manualOpened: [] as unknown[][],
+  manualState: undefined as undefined | ((state: Record<string, unknown>) => void),
 }));
 vi.mock('../../app/session', () => ({ useSession: () => ({
   bootstrap: { capability: () => ({ enabled: true }), principal: { displayName: 'Owner' } },
@@ -20,7 +21,7 @@ vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { ret
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
   rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6' }; element = document.createElement('div'); textarea = document.createElement('textarea');
   buffer = { active: { baseY: 0, length: 0, getLine: () => undefined } };
-  parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }) };
+  parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }), registerDcsHandler: () => ({ dispose() {} }) };
   loadAddon() {} open() {} attachCustomKeyEventHandler() {} onData() { return { dispose() {} }; } onBinary() { return { dispose() {} }; }
   onResize(fn: (size: { cols: number; rows: number }) => void) { mocks.onResize = fn; return { dispose() {} }; }
   resize(cols: number, rows: number) {
@@ -31,7 +32,7 @@ vi.mock('@xterm/xterm', () => ({ Terminal: class {
   reset() { mocks.reset += 1; }
   dispose() {} scrollLines() {} focus() {}
 } }));
-vi.mock('../../api/manualTerminalClient', () => ({ connectManualTerminal: (...args: unknown[]) => (mocks.manualOpened.push(args.slice(1)), {
+vi.mock('../../api/manualTerminalClient', () => ({ connectManualTerminal: (...args: unknown[]) => (mocks.manualOpened.push(args.slice(1)), mocks.manualState = (args[0] as { state: (state: Record<string, unknown>) => void }).state, {
   close: vi.fn(), sendInput: vi.fn(), sendEscape: vi.fn(), repaint: vi.fn(), release: vi.fn(), resize: mocks.resizeSent,
 }) }));
 
@@ -52,12 +53,11 @@ function stubObservers() {
 }
 const resizeContainer = () => act(() => { mocks.observers.forEach(callback => callback()); });
 
-// A running attempt's live tmux attach takes the same path as a worker's host shell.
-describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }], ['live attempt', {}]] as const)('%s terminal fits its pane', (kind, props) => {
+describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]] as const)('%s terminal fits its pane', (_kind, props) => {
   let rectSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     mocks.proposed = undefined; mocks.reset = 0; mocks.observers = []; mocks.onResize = undefined; mocks.manualOpened = [];
-    mocks.live = kind === 'live attempt' ? { id: 'attempt-1', finiteInput: false } : null;
+    mocks.live = null;
     mocks.resizeSent.mockClear(); mocks.terminalResize.mockClear();
     stubObservers();
     rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(900, 500));
@@ -78,7 +78,6 @@ describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]
       expect(mocks.terminalResize).toHaveBeenLastCalledWith(132, 41);
       expect(mocks.resizeSent).toHaveBeenLastCalledWith(132, 41);
       expect(container.querySelector<HTMLElement>('[data-cols]')?.dataset.cols).toBe('132');
-      if (kind === 'live attempt') expect(mocks.manualOpened).toEqual([['/api/attempt-terminals/attempt-1/terminal', 'attempt']]);
       mocks.proposed = { cols: 100, rows: 30 };
       resizeContainer();
       expect(mocks.terminalResize).toHaveBeenLastCalledWith(100, 30);
@@ -109,6 +108,41 @@ describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]
       expect(mocks.terminalResize).toHaveBeenLastCalledWith(110, 32);
       expect(mocks.resizeSent).toHaveBeenLastCalledWith(110, 32);
     } finally { done(); }
+  });
+});
+
+// The worker draws a running attempt with a read-only, ignore-size tmux client on a PTY of the agent
+// pane's size: the bytes are only valid on the grid its ready frame names.
+describe('live attempt terminal keeps the grid of its ready frame', () => {
+  let rectSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    mocks.proposed = { cols: 80, rows: 24 }; mocks.observers = []; mocks.onResize = undefined; mocks.manualOpened = []; mocks.manualState = undefined;
+    mocks.live = { id: 'attempt-1', finiteInput: false };
+    mocks.resizeSent.mockClear(); mocks.terminalResize.mockClear();
+    stubObservers();
+    rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect(900, 500));
+  });
+  afterEach(() => { rectSpy.mockRestore(); vi.unstubAllGlobals(); });
+
+  test('renders the announced grid, follows a new announcement, and never resizes the agent pane', async () => {
+    const client = new QueryClient();
+    const view = render(<QueryClientProvider client={client}><InteractiveTerminal terminalId="task-1" name="Agent" /></QueryClientProvider>);
+    try {
+      await waitFor(() => expect(mocks.manualState).toBeDefined());
+      expect(mocks.manualOpened).toEqual([['/api/attempt-terminals/attempt-1/terminal', 'attempt']]);
+      const pane = () => view.container.querySelector<HTMLElement>('[data-cols]')!;
+      act(() => mocks.manualState!({ message: 'Connected', connected: true, controlling: true, canControl: true, paused: false, canRepaint: true, grid: { columns: 160, rows: 48 } }));
+      expect(mocks.terminalResize).toHaveBeenLastCalledWith(160, 48);
+      expect(pane().dataset.cols).toBe('160');
+      expect(pane().dataset.fitCols).toBe('80');
+      mocks.proposed = { cols: 120, rows: 40 };
+      resizeContainer();
+      expect(pane().dataset.cols).toBe('160');
+      act(() => mocks.manualState!({ message: 'Connected', connected: true, controlling: true, canControl: true, paused: false, canRepaint: true, grid: { columns: 100, rows: 30 } }));
+      expect(mocks.terminalResize).toHaveBeenLastCalledWith(100, 30);
+      expect(mocks.resizeSent).not.toHaveBeenCalled();
+      expect(view.container.querySelector('[data-fixed]')?.hasAttribute('data-fit')).toBe(false);
+    } finally { view.unmount(); client.clear(); }
   });
 });
 
