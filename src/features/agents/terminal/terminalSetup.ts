@@ -86,14 +86,24 @@ export function guardUntrustedOutput(terminal: Terminal): IDisposable[] {
 }
 
 /** The upstream tmux owns the application TTY and already answers its device
- * queries. A Watch renderer must not turn those queries into operator input. */
+ * queries. A Watch renderer must not turn those queries into operator input, and
+ * neither may a live attempt viewer: the worker's tmux client asks `CSI > c` and
+ * `CSI > q` on every attach, and an answer would be typed into the agent.
+ * Claude asks DECRQM (`CSI ? 2026 $ p`); Codex asks OSC 10/11 colours. */
 export function guardObservedTerminalQueries(terminal: Terminal): IDisposable[] {
+  const colourQuery = (data: string) => data.split(';').includes('?');
   return [
     terminal.parser.registerCsiHandler({ final: 'c' }, () => true),
     terminal.parser.registerCsiHandler({ prefix: '>', final: 'c' }, () => true),
     terminal.parser.registerCsiHandler({ prefix: '=', final: 'c' }, () => true),
     terminal.parser.registerCsiHandler({ final: 'n' }, () => true),
     terminal.parser.registerCsiHandler({ prefix: '?', final: 'n' }, () => true),
+    terminal.parser.registerCsiHandler({ prefix: '>', final: 'q' }, () => true),
+    terminal.parser.registerCsiHandler({ intermediates: '$', final: 'p' }, () => true),
+    terminal.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, () => true),
+    terminal.parser.registerDcsHandler({ intermediates: '$', final: 'q' }, () => true),
+    // Setting a colour still applies; only the `?` report request is dropped.
+    ...[10, 11, 12].map(code => terminal.parser.registerOscHandler(code, colourQuery)),
   ];
 }
 

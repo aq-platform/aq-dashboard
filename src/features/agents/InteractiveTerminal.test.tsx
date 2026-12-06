@@ -20,7 +20,7 @@ vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { ret
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
   rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6' }; modes = mocks.modes; element = document.createElement('div'); textarea = document.createElement('textarea');
   buffer = { active: { get baseY() { return 0; }, get length() { return mocks.lines.length; }, getLine: (i: number) => ({ translateToString: () => mocks.lines[i] ?? '' }) } };
-  parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }) };
+  parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }), registerDcsHandler: () => ({ dispose() {} }) };
   loadAddon() {} open() {} attachCustomKeyEventHandler() {} onData(fn: (value: string) => void) { mocks.onData = fn; return { dispose() {} }; }
   resize(cols: number, rows: number) { this.cols = cols; this.rows = rows; mocks.resize(cols, rows); }
   onBinary() { return { dispose() {} }; } onResize() { return { dispose() {} }; }
@@ -86,7 +86,7 @@ test('an observed task terminal renders the pane grid and keeps mouse and repain
   } finally { unmount(); client.clear(); }
 });
 
-test('a running attempt is a live tmux attach on the host shell path: wheel and mouse reach tmux', async () => {
+test('a running attempt is a live tmux attach drawn on its ready grid: the wheel stays in the viewer, nothing reaches the agent but keys', async () => {
   mocks.live = { id: 'attempt-1', finiteInput: false };
   mocks.resize.mockClear(); mocks.sendInput.mockClear(); mocks.sendEscape.mockClear();
   const client = new QueryClient();
@@ -95,17 +95,18 @@ test('a running attempt is a live tmux attach on the host shell path: wheel and 
   try {
     expect(mocks.manual).toEqual([['/api/attempt-terminals/attempt-1/terminal', 'attempt']]);
     act(() => mocks.state?.({ message: 'Connected', connected: true, controlling: true, canControl: true, paused: false, canRepaint: true, grid: { columns: 120, rows: 40 } }));
-    // The pane, not the session's launch grid, sets the size.
-    expect(mocks.resize).not.toHaveBeenCalledWith(120, 40);
-    expect(container.querySelector('[data-fixed]')).toBeNull();
+    // The worker's viewer PTY has the agent pane's size; its bytes are only valid on that grid.
+    expect(mocks.resize).toHaveBeenLastCalledWith(120, 40);
+    expect(container.querySelector('[data-fixed]')).not.toBeNull();
     const host = container.querySelector('[data-interactive-terminal] .host')!;
     const wheel = () => { const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 30 }); fireEvent(host, event); return event.defaultPrevented; };
-    // Without tmux mouse the wheel stays in the viewer instead of becoming arrow keys for the agent.
+    // The wheel scrolls the viewer; it never becomes arrow keys or mouse reports for the agent.
     expect(wheel()).toBe(true);
-    mocks.modes.mouseTrackingMode = 'drag';
-    expect(wheel()).toBe(false);
     act(() => mocks.onData?.('\x1b[<64;37;5M'));
-    expect(mocks.sendInput).toHaveBeenCalledExactlyOnceWith(new TextEncoder().encode('\x1b[<64;37;5M'));
+    act(() => mocks.onData?.('\x1b[I'));
+    expect(mocks.sendInput).not.toHaveBeenCalled();
+    act(() => mocks.onData?.('y'));
+    expect(mocks.sendInput).toHaveBeenCalledExactlyOnceWith(new TextEncoder().encode('y'));
     expect(screen.getByText('Live tmux session')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Repaint' })).toBeVisible();
   } finally { unmount(); client.clear(); }
