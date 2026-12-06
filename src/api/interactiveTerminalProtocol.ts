@@ -42,6 +42,18 @@ export function delivered(receipt: ReturnType<typeof adaptInputReceipt>): boolea
   return receipt.disposition === 'applied';
 }
 
+/** Where a stream joined mid-way (resident replay, or the frame after a gap) can safely start:
+ * the first ESC, or the byte after the first line feed, whichever comes first. Bytes before
+ * it may be the tail of an escape sequence or of a UTF-8 character and would print as debris
+ * (`38;5;245m`, `�`). Returns -1 while the chunk holds no such boundary. */
+export function streamBoundary(bytes: Uint8Array): number {
+  for (let index = 0; index < bytes.length; index++) {
+    if (bytes[index] === 0x1b) return index;
+    if (bytes[index] === 0x0a) return index + 1;
+  }
+  return -1;
+}
+
 export function outputGap(tail: Tail, previous: number): boolean {
   if (tail.gaps.length > 0) return true;
   return tail.frames.some(frame => frame.sequence !== ++previous);

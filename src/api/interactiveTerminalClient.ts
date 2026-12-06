@@ -8,7 +8,7 @@ import { terminalInputChunks } from './terminalInput';
 import { terminalJson } from './terminalClient';
 import { isRetryableError, retryDelayMs } from './retry';
 import {
-  canWrite, checkResizeReply, controlLease, delivered, heldByOtherViewer, inputReply, nextInputBatch, NotDelivered, outputGap, outputMessage, sameBinding,
+  canWrite, checkResizeReply, controlLease, delivered, heldByOtherViewer, inputReply, nextInputBatch, NotDelivered, outputGap, outputMessage, sameBinding, streamBoundary,
   type InputPacket, type Tail, type Watch,
 } from './interactiveTerminalProtocol';
 
@@ -226,15 +226,32 @@ export function connectInteractiveTerminal(options: { terminalId: string; allowC
     emit();
   }
 
+  // After a restart the next frame joins the stream mid-way; drop bytes until a safe boundary.
+  let joining = false;
+  async function restartScreen() { await options.reset(); joining = true; }
+  async function writeFrame(bytes: Uint8Array) {
+    if (joining) {
+      const start = streamBoundary(bytes);
+      if (start < 0) return;
+      joining = false; bytes = bytes.subarray(start);
+    }
+    if (bytes.length) await options.write(bytes);
+  }
+
   async function renderTail(tail: Tail) {
     updateGrid(tail);
     const gap = outputGap(tail, after);
     const retained = tail.availability !== 'not_retained';
-    // Restart once on a transition to missing coverage, or whenever output contains a gap.
+    // Restart on a transition to missing coverage, on reported gaps, and at each sequence discontinuity.
     const lostCoverage = !retained && availability !== 'not_retained';
-    if (gap || lostCoverage) await options.reset();
+    let restarted = false, previous = after;
+    if (tail.gaps.length > 0 || lostCoverage) { await restartScreen(); restarted = true; }
     availability = tail.availability;
-    for (const frame of tail.frames) await options.write(new Uint8Array(frame.bytes));
+    for (const frame of tail.frames) {
+      if (frame.sequence !== previous + 1 && !restarted) await restartScreen();
+      restarted = false; previous = frame.sequence;
+      await writeFrame(new Uint8Array(frame.bytes));
+    }
     after = tail.next_sequence;
     outputObservedAtMs = tail.last_observed_at_ms;
     emit(outputMessage(tail, gap));
