@@ -28,9 +28,20 @@ jobs:
       # Includes scripts/check-bundle.mjs: fails if mock code or fixtures reach dist/.
       - run: pnpm build
 
-  e2e:
-    name: Browser checks (Playwright + axe)
+  # The browser suite runs as two independent shards. Each shard records the
+  # complete test listing and its own JSON report. The required check below
+  # is a gate: it passes only when both shard jobs succeeded and their reports
+  # together cover every listed test exactly once. A failed, cancelled or
+  # missing shard therefore cannot produce a green required check, and a
+  # failed shard can be re-run on its own ("Re-run failed jobs").
+  e2e-shard:
+    name: Browser shard ${{ matrix.shard }}/2 (Playwright + axe)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with --shards in the e2e gate below.
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -40,11 +51,51 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      - name: List the complete browser suite
+        run: |
+          mkdir -p e2e-report
+          pnpm exec playwright test --list --reporter=json > e2e-report/expected.json
+      - name: Run browser shard ${{ matrix.shard }}/2
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report/results.json
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/2 --reporter=list,json
+      - name: Upload shard report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-shard-${{ matrix.shard }}
+          path: e2e-report/
+          overwrite: true
+          retention-days: 7
       - name: Upload Playwright traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-shard-${{ matrix.shard }}
           path: test-results/
+          overwrite: true
           retention-days: 7
+
+  e2e:
+    # Required check name consumed by branch protection and AQ delivery policy.
+    name: Browser checks (Playwright + axe)
+    needs: e2e-shard
+    # always(): run (and fail) even when a shard failed or the run was
+    # cancelled; a skipped required check would count as passing.
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download shard reports
+        # A missing artifact is reported by the gate below, shard by shard.
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-shard-*
+          path: e2e-shards
+      - run: node --test scripts/check-e2e-shards.test.mjs
+      - name: Require every shard to have run and passed
+        run: node scripts/check-e2e-shards.mjs --dir e2e-shards --shards 2 --needs-result "${{ needs.e2e-shard.result }}"
