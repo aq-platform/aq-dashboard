@@ -29,3 +29,18 @@
   .buttons { flex: 1 1 100%; }
   .buttons > button { flex: 1 1 0; min-inline-size: 0; }
 }
+
+/* Creator-defined choices: one full-size button per choice in the creator's order. Labels are
+   arbitrary prose, so buttons wrap rather than truncate. */
+.choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.choice { flex: 0 1 auto; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; text-align: start; font-weight: 600; }
+.choice[aria-pressed="true"] { background: var(--color-accent); color: var(--color-accent-contrast); border-color: var(--color-accent); }
+@media (max-width: 767px) {
+  .choices { flex-direction: column; }
+  .choice { inline-size: 100%; }
+}
+
+/* A question linked to a result revision, inside the result card. */
+.linked { display: grid; gap: var(--space-2); min-inline-size: 0; padding: var(--space-3); background: var(--color-panel); border: 1px solid var(--color-border); border-radius: var(--radius-panel); overflow-wrap: anywhere; }
+.linked .kicker { font-size: var(--font-size-meta); font-weight: 600; color: var(--color-text); }
+.linked .bar { margin-block-start: var(--space-1); padding-block-start: var(--space-2); }

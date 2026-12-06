@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { adaptQuestion, QUESTIONS_READ, QUESTIONS_ROOT } from "../../api/adapters/questions";
+import { QUESTION_RESULT_LINK_KEY } from "./linkedQuestions";
 import { useSession } from "../../app/session";
 import { Panel } from "../../components/layout/Workspace";
 import styles from "./Decisions.module.css";
@@ -20,7 +21,7 @@ export function StatusPanel({ title, children }: { title: string; children: Reac
   return <Panel title={title}><p role="status">{children}</p></Panel>;
 }
 
-function useEvidenceRefresh(read: { refetch(): Promise<{ isError: boolean }> }, inbox: string) {
+function useEvidenceRefresh(read: { refetch(): Promise<{ isError: boolean }> }, inboxes: string[]) {
   const client = useQueryClient();
   const { queryContext } = useSession();
   // Only a successful, deliberate refresh releases the refused answer.
@@ -32,7 +33,7 @@ function useEvidenceRefresh(read: { refetch(): Promise<{ isError: boolean }> }, 
   }
   function recorded() {
     void read.refetch();
-    void client.invalidateQueries({ queryKey: queryKey(queryContext, inbox, {}).slice(0, 5) });
+    for (const inbox of inboxes) void client.invalidateQueries({ queryKey: queryKey(queryContext, inbox, {}).slice(0, 5) });
     void refreshOverview(client, queryContext.principalId);
   }
   return { refreshes, refresh, recorded };
@@ -46,7 +47,7 @@ function EvidenceStatus({ title, label, read }: { title: string; label: string; 
 export function Selected({ id, project }: { id: string; project: string | undefined }) {
   const { queryContext, bootstrap } = useSession();
   const read = useQuery({ queryKey: queryKey(queryContext, "decision-detail", { id }), queryFn: async ({ signal }) => adaptDecision(await apiGet(`${ROOT}/${encodeURIComponent(id)}`, signal), id, queryContext.principalId) });
-  const { refreshes, refresh, recorded } = useEvidenceRefresh(read, "decision-inbox");
+  const { refreshes, refresh, recorded } = useEvidenceRefresh(read, ["decision-inbox"]);
   if (!read.data || read.isError) return <EvidenceStatus title="Decision evidence" label="decision evidence" read={read} />;
   const d = read.data;
   if (project && d.projectId !== project) return <Panel title="Decision outside selected scope"><p>Select its project or return to All projects to inspect this review.</p></Panel>;
@@ -60,7 +61,7 @@ export function SelectedQuestion({ id, project }: { id: string; project: string 
   const offered = bootstrap.capability(QUESTIONS_READ);
   const read = useQuery({ queryKey: queryKey(queryContext, "question-detail", { id }), enabled: offered.enabled,
     queryFn: async ({ signal }) => adaptQuestion(await apiGet(`${QUESTIONS_ROOT}/${encodeURIComponent(id)}`, signal), id) });
-  const { refreshes, refresh, recorded } = useEvidenceRefresh(read, "question-inbox");
+  const { refreshes, refresh, recorded } = useEvidenceRefresh(read, ["question-inbox", QUESTION_RESULT_LINK_KEY]);
   if (!offered.enabled) return <StatusPanel title="Agent question">{offered.reason}</StatusPanel>;
   if (!read.data || read.isError) return <EvidenceStatus title="Agent question" label="agent question" read={read} />;
   const { item: q, serverTime } = read.data;

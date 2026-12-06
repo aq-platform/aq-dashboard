@@ -19,6 +19,7 @@ import { formatAge } from "../../components/time/relative";
 import { ResultMedia } from "./ResultMedia";
 import { ResultText } from "./ResultText";
 import { ResultMediaUpload } from "./ResultMediaUpload";
+import { LinkedQuestions } from "../decisions/LinkedQuestions";
 import { OperationStatus, useResultOperation } from "./useResultOperation";
 import { useComments } from "./useResultComments";
 import styles from "./Results.module.css";
@@ -49,6 +50,7 @@ export function ResultCard({
       </p>
       <CardMedia detail={detail} />
       <ResultContext detail={detail} />
+      {resultId && revision && <LinkedQuestions link={{ resultId: detail.result.id, revision: detail.revision.revision }} project={detail.result.project_id} />}
       {resultId && revision && <ResultMediaUpload binding={mediaBinding(detail)} />}
       <CardFooter detail={detail} selected={selected} openComments={openComments} />
     </article>
