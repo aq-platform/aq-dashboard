@@ -3,8 +3,12 @@ import type { ReactNode } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { PANEL_READ, useSession } from "../../app/session";
+import { useRead } from "../../app/useRead";
+import { adaptSwarm, SWARM_POLL_MS, type SwarmView } from "../../api/adapters/swarm";
+import type { Swarm } from "../../api/wire/swarm";
 import { adaptWorkTaskList, WORK_PAGE_SIZE, type WorkProject, type WorkTask } from "../../api/adapters/workTaskList";
 import { apiGet } from "../../api/client";
+import { validGraphId } from "../../api/adapters/humanGraph";
 import { queryKey } from "../../api/queryKeys";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, Panel, Toolbar } from "../../components/layout/Workspace";
@@ -43,7 +47,7 @@ function nextStreams(pages: StreamPage[], previous: Stream[][]) {
   return next.length ? next : undefined;
 }
 
-function useProjectList(q: string, state: WorkStateFilter) {
+function useProjectList(q: string, state: WorkStateFilter, enabled: boolean) {
   const { queryContext } = useSession();
   const client = useQueryClient();
   const key = queryKey(queryContext, "all-project-work", { q, state });
@@ -55,6 +59,7 @@ function useProjectList(q: string, state: WorkStateFilter) {
     meta: PANEL_READ,
     refetchOnWindowFocus: false,
     refetchOnMount: query => query.state.isInvalidated,
+    enabled,
   });
 
   const refresh = () => void client.resetQueries({ queryKey: key, exact: true });
@@ -84,6 +89,49 @@ function visibleTasks(pages: StreamPage[][], state: WorkStateFilter) {
   if (state === "open") visible.sort((a, b) =>
     Date.parse(b.task.updated_at) - Date.parse(a.task.updated_at) || b.task.id.localeCompare(a.task.id));
   return visible;
+}
+
+/** A task an attempt executes now, from the swarm read: the same agents the swarm view shows. */
+export type RunningRow = { task: { id: string; title: string }; project: { id: string; label: string } };
+
+/** The all-project task list carries no attempt facts, so Running lists the swarm's agents that work on a task. */
+export function swarmRunningTasks(view: SwarmView | undefined): RunningRow[] {
+  const rows = new Map<string, RunningRow>();
+  for (const machine of view?.machines ?? []) for (const node of machine.nodes) for (const agent of node.agents) {
+    if (agent.task && validGraphId(agent.task.id) && validGraphId(agent.project.id) && !rows.has(agent.task.id)) rows.set(agent.task.id, { task: agent.task, project: agent.project });
+  }
+  return [...rows.values()];
+}
+
+function RunningRows({ rows, params }: { rows: RunningRow[]; params: URLSearchParams }) {
+  return (
+    <ul className={styles.rows} aria-label="Tasks">
+      {rows.map(({ task, project }) => <li key={task.id}>
+        <Link className={styles.row} aria-label={`${task.title}, ${project.label}, ${TASK_STATUS_LABEL.running}`}
+          to={{ pathname: `/work/${task.id}`, search: new URLSearchParams({ ...Object.fromEntries(params), scope: `project:${project.id}` }).toString() }}>
+          <StatusIcon status="running"/>
+          <span className={styles.rowTitle} title={task.title}>{task.title}</span>
+          <span className={styles.rowProject} title={project.label}>{project.label}</span>
+        </Link>
+      </li>)}
+    </ul>
+  );
+}
+
+function RunningList({ q, params }: { q: string; params: URLSearchParams }) {
+  const { bootstrap } = useSession();
+  const enabled = bootstrap.capability("swarm.read").enabled;
+  // Shares the swarm view's query (same resource and path), so both count the same agents.
+  const swarm = useRead<Swarm, SwarmView>({ resource: "swarm", path: "/api/v1/swarm", adapt: adaptSwarm, pollMs: SWARM_POLL_MS, enabled, meta: PANEL_READ });
+  const needle = q.toLowerCase();
+  const rows = swarmRunningTasks(swarm.data?.view).filter(row => !needle || row.task.title.toLowerCase().includes(needle));
+  const refresh = () => void swarm.refetch();
+  if (!enabled) return <Panel title="Running tasks"><p role="note">Running tasks come from the swarm read, which this server does not offer.</p></Panel>;
+  return <Panel title={swarm.data ? `${rows.length} ${rows.length === 1 ? "task" : "tasks"} running` : "Running tasks"}
+    actions={<ActionButton disabled={swarm.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
+    {!swarm.data ? <QueryStatus status={swarm.isError ? "error" : "pending"} error={swarm.error} label="running tasks" onRetry={refresh}/>
+      : rows.length ? <RunningRows rows={rows} params={params}/> : <p>No tasks are running.</p>}
+  </Panel>;
 }
 
 function TaskRows({ visible, params }: { visible: TaskRow[]; params: URLSearchParams }) {
@@ -122,7 +170,8 @@ export function AllProjectWorkList({ views }: { views?: ReactNode }) {
   const [params, setParams] = useLatestSearchParams();
   const q = (params.get("q") ?? "").slice(0, 256).trim();
   const state = workStateFilter(params.get("state"));
-  const { query, refresh } = useProjectList(q, state);
+  const running = state === "running";
+  const { query, refresh } = useProjectList(q, running ? "active" : state, !running);
   const update = (key: "q" | "state", value: string) => setParams(old => {
     const next = new URLSearchParams(old);
     if (value) next.set(key, value); else next.delete(key);
@@ -140,14 +189,14 @@ export function AllProjectWorkList({ views }: { views?: ReactNode }) {
       <WorkFilters q={q} state={state} onChange={update} allProjects/>
     </Toolbar>
     <div className={styles.mainPane}>
-      <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
+      {running ? <RunningList q={q} params={params}/> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
         {!ready ? <QueryStatus status={query.isError ? "error" : "pending"}
           error={query.error} label="tasks" onRetry={refresh}/> : <>
           <ListContents visible={visible} unavailable={unavailable} params={params} />
           {query.hasNextPage && <ActionButton className={styles.moreTasks} disabled={query.isFetching}
             onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? "Loading tasks…" : "Load more tasks"}</ActionButton>}
         </>}
-      </Panel>
+      </Panel>}
     </div>
   </>;
 }

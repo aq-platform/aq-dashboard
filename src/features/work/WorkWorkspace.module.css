@@ -21,6 +21,7 @@
 .chip { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); padding:var(--space-2) var(--space-4); border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-panel); color:var(--color-text); font:inherit; cursor:pointer; }
 .chip::before { content:""; inline-size:10px; block-size:10px; border-radius:50%; background:var(--color-text-secondary); }
 .chip[data-state=active]::before { background:var(--color-accent); }
+.chip[data-state=running]::before { background:var(--color-status-running); }
 .chip[data-state=completed]::before { background:var(--color-success); }
 .chip[data-state=canceled]::before { background:var(--color-error); }
 .chip[aria-pressed=true] { border-color:var(--color-accent); background:var(--color-raised); color:var(--color-accent); font-weight:600; }

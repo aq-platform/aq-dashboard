@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { WORK_STATE_FILTERS, WORK_STATE_LABEL, type WorkStateFilter } from "./labels";
+import { WORK_STATE_FILTERS, WORK_STATE_HINT, WORK_STATE_LABEL, type WorkStateFilter } from "./labels";
 import styles from "./WorkWorkspace.module.css";
 
 export function WorkFilters({ q, state, allProjects, gantt, onChange }: {
@@ -29,7 +29,7 @@ export function WorkFilters({ q, state, allProjects, gantt, onChange }: {
     </form>
     {!gantt && <div role="group" aria-label="Task state" className={styles.chips}>
       {WORK_STATE_FILTERS.map(option => <button key={option} type="button" className={styles.chip}
-        data-state={option} aria-pressed={state === option}
+        data-state={option} aria-pressed={state === option} title={WORK_STATE_HINT[option]}
         onClick={() => onChange("state", option === "open" ? "" : option)}>{WORK_STATE_LABEL[option]}</button>)}
     </div>}
   </>;
