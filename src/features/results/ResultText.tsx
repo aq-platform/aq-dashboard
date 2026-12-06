@@ -1,17 +1,23 @@
 import { Fragment, type ReactNode } from "react";
 
-/** Keep worker prose literal; only explicit, valid HTTP(S) URLs become links. */
+/**
+ * Keep worker prose literal; only explicit, valid HTTP(S) URLs become links. A Markdown link
+ * `[label](https://…)` opens its target and shows its label as plain text; other Markdown stays literal.
+ */
 export function ResultText({ text }: { text: string }) {
   const nodes: ReactNode[] = [];
   let end = 0;
-  // Avoid finding an HTTP URL inside another scheme or a malformed URL token.
-  const urls = /(?<![\p{L}\p{N}_/.:@+%\\-])https?:\/\/[^\s<>"'`]+/giu;
-  for (const match of text.matchAll(urls)) {
-    const url = trimPunctuation(match[0]);
+  // A Markdown link (target may hold one level of balanced parentheses), else a bare URL that is not
+  // inside another scheme or a malformed URL token.
+  const links = /\[([^[\]\n]{1,500})\]\(((?:https?:\/\/)(?:[^\s()<>"'`]|\([^\s()<>"'`]*\)){1,2000})\)|(?<![\p{L}\p{N}_/.:@+%\\-])https?:\/\/[^\s<>"'`]+/giu;
+  for (const match of text.matchAll(links)) {
+    const markdown = match[1] !== undefined;
+    const url = markdown ? match[2]! : trimPunctuation(match[0]);
     if (!safeUrl(url)) continue;
+    const label = markdown ? match[1]! : url;
     nodes.push(<Fragment key={`text-${end}`}>{wrapPaths(text.slice(end, match.index))}</Fragment>);
-    nodes.push(<a key={match.index} href={url} target="_blank" rel="noopener noreferrer">{wrapPaths(url)}</a>);
-    end = match.index + url.length;
+    nodes.push(<a key={match.index} href={url} target="_blank" rel="noopener noreferrer">{wrapPaths(label)}</a>);
+    end = match.index + (markdown ? match[0].length : url.length);
   }
   nodes.push(<Fragment key={`text-${end}`}>{wrapPaths(text.slice(end))}</Fragment>);
   return <>{nodes}</>;
