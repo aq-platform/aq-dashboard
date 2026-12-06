@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { Detail } from "../src/api/wire/resultsFeedback";
 
 const valid = JSON.parse(readFileSync("contracts/pinned/results-feedback/v1/fixtures/valid.json", "utf8"));
@@ -12,6 +14,59 @@ const local = "http://localhost:3102/test-accounts";
 const hosted = `https://preview.example.org/review/${"long-segment".repeat(12)}?account=demo&mode=phone#results`;
 const summary = `Fixture · Review Marketplace preview (${local}).\n${"Keep the checkpoint summary readable on mobile. ".repeat(7)}\nHosted preview: ${hosted}.`;
 const body = `Fixture · Preview (${hosted}), or ${local}.\n<script>worker text</script> javascript:alert(1) https:///bad.example https://host:bad/path`;
+
+// Serve the labelled fixture responses in place of the in-browser mock network.
+async function serveResults(page: import("@playwright/test").Page, responses: Record<"feed" | "detail" | "comments", unknown>) {
+  await page.addInitScript(responses => {
+    const wrap = (inner: typeof fetch): typeof fetch => async (input, init) => {
+      const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href).pathname;
+      if (!path.startsWith("/api/v1/results")) return inner(input, init);
+      const data = path.endsWith("/comments") ? responses.comments
+        : path === "/api/v1/results" ? responses.feed : responses.detail;
+      return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
+    };
+    let current = wrap(window.fetch.bind(window));
+    Object.defineProperty(window, "fetch", { configurable: true, get: () => current, set: (value: typeof fetch) => { current = wrap(value); } });
+  }, responses);
+}
+
+test("Markdown preview links in a Results summary open a disposable preview at their exact destination", async ({ page }) => {
+  // A real, throwaway preview server: the popup must reach it, not an intercepted route.
+  const server = createServer((request, response) => {
+    if (request.url !== "/test-accounts") { response.writeHead(404).end("Not found"); return; }
+    response.writeHead(200, { "content-type": "text/html" })
+      .end("<!doctype html><title>Fixture preview</title><h1>Test accounts</h1>");
+  });
+  await new Promise<void>(resolve => server.listen(0, resolve));
+  try {
+    const url = `http://localhost:${(server.address() as AddressInfo).port}/test-accounts`;
+    const detail = structuredClone(base);
+    // The Marketplace Checkpoint 3 shape, a descriptive label and a plain URL with adjacent punctuation.
+    detail.revision.summary = `Fixture · Preview: [${url}](${url}). Labelled: [Test accounts](${url}); plain (${url}).`;
+    await serveResults(page, {
+      feed: envelope({ items: [detail], next_cursor: null }),
+      detail: envelope(detail, detail.result.project_id),
+      comments: envelope({ items: [], next_cursor: null }, detail.result.project_id),
+    });
+    await page.goto("/results");
+    const heading = page.getByRole("list", { name: "Results feed" }).getByRole("article").first().getByRole("heading", { level: 2 });
+    expect(await heading.textContent()).toBe(`Fixture · Preview: ${url}. Labelled: Test accounts; plain (${url}).`);
+    const links = heading.getByRole("link");
+    await expect(links).toHaveCount(3);
+    for (const link of [links.nth(0), heading.getByRole("link", { name: "Test accounts", exact: true }), links.nth(2)]) {
+      await expect(link).toHaveAttribute("href", url);
+      const opened = page.waitForEvent("popup");
+      await link.click();
+      const popup = await opened;
+      await expect(popup).toHaveURL(url);
+      await expect(popup.getByRole("heading", { level: 1 })).toHaveText("Test accounts");
+      await popup.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
 
 for (const width of [1440, 390, 320, 900]) {
   test(`complete preview URLs in feed and revision discussion at ${width}px`, async ({ page, context }, testInfo) => {
@@ -27,18 +82,7 @@ for (const width of [1440, 390, 320, 900]) {
       detail: envelope(detail, detail.result.project_id),
       comments: envelope({ items: [comment], next_cursor: null }, detail.result.project_id),
     };
-    // Wrap fetch so the labelled data also overrides the in-browser mock network.
-    await page.addInitScript(responses => {
-      const wrap = (inner: typeof fetch): typeof fetch => async (input, init) => {
-        const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href).pathname;
-        if (!path.startsWith("/api/v1/results")) return inner(input, init);
-        const data = path.endsWith("/comments") ? responses.comments
-          : path === "/api/v1/results" ? responses.feed : responses.detail;
-        return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
-      };
-      let current = wrap(window.fetch.bind(window));
-      Object.defineProperty(window, "fetch", { configurable: true, get: () => current, set: (value: typeof fetch) => { current = wrap(value); } });
-    }, responses);
+    await serveResults(page, responses);
     // The destination is intercepted: this verifies navigation without relying on a live preview.
     await context.route(/^https?:\/\/(localhost:3102|preview\.example\.org)\//, route =>
       route.fulfill({ contentType: "text/html", body: "<title>Fixture preview</title>Preview opened" }));
