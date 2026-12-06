@@ -34,6 +34,8 @@ test("provider changes warn on navigation and reload", async ({ page }) => {
   await page.goto("/settings?tab=providers");
   const save = page.getByRole("button", { name: "Save", exact: true });
   const age = page.getByRole("spinbutton", { name: "Codex login age limit (days)" });
+  // Like the click below, wait for first render without the shorter expect timeout.
+  await save.waitFor();
   await expect(save).toBeDisabled();
   await page.getByRole("button", { name: "Remove OpenAI", exact: true }).click();
   await age.fill("14");
@@ -45,12 +47,14 @@ test("provider changes warn on navigation and reload", async ({ page }) => {
   expect(await page.evaluate(() => navigator.userActivation.hasBeenActive)).toBe(true);
   const documentStarted = await page.evaluate(() => performance.timeOrigin);
   const beforeUnload = page.waitForEvent("dialog");
-  // A dismissed reload never reaches load. Trigger it without a navigation
-  // waiter or a short timeout that hides navigation errors under suite load.
-  await page.evaluate(() => window.location.reload());
+  // A dismissed reload never reaches load, so avoid page.reload and its short
+  // timeout. Chromium runs beforeunload inside location.reload(): the call
+  // returns only once the dialog is handled, so await it after dismissing.
+  const reload = page.evaluate(() => window.location.reload());
   const dialog = await beforeUnload;
   expect(dialog.type()).toBe("beforeunload");
   await dialog.dismiss();
+  await reload;
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStarted);
   await expect(page.getByText("Removal pending", { exact: true })).toBeVisible();
   await expect(age).toHaveValue("14");
@@ -80,6 +84,7 @@ test("saving provider edits clears reload and navigation warnings", async ({ pag
   const dialogs: string[] = [];
   page.on("dialog", async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
   await page.reload();
+  await age.waitFor();
   await expect(age).toHaveValue("14");
   await expect(page.getByRole("button", { name: "Remove OpenAI", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
