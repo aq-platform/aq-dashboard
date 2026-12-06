@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { GRAPH_MAX_PAGES, GRAPH_PAGE_SIZE, mergeGraphPages, validGraphId, type GraphNode } from "../../api/adapters/humanGraph";
 import { useGraphList } from "../../api/humanGraphReads";
 import { GANTT_POLL_MS } from "./gantt/ganttData";
-import { workStateFilter } from "./labels";
+import { runningTask, workStateFilter } from "./labels";
 import { useTaskWork } from "./taskWork";
 import { useEscapeFocus } from "./useSelectionFocus";
 import { workViewOf } from "./workView";
@@ -15,9 +15,11 @@ function mergedRows(query: ReturnType<typeof useGraphList>, openOnly: boolean) {
   catch (mergeError) { return { rows: [] as GraphNode[], mergeError }; }
 }
 
-function filteredRows(rows: GraphNode[], state: ReturnType<typeof workStateFilter>, openOnly: boolean) {
+export function filteredRows(rows: GraphNode[], state: ReturnType<typeof workStateFilter>, openOnly: boolean, held: ReadonlyMap<string, string>) {
   if (openOnly) return rows.slice(0, GRAPH_MAX_PAGES * GRAPH_PAGE_SIZE);
   if (state === "all" || state === "open") return rows;
+  // Running: the page's `executions` name the attempt holding each task (X12); ended attempts don't count.
+  if (state === "running") return rows.filter(row => runningTask(row, held.get(row.id)));
   return rows.filter(row => row.task_state === state);
 }
 
@@ -26,7 +28,9 @@ function viewFilters(params: URLSearchParams) {
   const state = workStateFilter(params.get("state"));
   const view = workViewOf(params);
   const graph = view === "graph", gantt = view === "gantt";
-  return { q, state, graph, gantt, openOnly: state === "open" && !graph && !gantt };
+  const list = !graph && !gantt;
+  // Running tasks are active, so the Running chip reads open tasks only, like Open, then keeps the executing ones.
+  return { q, state, graph, gantt, openOnly: state === "open" && list, openRead: (state === "open" || state === "running") && list };
 }
 
 function taskRoot(root: string | null, selected: string | undefined, visible: GraphNode[]) {
@@ -40,16 +44,16 @@ function useInspectedTask({ project = "", id = "", gantt }: { project?: string; 
 
 export function useTaskWorkspaceModel({ project, detailProject = project, id }: WorkSpaceProps) {
   const [params, setParams] = useLatestSearchParams();
-  const { q, state, graph, gantt, openOnly } = viewFilters(params);
-  const query = useGraphList(gantt ? "" : project ?? "", "task", q, openOnly);
-  const { rows, mergeError } = mergedRows(query, openOnly);
+  const { q, state, graph, gantt, openOnly, openRead } = viewFilters(params);
+  const query = useGraphList(gantt ? "" : project ?? "", "task", q, openRead);
+  const { rows, mergeError } = mergedRows(query, openRead);
   // The attempt status per held task: an ended attempt that still holds the task reads as held, not running (P1-01).
   const held = new Map((query.data?.pages ?? []).flatMap(page => page.data.executions.map(e => [e.task_id, e.status] as const)));
   // The inspected task's work read (shared with the inspector, no extra request): its row follows AQ's `held`.
   const selectedWork = useInspectedTask({ project: detailProject, id, gantt });
   // Expand (spec 0004 §3): the inspector takes the full width; `?focus=1` keeps it linkable across reloads.
   const focused = !!id && params.get("focus") === "1";
-  const filtered = filteredRows(rows, state, openOnly);
+  const filtered = filteredRows(rows, state, openOnly, held);
   const search = params.toString() ? `?${params}` : "";
   const root = params.get("root");
   // With no selection the graph roots on the first loaded task, never a "pick one first" placeholder.

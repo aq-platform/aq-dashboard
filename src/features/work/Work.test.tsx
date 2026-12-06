@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import task from "../../../contracts/live/human-graph/examples/task.json";
 import bootstrap from "../../../contracts/proposed/bootstrap.json";
 import { handlersFor } from "../../mocks/handlers";
+import { SWARM_MOCKUP, swarmEnvelope } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
 const server=setupServer(...handlersFor("default"));
 beforeAll(()=>server.listen({onUnhandledFrame:"error"}));afterEach(()=>server.resetHandlers());afterAll(()=>server.close());
@@ -46,8 +47,8 @@ test("bare Work opens Gantt without the all-project List capability",async()=>{
  expect(screen.queryByRole("heading",{name:"Choose a project"})).toBeNull();
 });
 
-function enableAllProjects() {
-  const capabilities = [...bootstrap.data.capabilities,
+function enableAllProjects(...extra: string[]) {
+  const capabilities = [...bootstrap.data.capabilities, ...extra.map(name => ({ name, version: "1", enabled: true })),
     { name: "human.graph.read", version: "1", enabled: true },
     { name: "human.work.tasks.read", version: "1", enabled: true },
   ];
@@ -197,4 +198,48 @@ test("All projects opens on the gantt by default, not the list",async()=>{
  expect(await screen.findByRole("heading",{name:"Dependency tracks"})).toBeVisible();
  expect(screen.queryByRole("list",{name:"Tasks"})).toBeNull();
  expect(screen.getByRole("button",{name:"Gantt"})).toHaveAttribute("aria-pressed","true");
+});
+test("Running chip shows only tasks an attempt executes now; Active keeps every active task", async () => {
+  const { router } = renderApp(`/work${scope}&view=list&state=active`);
+  let list = await screen.findByRole("list", { name: "Tasks" });
+  expect(within(list).getByRole("link", { name: /Fixture: Approve recovery plan/ })).toBeVisible();
+  const chips = within(screen.getByRole("group", { name: "Task state" }));
+  expect(chips.getByRole("button", { name: "Active" })).toHaveAttribute("title", expect.stringMatching(/ready, queued/));
+  const running = chips.getByRole("button", { name: "Running" });
+  await userEvent.click(running);
+  expect(new URLSearchParams(router.state.location.search).get("state")).toBe("running");
+  expect(running).toHaveAttribute("aria-pressed", "true");
+  list = screen.getByRole("list", { name: "Tasks" });
+  await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+  expect(within(within(list).getByRole("link", { name: /Fixture: Replay reconciliation/ })).getByRole("img", { name: "Running" })).toBeVisible();
+  expect(within(list).queryByText("Fixture: Approve recovery plan")).toBeNull();
+});
+
+test("All projects Running lists the swarm's agents, not the active task stream", async () => {
+  enableAllProjects("swarm.read");
+  const reads: string[] = [];
+  server.events.on("request:start", ({ request }) => { reads.push(new URL(request.url).pathname); });
+  const project = { id: task.project.id, label: "Fixture project" };
+  const machine = SWARM_MOCKUP.machines[0]!, node = machine.nodes[0]!, template = node.agents[0]!;
+  const agent = (n: number, taskRow: { id: string; title: string } | null) => ({ ...template, project,
+    session_id: `00000000-0000-4000-8000-00000000060${n}`, attempt_id: `00000000-0000-4000-8000-00000000070${n}`, task: taskRow });
+  const executing = { id: task.data.id, title: "Executing task" };
+  // Two agents on one task count once; a hand-started agent with no task and a queued (waiting) task are not running.
+  const swarm = { ...SWARM_MOCKUP, machines: [{ ...machine, nodes: [{ ...node, agents: [agent(1, executing), agent(2, null), agent(3, executing)] }] }],
+    waiting: { ...SWARM_MOCKUP.waiting, agents: [{ ...SWARM_MOCKUP.waiting.agents[0]!, task: { id: "00000000-0000-4000-8000-000000000999", title: "Queued task" } }] } };
+  server.use(http.get("/api/v1/swarm", () => HttpResponse.json(swarmEnvelope(swarm))));
+  renderApp("/work?view=list&state=running");
+  const list = await screen.findByRole("list", { name: "Tasks" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+  expect(within(list).getByRole("link", { name: "Executing task, Fixture project, Running" })).toBeVisible();
+  expect(screen.queryByText("Queued task")).toBeNull();
+  expect(screen.getByRole("heading", { name: "1 task running" })).toBeVisible();
+  expect(reads).not.toContain("/api/human/work/tasks");
+  server.events.removeAllListeners();
+});
+
+test("All projects Running says so when the server offers no swarm read", async () => {
+  enableAllProjects();
+  renderApp("/work?view=list&state=running");
+  expect(await screen.findByText("Running tasks come from the swarm read, which this server does not offer.")).toBeVisible();
 });
