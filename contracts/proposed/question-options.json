@@ -1,0 +1,73 @@
+{
+  "status": "PROPOSED for aq-server task 562a70cc; not a published server contract",
+  "open_linked": {
+    "api_version": "question-inbox-1",
+    "server_time_ms": 1000000,
+    "next_cursor": null,
+    "items": [
+      {
+        "kind": "question",
+        "decision_id": "6f1c2a64-7b0e-4d4f-9b51-3c2f8e0a9d11",
+        "decision_revision": "1",
+        "state": "pending",
+        "project_id": "00000000-0000-0000-0000-000000000001",
+        "workspace_id": "00000000-0000-0000-0000-000000000002",
+        "task_id": "00000000-0000-0000-0000-000000000003",
+        "task_title": "Marketplace CP3",
+        "question": "The checkpoint branch diverged from main. How should this change be delivered?",
+        "asked_at_ms": 1000000,
+        "expires_at_ms": 2593000000,
+        "answer": null,
+        "answered_at_ms": null,
+        "delivery": null,
+        "options": [
+          { "option_id": "restore_branch", "label": "Restore branch" },
+          { "option_id": "publish_new_branch", "label": "Publish on a new branch" },
+          { "option_id": "drop_change", "label": "Drop change" }
+        ],
+        "selected_option_id": null,
+        "result": {
+          "result_id": "00000000-0000-4000-8000-000000000030",
+          "revision": "1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+        }
+      }
+    ]
+  },
+  "answered_detail": {
+    "api_version": "question-inbox-1",
+    "server_time_ms": 1002000,
+    "item": {
+      "kind": "question",
+      "decision_id": "6f1c2a64-7b0e-4d4f-9b51-3c2f8e0a9d11",
+      "decision_revision": "2",
+      "state": "answered",
+      "project_id": "00000000-0000-0000-0000-000000000001",
+      "workspace_id": "00000000-0000-0000-0000-000000000002",
+      "task_id": "00000000-0000-0000-0000-000000000003",
+      "task_title": "Marketplace CP3",
+      "question": "The checkpoint branch diverged from main. How should this change be delivered?",
+      "asked_at_ms": 1000000,
+      "expires_at_ms": 2593000000,
+      "answer": "Publish on a new branch",
+      "answered_at_ms": 1001000,
+      "delivery": { "kind": "wait" },
+      "options": [
+        { "option_id": "restore_branch", "label": "Restore branch" },
+        { "option_id": "publish_new_branch", "label": "Publish on a new branch" },
+        { "option_id": "drop_change", "label": "Drop change" }
+      ],
+      "selected_option_id": "publish_new_branch",
+      "result": {
+        "result_id": "00000000-0000-4000-8000-000000000030",
+        "revision": "1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+      }
+    }
+  },
+  "choice_request": {
+    "operation_id": "0b8e4f0e-2b55-4c8e-9a43-5d1f7c6e2a90",
+    "kind": "question.answer",
+    "subject": { "type": "decision", "id": "6f1c2a64-7b0e-4d4f-9b51-3c2f8e0a9d11", "revision": "1" },
+    "expected_versions": { "decision": "1" },
+    "payload": { "operation_id": "0b8e4f0e-2b55-4c8e-9a43-5d1f7c6e2a90", "expected_revision": "1", "option_id": "publish_new_branch" }
+  }
+}
