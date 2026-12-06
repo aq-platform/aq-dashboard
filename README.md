@@ -35,6 +35,7 @@ AQ_DAEMON_URL=http://127.0.0.1:8080 pnpm dev  # same-origin proxy to a local AQ 
 pnpm test              # unit/component tests (Vitest)
 pnpm exec playwright install --with-deps chromium  # browser setup for Playwright
 pnpm test:e2e          # Playwright responsive + axe checks against the mock harness
+pnpm test:e2e --shard=1/2  # one CI shard; the required check runs both and scripts/check-e2e-shards.mjs
 pnpm typecheck
 pnpm build             # static bundle in dist/, then fails if mock code or fixtures leaked
 ```
