@@ -112,6 +112,8 @@ function summary({ ok, problems, rows, expectedTotal, ranTotal }) {
     "",
     `${ranTotal} of ${expectedTotal} listed tests reported.`,
     "",
+    `Reported Playwright time: ${(rows.reduce((seconds, row) => seconds + row.seconds, 0) / 60).toFixed(2)} runner-minutes (excludes job setup, artifact transfer and this gate).`,
+    "",
     "| Shard | Tests | Passed | Skipped | Failed | Playwright seconds |",
     "| --- | ---: | ---: | ---: | ---: | ---: |",
     ...rows.map((row) => `| ${row.ok ? "" : "❌ "}${row.shard} | ${row.total} | ${row.passed} | ${row.skipped} | ${row.failed} | ${row.seconds} |`),

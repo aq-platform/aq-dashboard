@@ -141,6 +141,7 @@ test("CLI exits non-zero, and zero only for a complete green set", () => {
   const green = spawnSync(process.execPath, [script, "--dir", artifacts(passingShards()), "--shards", "2", "--needs-result", "success"], { encoding: "utf8" });
   assert.equal(green.status, 0, green.stdout + green.stderr);
   assert.match(green.stdout, /4 of 4 listed tests reported/);
+  assert.match(green.stdout, /0\.03 runner-minutes \(excludes job setup, artifact transfer and this gate\)/);
   const missing = spawnSync(process.execPath, [script, "--dir", artifacts([passingShards()[0]]), "--shards", "2", "--needs-result", "success"], { encoding: "utf8" });
   assert.equal(missing.status, 1);
   const badArgs = spawnSync(process.execPath, [script, "--dir", artifacts(passingShards())], { encoding: "utf8" });
