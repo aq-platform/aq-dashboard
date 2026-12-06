@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { MessageCircleQuestion, MessageSquare } from "lucide-react";
 import { answerResult, questionFailure, type Outcome } from "./questionAnswerState";
 import { ApiError } from "../../api/client";
-import { isQuestionExpired, MAX_ANSWER_BYTES, QUESTIONS_ANSWER, type QuestionSummary } from "../../api/adapters/questions";
+import { isQuestionExpired, MAX_ANSWER_BYTES, QUESTIONS_ANSWER, type QuestionOption, type QuestionSummary } from "../../api/adapters/questions";
 import type { CapabilityState } from "../../api/adapters/bootstrap";
 import { useDecisionClock, useDecisionTask, expiresLabel, useRefusedRefresh } from "./decisionHooks";
 import { useSession } from "../../app/session";
@@ -13,7 +13,7 @@ import { ActionButton, Panel } from "../../components/layout/Workspace";
 import { formatAge, formatUntil } from "../../components/time/relative";
 import { actionRequest, type FrozenAction } from "../actions/actionClient";
 import { CopyValue, ShortId, shortId } from "./DecisionContext";
-import { freezeQuestionAnswer } from "./questionAnswer";
+import { freezeQuestionAnswer, freezeQuestionChoice } from "./questionAnswer";
 import contextStyles from "./DecisionContext.module.css";
 import styles from "./QuestionDetail.module.css";
 
@@ -62,14 +62,29 @@ export function QuestionPanel({ question: q, serverTime, updatedAt, children }: 
     </header>
     <h3 className={styles.section}>Question</h3>
     <blockquote className={styles.question} data-question-text="">{q.question}</blockquote>
-    {q.answer !== null && <>
-      <h3 className={styles.section}>Your answer</h3>
-      <blockquote className={styles.answer} data-question-answer="">{q.answer}</blockquote>
-      {q.delivery && <p className={styles.meta}>{DELIVERY[q.delivery.kind]}</p>}
-    </>}
-    <p className={styles.meta}><Link className={contextStyles.link} to={task.work}>Open the task in Work</Link></p>
+    <RecordedAnswer question={q} />
+    <p className={styles.meta}><Link className={contextStyles.link} to={task.work}>Open the task in Work</Link>
+      {q.result && <> · <Link className={contextStyles.link} to={resultRevisionLink(q)}>Open the linked result revision</Link></>}</p>
     {children}
   </section>;
+}
+
+/** The exact Results revision the server links this question to. */
+export function resultRevisionLink(q: QuestionSummary) {
+  const link = q.result!;
+  return { pathname: `/results/${link.resultId}/revisions/${link.revision}`, search: new URLSearchParams({ scope: `project:${q.projectId}` }).toString() };
+}
+
+/** The recorded answer: the chosen creator-defined choice (by its id) or the legacy free text, with its delivery. */
+export function RecordedAnswer({ question: q }: { question: QuestionSummary }) {
+  if (q.answer === null) return null;
+  const choice = q.options?.find(o => o.id === q.selectedOptionId);
+  return <>
+    <h3 className={styles.section}>{choice ? "Your choice" : "Your answer"}</h3>
+    <blockquote className={styles.answer} data-question-answer="" data-selected-option-id={choice?.id}>{choice ? choice.label : q.answer}</blockquote>
+    {choice && <p className={styles.meta} data-question-choice-confirmed="">Confirmed by AQ · choice ID <code>{choice.id}</code></p>}
+    {q.delivery && <p className={styles.meta}>{DELIVERY[q.delivery.kind]}</p>}
+  </>;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -99,40 +114,26 @@ export function QuestionContext({ question: q, serverTime, updatedAt, className 
 }
 
 
-/**
- * Answer bar for one pending question. The answer binds the shown decision revision; a
- * pending or unknown outcome keeps the exact request for a status check or identical
- * retry, and a refusal keeps the draft until a deliberate refresh releases it.
- */
-export function QuestionAnswer({ question: q, serverTime, updatedAt, refreshes, onRefresh, onRecorded }: {
-  question: QuestionSummary; serverTime: number; updatedAt: number;
-  /** Count of completed deliberate refreshes of this question. */
-  refreshes: number; onRefresh(): Promise<unknown>; onRecorded(): void;
-}) {
+function useAnswerFlow({ question: q, serverTime, updatedAt, refreshes, onRefresh, onRecorded }: AnswerProps) {
   const { reportAccessDenied, reportIncompatible } = useSession();
   const capability = useAnswerCapability();
-  const [text, setText] = useState(""); const [status, setStatus] = useState(""); const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(""); const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const frozen = useRef<FrozenAction | null>(null);
-  const fieldId = useId(), metaId = useId();
+  const inFlight = useRef(false);
   const now = useDecisionClock(serverTime, updatedAt);
   const expired = now !== null && isQuestionExpired(q, Date.parse(now));
   const reason = !capability.enabled ? capability.reason : expired ? EXPIRED_REASON : null;
 
   useRefusedRefresh(refreshes, outcome === "refused", () => {
-    frozen.current = null; setOutcome(null); setStatus("Question refreshed. Review it, then answer again. Your answer is preserved.");
+    frozen.current = null; setChosen(null); setOutcome(null);
+    setStatus(q.options ? "Question refreshed. Review it, then choose again." : "Question refreshed. Review it, then answer again. Your answer is preserved.");
   });
 
   function showResult(result: ReturnType<typeof answerResult>) {
     setOutcome(result.outcome);
     setStatus(result.message);
-  }
-
-  function frozenAnswer() {
-    if (frozen.current) return frozen.current;
-    try { frozen.current = freezeQuestionAnswer(q, text); }
-    catch (error) { setStatus(error instanceof Error ? error.message : "Review the answer."); }
-    return frozen.current;
   }
 
   function showFailure(error: unknown, lookup: boolean) {
@@ -142,18 +143,21 @@ export function QuestionAnswer({ question: q, serverTime, updatedAt, refreshes, 
     showResult(result);
   }
 
-  async function send(lookup = false) {
-    if (busy || reason) return;
-    const intent = frozenAnswer();
-    if (!intent) return;
-    setBusy(true); setStatus(lookup ? "Checking the answer…" : "Sending answer…");
+  /** Freezes the request once (`make`), then sends or looks up exactly those bytes. */
+  async function send(make: () => FrozenAction, lookup = false) {
+    if (inFlight.current || reason) return;
+    if (!frozen.current) {
+      try { frozen.current = make(); }
+      catch (error) { setStatus(error instanceof Error ? error.message : "Review the answer."); return; }
+    }
+    inFlight.current = true; setBusy(true); setStatus(lookup ? "Checking the answer…" : q.options ? "Recording your choice…" : "Sending answer…");
     try {
-      const op = await actionRequest(intent, lookup);
+      const op = await actionRequest(frozen.current, lookup);
       showResult(answerResult(op.disposition));
       if (op.disposition === "confirmed") onRecorded();
     } catch (error) {
       showFailure(error, lookup);
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   }
 
   async function refresh() {
@@ -161,29 +165,85 @@ export function QuestionAnswer({ question: q, serverTime, updatedAt, refreshes, 
     try { await onRefresh(); } finally { setBusy(false); }
   }
 
+  return { status, busy, outcome, reason, chosen, setChosen, frozen: frozen.current, send, refresh };
+}
+
+type AnswerProps = {
+  question: QuestionSummary; serverTime: number; updatedAt: number;
+  /** Count of completed deliberate refreshes of this question. */
+  refreshes: number; onRefresh(): Promise<unknown>; onRecorded(): void;
+};
+type Flow = ReturnType<typeof useAnswerFlow>;
+
+/**
+ * Answer bar for one pending question. A question with creator-defined choices shows one
+ * button per choice in the creator's order, and one click records that choice; a legacy
+ * question keeps the free-text answer. Either answer binds the shown decision revision; a
+ * pending or unknown outcome keeps the exact request for a status check or identical
+ * retry, and a refusal keeps the draft until a deliberate refresh releases it.
+ */
+export function QuestionAnswer(props: AnswerProps) {
+  const q = props.question;
+  const flow = useAnswerFlow(props);
   // Once answered the question panel shows the recorded answer; only a fresh outcome remains here.
-  if (q.state !== "pending") return status ? <p role="status" className={styles.bar}>{status}</p> : null;
-  const locked = busy || frozen.current !== null;
+  if (q.state !== "pending") return flow.status ? <p role="status" className={styles.bar}>{flow.status}</p> : null;
+  return q.options ? <ChoiceAnswer question={q} options={q.options} flow={flow} /> : <TextAnswer question={q} flow={flow} />;
+}
+
+function AnswerStatus({ id, flow, warning, children }: { id: string; flow: Flow; warning?: string; children: ReactNode }) {
+  return <div className={styles.status}>
+    <p id={id} className={styles.meta}>{children}</p>
+    {flow.reason && <p className={styles.reason}>{flow.reason}</p>}
+    {warning && <p className={styles.reason}>{warning}</p>}
+    {flow.status && <p role="status" className={styles.meta}>{flow.status}</p>}
+  </div>;
+}
+
+function RecoveryButtons({ flow, make, retry }: { flow: Flow; make: () => FrozenAction; retry: string }) {
+  const { busy, outcome } = flow;
+  if (outcome === "unknown") return <>
+    <ActionButton disabled={busy} onClick={() => void flow.send(make, true)}>Check status</ActionButton>
+    <ActionButton disabled={busy} onClick={() => void flow.send(make)}>{retry}</ActionButton>
+  </>;
+  return outcome === "refused" ? <ActionButton disabled={busy} onClick={() => void flow.refresh()}>Refresh question</ActionButton> : null;
+}
+
+/** Creator-defined choices as buttons, in the creator's order; one click records that choice. */
+function ChoiceAnswer({ question: q, options, flow }: { question: QuestionSummary; options: QuestionOption[]; flow: Flow }) {
+  const metaId = useId();
+  const locked = flow.busy || flow.frozen !== null;
+  const make = () => freezeQuestionChoice(q, flow.chosen ?? "");
+  return <section className={styles.bar} aria-label="Your answer" data-question-answer-bar="" data-question-choices="">
+    {!flow.reason && <div role="group" aria-label="Choices" aria-describedby={metaId} className={styles.choices}>
+      {options.map(o => <ActionButton key={o.id} className={styles.choice} data-option-id={o.id} aria-pressed={flow.chosen === o.id} disabled={locked}
+        onClick={() => { flow.setChosen(o.id); void flow.send(() => freezeQuestionChoice(q, o.id)); }}>{o.label}</ActionButton>)}
+    </div>}
+    <div className={styles.row}>
+      <AnswerStatus id={metaId} flow={flow}>One click records your choice for decision {shortId(q.decisionId)} at revision {q.revision}.</AnswerStatus>
+      {!flow.reason && <div className={styles.buttons}><RecoveryButtons flow={flow} make={make} retry="Retry same choice" /></div>}
+    </div>
+  </section>;
+}
+
+/** The legacy free-text answer for a question without creator-defined choices. */
+function TextAnswer({ question: q, flow }: { question: QuestionSummary; flow: Flow }) {
+  const [text, setText] = useState("");
+  const fieldId = useId(), metaId = useId();
+  const locked = flow.busy || flow.frozen !== null;
   const tooLong = new TextEncoder().encode(text.trim()).length > MAX_ANSWER_BYTES;
+  const make = () => freezeQuestionAnswer(q, text);
   return <section className={styles.bar} aria-label="Your answer" data-question-answer-bar="">
-    {!reason && <div className={styles.field}>
+    {!flow.reason && <div className={styles.field}>
       <Icon icon={MessageSquare} size={20} className={styles.fieldIcon} />
       <textarea id={fieldId} className={styles.input} aria-label="Answer" aria-describedby={metaId} placeholder="Write your answer…" rows={3}
         value={text} disabled={locked} onChange={e => setText(e.target.value)} />
     </div>}
     <div className={styles.row}>
-      <div className={styles.status}>
-        <p id={metaId} className={styles.meta}>Answer applies only to decision {shortId(q.decisionId)} at revision {q.revision}.</p>
-        {reason && <p className={styles.reason}>{reason}</p>}
-        {tooLong && <p className={styles.reason}>Shorten the answer to at most {MAX_ANSWER_BYTES.toLocaleString("en-US")} bytes.</p>}
-        {status && <p role="status" className={styles.meta}>{status}</p>}
-      </div>
-      {!reason && <div className={styles.buttons}>
-        {!frozen.current ? <ActionButton className={styles.primary} disabled={busy || !text.trim() || tooLong} onClick={() => void send()}>Send answer</ActionButton>
-          : outcome === "unknown" ? <>
-            <ActionButton disabled={busy} onClick={() => void send(true)}>Check status</ActionButton>
-            <ActionButton disabled={busy} onClick={() => void send()}>Retry same answer</ActionButton>
-          </> : outcome === "refused" && <ActionButton disabled={busy} onClick={() => void refresh()}>Refresh question</ActionButton>}
+      <AnswerStatus id={metaId} flow={flow} warning={tooLong ? `Shorten the answer to at most ${MAX_ANSWER_BYTES.toLocaleString("en-US")} bytes.` : undefined}>
+        Answer applies only to decision {shortId(q.decisionId)} at revision {q.revision}.</AnswerStatus>
+      {!flow.reason && <div className={styles.buttons}>
+        {!flow.frozen ? <ActionButton className={styles.primary} disabled={flow.busy || !text.trim() || tooLong} onClick={() => void flow.send(make)}>Send answer</ActionButton>
+          : <RecoveryButtons flow={flow} make={make} retry="Retry same answer" />}
       </div>}
     </div>
   </section>;

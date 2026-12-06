@@ -9,17 +9,36 @@ import { canonicalUuid, timestampMs, ContractError, isRecord } from "./contract"
 export const QUESTIONS_ROOT = "/api/questions/decisions";
 export const QUESTIONS_READ = "questions.read";
 export const QUESTIONS_ANSWER = "questions.answer";
+/**
+ * PROPOSED (contracts/proposed/question-options.md, aq-server task 562a70cc): the question
+ * list accepts `result_id` + `result_revision` and returns only questions the server links to
+ * that exact result revision. Without it the Results page falls back to a link to Decisions.
+ */
+export const QUESTIONS_RESULT_LINK = "questions.result_link";
+/** Bounds of a creator-defined choice set (proposed). */
+export const MAX_OPTIONS = 10;
+const MAX_OPTION_LABEL_BYTES = 200;
+const OPTION_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 /** Server limit on one answer (`MAX_ANSWER_BYTES`, UTF-8 bytes). */
 export const MAX_ANSWER_BYTES = 16_000;
 const MAX_QUESTION_BYTES = 4096;
 const MAX_TITLE_BYTES = 4096;
 
+/** One creator-defined choice; the array order is the creator's display order. */
+export type QuestionOption = { id: string; label: string };
+/** The exact result revision the server links this question to. */
+export type QuestionResultLink = { resultId: string; revision: string };
 export type QuestionDelivery = { kind: "wait" } | { kind: "task_mail"; messageId: string };
 export type QuestionSummary = {
   decisionId: string; revision: string; state: "pending" | "answered";
   projectId: string; workspaceId: string; taskId: string; taskTitle: string | null;
   question: string; askedAt: number; expires: number;
   answer: string | null; answeredAt: number | null; delivery: QuestionDelivery | null;
+  /** Creator-defined choices in display order; null for a legacy free-text question. */
+  options: QuestionOption[] | null;
+  /** The recorded choice of an answered choice question; null otherwise. */
+  selectedOptionId: string | null;
+  result: QuestionResultLink | null;
 };
 export type QuestionPage = { items: QuestionSummary[]; cursor: string | null; serverTime: number };
 export type QuestionRead = { item: QuestionSummary; serverTime: number };
@@ -55,6 +74,33 @@ function taskTitle(value: unknown): string | null {
   return value.trim() ? value : null;
 }
 
+function options(value: unknown): QuestionOption[] | null {
+  if (value == null) return null;
+  ensure(Array.isArray(value) && value.length >= 2 && value.length <= MAX_OPTIONS);
+  const list = value.map(o => {
+    ensure(isRecord(o) && Object.keys(o).length === 2 && typeof o.option_id === "string" && OPTION_ID.test(o.option_id));
+    ensure(prose(o.label, MAX_OPTION_LABEL_BYTES));
+    return { id: o.option_id, label: o.label };
+  });
+  ensure(new Set(list.map(o => o.id)).size === list.length);
+  ensure(new Set(list.map(o => o.label.trim().toLowerCase())).size === list.length);
+  return list;
+}
+
+function selection(v: Record<string, unknown>, choices: QuestionOption[] | null): string | null {
+  const selected = v.selected_option_id;
+  if (v.state === "pending" || !choices) { ensure(selected == null); return null; }
+  // An answered choice question records exactly one of its own choices.
+  ensure(typeof selected === "string" && choices.some(o => o.id === selected));
+  return selected;
+}
+
+function resultLink(value: unknown): QuestionResultLink | null {
+  if (value == null) return null;
+  ensure(isRecord(value) && canonicalUuid(value.result_id) && typeof value.revision === "string" && /^[0-9a-f]{64}$/.test(value.revision));
+  return { resultId: value.result_id, revision: value.revision };
+}
+
 function question(v: unknown): QuestionSummary {
   ensure(isRecord(v) && v.kind === "question");
   ensure(canonicalUuid(v.decision_id) && revision(v.decision_revision));
@@ -69,7 +115,13 @@ function question(v: unknown): QuestionSummary {
     taskTitle: taskTitle(v.task_title),
     question: v.question, askedAt: v.asked_at_ms, expires: v.expires_at_ms,
     ...answerFields(v),
+    ...choiceFields(v),
   };
+}
+
+function choiceFields(v: Record<string, unknown>): Pick<QuestionSummary, "options" | "selectedOptionId" | "result"> {
+  const choices = options(v.options);
+  return { options: choices, selectedOptionId: selection(v, choices), result: resultLink(v.result) };
 }
 
 function validCursor(value: unknown): value is string | null {
@@ -80,13 +132,15 @@ function questionHeader(raw: unknown): asserts raw is Record<string, unknown> & 
   ensure(isRecord(raw) && raw.api_version === "question-inbox-1" && timestampMs(raw.server_time_ms));
 }
 
-export function adaptQuestions(raw: unknown, open: boolean, project?: string): QuestionPage {
+export function adaptQuestions(raw: unknown, open: boolean, project?: string, link?: QuestionResultLink): QuestionPage {
   questionHeader(raw);
   ensure(Array.isArray(raw.items) && raw.items.length <= 50);
   ensure(validCursor(raw.next_cursor));
   const items = raw.items.map(question);
   ensure(new Set(items.map(i => i.decisionId)).size === items.length);
   ensure(items.every(i => (i.state === "pending") === open && (!project || i.projectId === project)));
+  // A linked read must return only questions linked to that exact revision; anything else is not a binding.
+  ensure(!link || items.every(i => i.result?.resultId === link.resultId && i.result.revision === link.revision));
   return { items, cursor: raw.next_cursor, serverTime: raw.server_time_ms };
 }
 

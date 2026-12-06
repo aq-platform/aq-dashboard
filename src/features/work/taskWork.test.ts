@@ -8,7 +8,8 @@ import commentDelete from "../../../contracts/live/dashboard-actions/fixtures/re
 import { adaptGraphNeighborhood, adaptGraphPage } from "../../api/adapters/humanGraph";
 import { adaptTaskComments, adaptTaskHistory, adaptTaskSummary, adaptTaskWork, commentProblem } from "./taskWork";
 import { freezeComment } from "./inspector/commentActions";
-import { listStatus } from "./labels";
+import { listStatus, runningTask } from "./labels";
+import { filteredRows } from "./useTaskWorkspaceModel";
 import { statusReason } from "./inspector/TaskStatus";
 
 const project = task.project.id, id = task.data.id;
@@ -262,4 +263,19 @@ test("ran_with from a launch record with an empty value is read, not a fault tha
   const history = adaptTaskHistory(env({ task_id: id, items: [], next_cursor: null, attempts: [{ attempt_id: uuid(30), session_id: uuid(31), holds_task: true, status: "granted", ran_with: ran }], attempts_truncated: false }), project, id).data;
   expect(history.attempts[0]!.ran_with).toEqual(ran);
   expect(() => adaptTaskWork(work([], { execution: { ...execution, ran_with: { ...ran, model: 5 } } }), project, id)).toThrow();
+});
+
+test("Running filter keeps only tasks an unended attempt executes (ready, held-by-finished and closed tasks excluded)", () => {
+  const row = (n: number, task_state: string) => ({ ...task.data, id: uuid(n), task_state }) as Parameters<typeof filteredRows>[0][number];
+  const ready = row(1, "active"), granted = row(2, "active"), started = row(3, "active"), finished = row(4, "active");
+  const completed = row(5, "completed"), canceled = row(6, "canceled"), draft = row(7, "draft");
+  const held = new Map([[granted.id, "granted"], [started.id, "running"], [finished.id, "finished"], [completed.id, "finished"], [canceled.id, "cancelled"]]);
+  const rows = [ready, granted, started, finished, completed, canceled, draft];
+  expect(filteredRows(rows, "running", false, held).map(r => r.id)).toEqual([granted.id, started.id]);
+  // Active keeps its lifecycle meaning: ready/queued, held and running tasks alike.
+  expect(filteredRows(rows, "active", false, held).map(r => r.id)).toEqual([ready.id, granted.id, started.id, finished.id]);
+  expect(runningTask({ task_state: "active" }, undefined)).toBe(false);
+  expect(runningTask({ task_state: "active" }, "declined")).toBe(false);
+  expect(runningTask({ task_state: "completed" }, "running")).toBe(false);
+  expect(runningTask({ task_state: "active" }, "granted")).toBe(true);
 });
