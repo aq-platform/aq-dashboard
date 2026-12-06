@@ -1,0 +1,8 @@
+{
+  "schema_version": 2,
+  "contract": "human-provider-accounts-2",
+  "source": "startup_configuration",
+  "server_time_ms": 1764972000000,
+  "revision": null,
+  "accounts": []
+}

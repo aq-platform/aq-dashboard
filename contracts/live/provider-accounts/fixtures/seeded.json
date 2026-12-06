@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "contract": "human-provider-accounts-2",
+  "source": "startup_configuration",
+  "server_time_ms": 1764972000000,
+  "revision": 12,
+  "accounts": [
+    {
+      "provider": "anthropic",
+      "account_reference": "research",
+      "enabled": true,
+      "provisionable": true,
+      "credential_profiles": 1,
+      "profiles": [
+        {
+          "credential": "profile@1",
+          "id": "profile",
+          "version": "1",
+          "revision": 1,
+          "enabled": true,
+          "provisionable": true,
+          "needs_reload": false
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "account_reference": "team",
+      "enabled": true,
+      "provisionable": false,
+      "credential_profiles": 2,
+      "login_state": {
+        "state": "needs_reload",
+        "reason": "invalid_grant",
+        "since_ms": 1764971000000
+      },
+      "profiles": [
+        {
+          "credential": "profile@1",
+          "id": "profile",
+          "version": "1",
+          "revision": 1,
+          "enabled": true,
+          "provisionable": false,
+          "needs_reload": true,
+          "rejection": {
+            "reason": "invalid_grant",
+            "since_ms": 1764971000000
+          }
+        },
+        {
+          "credential": "second@1",
+          "id": "second",
+          "version": "1",
+          "revision": 1,
+          "enabled": true,
+          "provisionable": true,
+          "needs_reload": false
+        }
+      ]
+    }
+  ]
+}

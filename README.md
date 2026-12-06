@@ -62,4 +62,10 @@ AQ_LIVE_URL=http://127.0.0.1:8080 pnpm test:live tests/live/framework.spec.ts
 
 This selected file checks live identity, capabilities, Overview/Agents/Settings navigation, worker reads, direct refresh, API/asset error handling, visible session details and saved project bindings without API mocks. The session case skips when no sessions are visible. The full `pnpm test:live` suite includes additional capability checks and optional mutation/terminal tests that require explicitly configured disposable resources; the selected framework smoke does not run those tests.
 
+Before switching an installation to a new bundle, and again after the switch, run the read-only [release preflight](docs/release-preflight.md): it loads the candidate (or live) bundle in a browser against the target's real API and checks Overview, provider settings and a configured result. The tag release workflow runs it before publishing.
+
+```sh
+pnpm release:preflight --target https://aq.example --bundle dist --result <result id>/<revision>
+```
+
 [D05](docs/evidence/d05-live-framework.md) retains the initial live connection qualification, including its source/bundle pins and development fixture limits. It is historical evidence, not a claim about the current deployment. Live and mock browser runs use separate output directories.
