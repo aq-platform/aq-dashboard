@@ -17,6 +17,34 @@ function fixtures(enabled=true) {
  http.get("/api/v1/results/:id/revisions/:revision/comments",()=>HttpResponse.json(feedbackEnvelope({items:[feedbackComment()],next_cursor:null},project))),
  http.get(`/api/human/projects/${project}/tasks`,()=>HttpResponse.json({...graphEnvelope({items:[],next_cursor:null}),project:{...graphEnvelope(null).project,id:project}})));
 }
+test.each(["missing","ambiguous","superseded"])("an exact revision with %s linkage uses Decisions",async(linkage)=>{
+ fixtures();
+ const item={...detail,result:{...detail.result,current_revision:linkage==="superseded"?"b".repeat(64):detail.revision.revision},revision:{...detail.revision,summary:linkage==="missing"?detail.revision.summary:`Looks good to me! Question: https://example.org/decisions/${feedbackId(91)}?kind=question`}};
+ let questionReads=0,answers=0;
+ server.use(http.get("/api/v1/results/:id/revisions/:revision",()=>HttpResponse.json(feedbackEnvelope(item))),
+ http.get("/api/questions/decisions",()=>{questionReads++;return HttpResponse.error();}),
+ http.post("/api/v1/actions",()=>{answers++;return HttpResponse.error();}));
+ renderApp(`/results/${detail.result.id}/revisions/${detail.revision.revision}`);
+ const card=await screen.findByRole("article",{name:`Result ${detail.result.id}`});
+ expect(within(card).getByText(/This revision has no verified question link/)).toBeVisible();
+ expect(within(card).getByRole("link",{name:/^Decisions$/})).toHaveAttribute("href",`/decisions?scope=project%3A${project}`);
+ expect(screen.queryByRole("button",{name:"Send answer"})).toBeNull();
+ expect(questionReads).toBe(0);expect(answers).toBe(0);
+});
+test("posting positive feedback on an exact revision sends only a comment",async()=>{
+ fixtures();let writes=0,answers=0;
+ server.use(http.post("/api/v1/results/:id/revisions/:revision/comments",async({request})=>{
+  const body=await request.json() as {operation_id:string;body:string};
+  expect(body.body).toBe("Looks good to me!");writes++;
+  return HttpResponse.json(feedbackOperation(body.operation_id));
+ }),http.post("/api/v1/actions",()=>{answers++;return HttpResponse.error();}));
+ renderApp(`/results/${detail.result.id}/revisions/${detail.revision.revision}`);
+ const discussion=await screen.findByRole("complementary",{name:"Discussion"});
+ await userEvent.type(within(discussion).getByRole("textbox",{name:"Comment"}),"Looks good to me!");
+ await userEvent.click(within(discussion).getByRole("button",{name:"Post comment"}));
+ await waitFor(()=>expect(within(discussion).getByRole("textbox",{name:"Comment"})).toHaveValue(""));
+ expect(writes).toBe(1);expect(answers).toBe(0);
+});
 test("disabled results capability makes no data request",async()=>{
  fixtures(false);let calls=0;server.use(http.get("/api/v1/results",()=>{calls++;return HttpResponse.json(feedbackEnvelope({items:[]}));}));renderApp("/results");await screen.findByText("Results require Owner access");expect(calls).toBe(0);
 });

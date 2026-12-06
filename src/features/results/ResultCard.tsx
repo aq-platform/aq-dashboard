@@ -49,6 +49,11 @@ export function ResultCard({
       </p>
       <CardMedia detail={detail} />
       <ResultContext detail={detail} />
+      {resultId && revision && <p className={styles.meta}>
+        Comments are feedback. To answer a checkpoint question, open{" "}
+        <Link to={{ pathname: "/decisions", search: scopeSearch({ kind: "project", project_id: detail.result.project_id }) }}>Decisions</Link>.
+        {" "}This revision has no verified question link.
+      </p>}
       {resultId && revision && <ResultMediaUpload binding={mediaBinding(detail)} />}
       <CardFooter detail={detail} selected={selected} openComments={openComments} />
     </article>

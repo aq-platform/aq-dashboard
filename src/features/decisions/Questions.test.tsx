@@ -87,6 +87,37 @@ test("a pending question shows in the inbox; answering submits question.answer a
   expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull();
 });
 
+test("a pending answer becomes answered only after confirmation and survives a fresh read", async () => {
+  setup(); let recorded = false, posts = 0, operationId = "";
+  const answer = "Looks good to me!";
+  server.use(
+    http.get("/api/questions/decisions", () => HttpResponse.json(page(recorded ? [] : [QUESTION]))),
+    http.get(`/api/questions/decisions/${ID}`, () => HttpResponse.json(detail(recorded ? answeredItem(answer) : QUESTION))),
+    http.post("/api/v1/actions", async ({ request }) => {
+      const body = await request.json() as { operation_id: string };
+      posts++; operationId = body.operation_id;
+      return HttpResponse.json(operation(body, "pending"));
+    }),
+    http.get("/api/v1/operations/:id", ({ params }) => {
+      expect(params.id).toBe(operationId); recorded = true;
+      return HttpResponse.json(operation({ operation_id: operationId }));
+    }),
+  );
+  const app = renderApp(`/decisions/${ID}?kind=question`);
+  await userEvent.type(await screen.findByRole("textbox", { name: "Answer" }), answer);
+  await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+  await screen.findByText(/The answer is not confirmed yet/);
+  expect(screen.getByText("Awaiting your answer")).toBeVisible();
+  expect(screen.queryByText(answer, { selector: "blockquote" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Check status" }));
+  expect(await screen.findByText(answer, { selector: "blockquote" })).toBeVisible();
+  app.unmount(); app.router.dispose(); app.queryClient.clear();
+  renderApp(`/decisions/${ID}?kind=question`);
+  expect(await screen.findByText(answer, { selector: "blockquote" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Answer" })).toBeNull();
+  expect(posts).toBe(1);
+});
+
 test("a stale revision keeps the draft and offers a deliberate refresh", async () => {
   setup(); const sent: { operation_id: string }[] = [];
   server.use(http.get("/api/questions/decisions", () => HttpResponse.json(page([QUESTION]))), http.get(`/api/questions/decisions/${ID}`, () => HttpResponse.json(detail(QUESTION))),
