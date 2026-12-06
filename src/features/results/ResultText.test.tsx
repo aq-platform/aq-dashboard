@@ -34,3 +34,26 @@ test.each([
   expect(container.textContent).toBe(text);
   expect(screen.queryByRole("link")).toBeNull();
 });
+
+test("Markdown links open their exact destination with the literal label, keeping adjacent punctuation", () => {
+  const url = "http://localhost:3123/test-accounts";
+  const nested = "https://preview.example.org/path_(demo)?a=1#top";
+  const text = `Preview: [${url}](${url}). Or ([Test accounts **now**](${url})), [demo](${nested})!\nPlain ${url}, done.`;
+  const { container } = render(<ResultText text={text} />);
+  expect(container.textContent).toBe(`Preview: ${url}. Or (Test accounts **now**), demo!\nPlain ${url}, done.`);
+  const links = screen.getAllByRole("link");
+  expect(links.map(a => [a.textContent, a.getAttribute("href")])).toEqual([
+    [url, url], ["Test accounts **now**", url], ["demo", nested], [url, url],
+  ]);
+  for (const link of links) expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  expect(container.querySelector("strong")).toBeNull();
+});
+
+test.each([
+  "[x](javascript:alert(1))", "[x](ftp://preview.example.org/path)", "[x](https:///preview.example.org)",
+  "[x](https://host\\path)", "[x](https://host:bad/path)", "[x](//preview.example.org)",
+])("leaves Markdown links with unsafe or malformed targets inert: %s", text => {
+  const { container } = render(<ResultText text={text} />);
+  expect(container.textContent).toBe(text);
+  expect(screen.queryByRole("link")).toBeNull();
+});
