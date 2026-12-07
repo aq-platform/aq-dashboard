@@ -33,7 +33,10 @@ async function threads(panel: Locator) {
 test.describe("desktop-1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test("/results discussion panel is ~420px with anchored threads", async ({ page }) => {
-    await page.goto("/results");
+    await page.goto("/overview");
+    const navigation = page.getByRole("navigation", { name: "Primary", exact: true });
+    await navigation.getByRole("link", { name: "Results", exact: true }).click();
+    await expect(navigation.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
     const panel = page.getByRole("complementary", { name: "Discussion" });
     await expect(panel.getByRole("heading", { level: 2 })).toHaveText("Comments · 2");
     const box = await panel.boundingBox();
@@ -55,7 +58,10 @@ test.describe("desktop-1440", () => {
 test.describe("phone-390", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("/results comments sheet is full width with anchored threads", async ({ page }) => {
-    await page.goto("/results");
+    await page.goto("/overview");
+    const navigation = page.getByRole("navigation", { name: "Primary (compact)", exact: true });
+    await navigation.getByRole("link", { name: "Results", exact: true }).click();
+    await expect(navigation.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
     await page.getByRole("list", { name: "Results feed" }).getByRole("article").first().getByRole("button", { name: /^Comments 2/ }).click();
     const sheet = page.getByRole("dialog", { name: "Result comments" });
     await expect(sheet.getByRole("heading", { level: 2 })).toHaveText("Comments · 2");
