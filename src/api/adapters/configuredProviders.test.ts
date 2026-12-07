@@ -1,4 +1,10 @@
 import { adaptConfiguredProviders } from "./configuredProviders";
+import seeded from "../../../contracts/live/provider-accounts/fixtures/seeded.json";
+import empty from "../../../contracts/live/provider-accounts/fixtures/empty.json";
+test("current Server-serialized provider inventory accepts numeric and null revisions", () => {
+  expect(adaptConfiguredProviders(seeded)).toEqual(seeded);
+  expect(adaptConfiguredProviders(empty)).toEqual(empty);
+});
 const account = { provider: "openai", account_reference: "team", enabled: true, provisionable: true, credential_profiles: 1 };
 const page = () => ({ schema_version: 1, contract: "human-provider-accounts-1", source: "startup_configuration", server_time_ms: 123, revision: 1, accounts: [account] });
 test("only bounded sanitized startup account metadata is accepted", () => {

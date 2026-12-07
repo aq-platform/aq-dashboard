@@ -25,6 +25,7 @@ import styles from "./HumanTaskInspector.module.css";
 import parts from "./inspector/Inspector.module.css";
 import { TASK_WORKSPACE_RESOURCES } from "../../api/taskWorkspaceResources";
 import { WorkspaceResources } from "./resources/WorkspaceResources";
+import { points } from "../../api/adapters/storyPoints";
 
 /** Attempt statuses before a grant (aq-server `role_settings::granted`). */
 const NOT_STARTED = ["offered", "preparing", "declined", "never_granted"];
@@ -179,7 +180,7 @@ export function HumanTaskInspector({ record, search, notice, className, focused 
           </div>
           <div className={styles.statusLine}>
             <StatusBadge work={w} lifecycle={n.task_state} ended={ended} />
-            <Estimate points={n.story_points} />
+            <Estimate points={points(n)} />
           </div>
         </header>
         <InspectorIdentity node={n} link={link} />
