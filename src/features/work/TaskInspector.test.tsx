@@ -61,8 +61,7 @@ test("item 1: the full task ID shows in a chip and copies with one click; every 
 
 test("item 2: a waiting task's badge names its unsatisfied blocker from the work read", async () => {
   const { region } = await open(fixtureId(4));
-  const badge = await within(region).findByText(/^Waiting/, { selector: "[data-task-status] span" });
-  expect(badge).toHaveTextContent(`Waiting · blocked by “${task.data.title}”`);
+  expect(await within(region).findByRole("button", { name: `Status: Waiting on ${task.data.title}` })).toBeVisible();
   const blockers = within(section(region, "Status")).getByRole("list", { name: "Unsatisfied blockers" });
   expect(within(blockers).getByRole("link", { name: task.data.title })).toHaveAttribute("href", expect.stringContaining(`/work/${task.data.id}`));
 });
@@ -425,16 +424,12 @@ test("item 13: a comment read this bundle can't adapt fails only its section", a
 const workRead = (id: string, execution: { attempt_id: string; session_id: string; status: string } | null, state = "running") =>
   http.get(`${graph}/${id}/work`, () => HttpResponse.json({ ...task, data: { task_id: id, task_state: "active", version: "1", readiness: { state, blockers: [], complete: true }, parent: null, execution: execution && { task_id: id, ...execution } } }));
 
-test("aq-server #99: the server's held example reads Held with AQ's reason, in the badge, Status and the list row", async () => {
+test("aq-server #99: the held example names the owner action in the chip and retains AQ's reason and list status", async () => {
   // work.json is the base fixture task's work read (same project and task IDs).
   server.use(http.get(`${graph}/${workExample.data.task_id}/work`, () => HttpResponse.json(workExample)));
   const { region } = await open(workExample.data.task_id, "&view=list");
-  const badge = await within(region).findByText(/^Held/, { selector: "[data-task-status] span" });
-  expect(badge).toHaveTextContent("Held · cancelled attempt holds it");
-  expect(badge).not.toHaveTextContent(/Held by a/);
-  const chip = badge.closest("[data-task-status]")!;
+  const chip = await within(region).findByRole("button", { name: "Status: Awaiting owner · cancelled attempt" });
   expect(chip).toHaveAttribute("data-status", "held"); expect(chip).toHaveAttribute("data-readiness", "held");
-  expect(chip).toHaveAttribute("title", workExample.data.readiness.reasons[0]!.message);
   const status = section(region, "Status");
   const reasons = within(status).getByRole("list", { name: "Why the task is held" });
   expect(within(reasons).getByText(workExample.data.readiness.reasons[0]!.message)).toBeVisible();
@@ -511,9 +506,8 @@ test("aq-server #99: task Results show the worker's process outcome; an unknown 
 test("P1-01 fallback (server without held): 'running' held by a finished attempt is qualified, never shown as Running", async () => {
   server.use(workRead(FIXTURE_IDS.replay, { attempt_id: fixtureId(0x301), session_id: fixtureId(0x302), status: "finished" }));
   const { region } = await open(FIXTURE_IDS.replay);
-  const badge = await within(region).findByText(/^Held by/, { selector: "[data-task-status] span" });
-  expect(badge).toHaveTextContent("Held by a finished attempt");
-  expect(badge.closest("[data-task-status]")).toHaveAttribute("data-readiness", "running");
+  const badge = await within(region).findByRole("button", { name: "Status: Waiting for result capture" });
+  expect(badge).toHaveAttribute("data-readiness", "running");
   expect(within(region).queryByText("Running", { selector: "[data-task-status] span" })).toBeNull();
   const status = section(region, "Status");
   expect(within(status).getByText(/AQ reports this task as running because the attempt below still holds it, but that attempt is finished/)).toBeVisible();
@@ -526,7 +520,7 @@ test("P1-01 fallback: the history read's attempt status qualifies a work read th
   server.use(http.get(`${graph}/${FIXTURE_IDS.replay}/history`, () => HttpResponse.json({ ...task, data: { task_id: FIXTURE_IDS.replay, items: [], next_cursor: null, attempts_truncated: false,
     attempts: [{ attempt_id: fixtureId(0x301), session_id: fixtureId(0x302), holds_task: true, status: "finished" }] } })));
   const { region } = await open(FIXTURE_IDS.replay);
-  expect(await within(region).findByText("Held by a finished attempt", { selector: "[data-task-status] span" })).toBeVisible();
+  expect(await within(region).findByRole("button", { name: "Status: Waiting for result capture" })).toBeVisible();
 });
 
 test("P1-01: a live holding attempt still reads Running", async () => {

@@ -1,0 +1,68 @@
+.trigger[data-tone] {
+  color: var(--color-status-unknown);
+  min-block-size: var(--control-height);
+  text-align: start;
+  cursor: pointer;
+}
+.trigger[data-tone=automatic] { color: var(--color-status-running); }
+.trigger[data-tone=waiting] { color: var(--color-accent); }
+.trigger[data-tone=recovery] { color: var(--color-attention); }
+.trigger[data-tone=blocked] { color: var(--color-error); }
+.trigger svg { flex: none; }
+.trigger:hover { border-color: currentColor; }
+
+.dialog {
+  box-sizing: border-box;
+  inline-size: min(34rem, calc(100vw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-panel);
+  color: var(--color-text);
+  box-shadow: var(--shadow-overlay);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop { background: rgb(0 0 0 / .65); }
+.dialog * { scroll-margin-block-start: 0; }
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.header h2 { margin: 0; }
+.summary { margin: var(--space-2) 0; font-weight: 600; }
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0;
+}
+.facts dt { color: var(--color-text-secondary); }
+.facts dd { margin: 0; }
+.facts p { margin: 0 0 var(--space-1); }
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+}
+.secondary { margin-block: var(--space-2); }
+.secondary h3 { margin: 0; font-size: var(--font-size-body); }
+.secondary ul { margin: var(--space-1) 0 0; padding-inline-start: var(--space-5); }
+.footer { margin-block-start: var(--space-3); }
+.footer [aria-disabled=true] { opacity: .75; cursor: default; }
+
+@media (max-width: 360px) {
+  .facts { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .facts dd { margin-block-end: var(--space-2); }
+}

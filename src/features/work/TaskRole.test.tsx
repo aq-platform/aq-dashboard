@@ -120,11 +120,11 @@ test("a rejected change (an attempt was granted meanwhile) says the role can no 
   expect(await within(dialog).findByText("Rejected — AQ refused this action. AQ changes a task's role only until one of its attempts has been granted.")).toBeVisible();
 });
 
-test("a role hold reads Held with AQ's own sentence, and no claim about an attempt", async () => {
+test("a disabled role blocks the start and keeps AQ's own explanation", async () => {
   const message = "AQ does not offer this task: its role `reviewer` is disabled. Enable the role in Settings or change the task's role.";
   server.use(work(FIXTURE_IDS.approve, { role: { id: "reviewer", source: "task" }, readiness: { state: "held", blockers: [], complete: true, reasons: [{ code: "role_disabled", role: "reviewer", message }] } }));
   const region = await open(FIXTURE_IDS.approve);
-  expect(await within(region).findByText(/^Held/, { selector: "[data-task-status] span" })).toHaveTextContent("Held · its role is disabled");
+  expect(await within(region).findByRole("button", { name: /^Status: Start blocked/ })).toHaveTextContent("Start blocked · role disabled");
   const reasons = within(status(region)).getByRole("list", { name: "Why the task is held" });
   expect(within(reasons).getByText(message)).toBeVisible();
   expect(reasons.querySelector("[data-hold-reason=role_disabled]")).not.toBeNull();
@@ -136,11 +136,11 @@ test("a role hold reads Held with AQ's own sentence, and no claim about an attem
 test("a missing role and a missing level are listed the same way", async () => {
   const role = "AQ does not offer this task: its role `tester` does not exist. Change the task's role or the project's default role.";
   const level = "AQ does not offer this task: the project's default intelligence profile `standard-high` does not exist. Add it in Settings or change the project's default.";
-  for (const [code, reason, short] of [["role_missing", { role: "tester", message: role }, "its role does not exist"], ["level_missing", { level: "standard-high", message: level }, "its level does not exist"]] as const) {
+  for (const [code, reason, short] of [["role_missing", { role: "tester", message: role }, "role missing"], ["level_missing", { level: "standard-high", message: level }, "intelligence profile missing"]] as const) {
     server.use(work(FIXTURE_IDS.approve, { role: { id: "tester", source: "task" }, readiness: { state: "held", blockers: [], complete: true, reasons: [{ code, ...reason }] } }));
     const view = renderApp(`/work/${FIXTURE_IDS.approve}?scope=project:${project}`);
     const region = await screen.findByRole("region", { name: /^Fixture: / });
-    expect(await within(region).findByText(/^Held/, { selector: "[data-task-status] span" })).toHaveTextContent(`Held · ${short}`);
+    expect(await within(region).findByRole("button", { name: /^Status: Start blocked/ })).toHaveTextContent(`Start blocked · ${short}`);
     expect(within(status(region)).getByText(reason.message)).toBeVisible();
     view.unmount();
   }
@@ -160,12 +160,12 @@ test("an attempt from before roles has no such record, and Status shows none", a
   expect(status(region).querySelector("[data-ran-with]")).toBeNull();
 });
 
-test("a refused offer reads Held with the startup text's two numbers, in the badge and under AQ's sentence", async () => {
+test("a refused offer shows the startup text's two numbers, in the badge and under AQ's sentence", async () => {
   const message = "AQ does not offer this task: its startup text is 70112 bytes, over the limit of 65536 bytes (startup_context_bytes of execution profile `sandbox`). Shorten the task, the role or the project's notes, or raise that limit.";
   server.use(work(FIXTURE_IDS.approve, { role: { id: "developer", source: "project_default" }, readiness: { state: "held", blockers: [], complete: true, reasons: [
     { code: "startup_over_limit", bytes: 70112, limit: 65536, execution_profile: "sandbox", profile_limit: 65536, project_ceiling: 262144, limiting: "startup_context_bytes", message, recorded_at_ms: 1794000000000 }] } }));
   const region = await open(FIXTURE_IDS.approve);
-  expect(await within(region).findByText(/^Held/, { selector: "[data-task-status] span" })).toHaveTextContent("Held · startup text over its limit (70,112 of 65,536 bytes)");
+  expect(await within(region).findByRole("button", { name: /^Status: Start blocked/ })).toHaveTextContent("Start blocked · startup text over its limit (70,112 of 65,536 bytes)");
   const reason = within(status(region)).getByRole("list", { name: "Why the task is held" }).querySelector("[data-hold-reason=startup_over_limit]")!;
   expect(within(reason as HTMLElement).getByText(message)).toBeVisible();
   expect(reason.querySelector("[data-startup-over-limit]")).toHaveTextContent("Startup text 70,112 of 65,536 bytes · the limit is startup_context_bytes of execution profile sandbox");
@@ -179,7 +179,7 @@ test("an environment without platform text, and the project's ceiling as the lim
     { code: "platform_text_missing", environment: "sandbox@3", message: text, recorded_at_ms: 1794000000000 },
     { code: "startup_over_limit", bytes: 40000, limit: 32768, execution_profile: "sandbox", profile_limit: 65536, project_ceiling: 32768, limiting: "project_context_bytes", message: over, recorded_at_ms: 1794000000000 }] } }));
   const region = await open(FIXTURE_IDS.approve);
-  expect(await within(region).findByText(/^Held/, { selector: "[data-task-status] span" })).toHaveTextContent("Held · no platform text for its environment");
+  expect(await within(region).findByRole("button", { name: /^Status: Start blocked/ })).toHaveTextContent("Start blocked · no platform text for its environment");
   expect(within(status(region)).getByText(text)).toBeVisible();
   expect(status(region).querySelector("[data-startup-over-limit]")).toHaveTextContent("Startup text 40,000 of 32,768 bytes · the limit is the project's context_bytes ceiling");
 });

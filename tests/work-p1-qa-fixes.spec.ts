@@ -60,7 +60,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       await rewrite(page, FINISHED);
       await page.goto(`/work/${replay}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
-      await expect(badge).toHaveText(/Held by a finished attempt/);
+      await expect(badge).toHaveText(/Waiting for result capture/);
       await expect(badge).not.toHaveText(/Running/);
       await expect(badge).toHaveAttribute("data-readiness", "running");
       const status = section(page, "Status");

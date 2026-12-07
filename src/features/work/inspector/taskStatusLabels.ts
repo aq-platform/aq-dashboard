@@ -1,7 +1,6 @@
 import { nodeLabel } from "../../../api/adapters/humanGraph";
 import { TASK_STATUS_LABEL, attemptEnded, unrecognizedLabel, type TaskStatus } from "../labels";
 import type { StartupOverLimit, TaskAttempt, TaskBlocker, TaskWork, WorkReadiness } from "../taskWork";
-import { humanize } from "./common";
 
 /**
  * The status of the attempt holding the task when that attempt has ended (P1-01), from the work read's
@@ -30,19 +29,6 @@ export const heldByFallback = (work: TaskWork | undefined, ended: string | null)
 export const unsatisfied = (work: TaskWork) => work.blockers.filter(b => b.satisfied !== true);
 export const blockerName = (b: TaskBlocker) => b.title ?? `task ${b.id.slice(0, 8)}`;
 
-/** A hold's short reason for the badge, by code; a code this bundle doesn't know shows its message in Status only. */
-const HOLD_SHORT: Record<string, string> = {
-  cancelled_attempt_holds_task: "cancelled attempt holds it",
-  attempt_stopped_not_released: "stopped attempt not released",
-  result_ready: "awaiting delivery",
-  result_ready_no_delivery_policy: "no active delivery policy",
-  attempt_finished_stop_unconfirmed: "stop not confirmed",
-  role_disabled: "its role is disabled", role_missing: "its role does not exist", level_missing: "its level does not exist",
-  startup_over_limit: "startup text over its limit", platform_text_missing: "no platform text for its environment",
-  owner_retry_pending: "owner retry pending",
-  closure_does_not_prove_nonstart: "launch not proven stopped", closed_launch_settlement_pending: "closed launch settling",
-  stopped_result_recovery_pending: "stopped result recovering", launch_retry_backoff: "launch retry backing off",
-};
 const count = (n: number) => n.toLocaleString("en-US");
 /** "70,112 of 65,536 bytes": the startup text's size and the limit it is over. */
 export const startupNumbers = (s: StartupOverLimit) => `${count(s.bytes)} of ${count(s.limit)} bytes`;
@@ -53,7 +39,6 @@ export const startupLimit = (s: StartupOverLimit) => s.limiting === "project_con
 export function statusReason(state: WorkReadiness | undefined, work: TaskWork | undefined): string | null {
   if (!work || !state) return null;
   if (state === "waiting") return waitingReason(work);
-  if (state === "held") return heldReason(work);
   if (state === "unknown") return "relationships not fully read";
   return null;
 }
@@ -74,28 +59,10 @@ export function holdEvidence(work: TaskWork) {
   return { holder, recorded, reasons, explainClaim: work.state === "held" && !recorded && attemptHeld };
 }
 
-function heldReason(work: TaskWork) {
-  const first = work.reasons.find(r => r.code === "task_held")
-    ?? holdEvidence(work).recorded
-    ?? work.reasons[0];
-  if (first?.hold_reason) return humanize(first.hold_reason).toLowerCase();
-  const short = HOLD_SHORT[first?.code ?? ""] ?? null;
-  return short && first?.startup ? `${short} (${startupNumbers(first.startup)})` : short;
-}
-
 export function badgeText(work: TaskWork | undefined, lifecycle: string | null, ended: string | null) {
   const status = headerStatus(work, lifecycle, ended);
-  const result = (label: string, title?: string) => ({ status, label, title });
-  if (heldByFallback(work, ended)) return { status,
-    label: `Held by a ${humanize(ended!).toLowerCase()} attempt`,
-    title: "AQ reports this task as running, but the attempt holding it has ended.",
-  };
-  if (!work) return result(nodeLabel(lifecycle));
-  if (status === "unrecognized") return { status,
-    label: unrecognizedLabel(work.reported),
-    title: "AQ reported a readiness state this dashboard version doesn't know.",
-  };
+  if (!work) return { status, label: nodeLabel(lifecycle) };
+  if (status === "unrecognized") return { status, label: unrecognizedLabel(work.reported) };
   const label = status === "completed" && work.noChanges ? "Completed, no changes" : TASK_STATUS_LABEL[status];
-  const title = status === "held" ? work.reasons.map(reason => reason.message).join("\n") || undefined : undefined;
-  return result(label, title);
+  return { status, label };
 }
