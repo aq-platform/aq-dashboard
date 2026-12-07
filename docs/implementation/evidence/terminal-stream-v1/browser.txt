@@ -1,0 +1,29 @@
+[WebServer] (node:4097) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:4108) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 16 tests using 2 workers
+
+(node:4130) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4131) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/terminal-snapshots.spec.ts:76:1 › multiple ready frames order old output, reset, resized normal-screen capture and live bytes without resize echo (1.8s)
+  ✓   2 [chromium] › tests/terminal-snapshots.spec.ts:59:1 › v1 snapshot precedes live output, restores alternate screen, SGR, Unicode and cursor (1.9s)
+  ✓   3 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid geometry snapshot is ignored; live redraw still works (1.3s)
+  ✓   4 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid cursor snapshot is ignored; live redraw still works (1.1s)
+  ✓   6 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid base64 snapshot is ignored; live redraw still works (950ms)
+  ✓   5 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid boolean snapshot is ignored; live redraw still works (986ms)
+  ✓   8 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid rows snapshot is ignored; live redraw still works (896ms)
+  ✓   7 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid oversized snapshot is ignored; live redraw still works (1.0s)
+  ✓   9 [chromium] › tests/terminal-snapshots.spec.ts:96:5 › invalid version snapshot is ignored; live redraw still works (1.3s)
+  ✓  10 [chromium] › tests/terminal-snapshots.spec.ts:103:37 › legacy server attaches without rejected capability query (1.6s)
+  ✓  11 [chromium] › tests/terminal-snapshots.spec.ts:103:37 › legacy server attaches with rejected capability query (1.0s)
+  ✓  12 [chromium] › tests/terminal-snapshots.spec.ts:119:1 › read-only repaint accepts snapshots but never keyboard, Escape, resize or emulator replies (1.5s)
+  ✓  13 [chromium] › tests/terminal-snapshots.spec.ts:134:1 › v1 relay with legacy producer needs no snapshot to repaint (1.3s)
+  ✓  14 [chromium] › tests/terminal-snapshots.spec.ts:142:1 › canonical server README snapshot fixture paints its row and cursor (1.0s)
+  ✓  15 [chromium] › tests/terminal-snapshots.spec.ts:151:3 › Claude recorded tmux rows survive snapshot attach and live redraw (1.7s)
+  ✓  16 [chromium] › tests/terminal-snapshots.spec.ts:151:3 › Codex recorded tmux rows survive snapshot attach and live redraw (6.4s)
+
+  16 passed (20.0s)

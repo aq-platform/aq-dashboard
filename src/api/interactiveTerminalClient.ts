@@ -27,7 +27,9 @@ export interface TerminalLease { mine: boolean; expiresAtMs: number }
 export interface TerminalState { message: string; connected: boolean; controlling: boolean; canControl: boolean; paused: boolean;
   lease?: TerminalLease | null; clock?: { serverMs: number; at: number }; outputObservedAtMs?: number | null;
   /** The identity and epoch this connection observed; a reconnect passes it back as `expect`. */
-  binding?: TerminalBinding; grid?: TerminalGrid; canRepaint?: boolean; inputDeliveryUncertain?: boolean;
+  binding?: TerminalBinding; grid?: TerminalGrid; canRepaint?: boolean;
+  /** Live byte streams must be rendered at the announced grid, including a finite-input repaint viewer. */
+  serverSized?: boolean; inputDeliveryUncertain?: boolean;
   /** Identifies a controller change between connections. */
   notice?: string | null }
 export const TAKEOVER_NOTICE_LOST = 'Another connection is using this terminal. Reconnect to interact.';

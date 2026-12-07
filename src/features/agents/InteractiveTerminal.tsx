@@ -105,6 +105,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   const setCtrl = useCallback((on: boolean) => { ctrlArmed.current = on; setCtrlState(on); }, []);
   const [fontSize, setFontSize] = useState(() => clampTerminalFontSize(readPreferences().terminalFontSize)), fontSizeRef = useRef(fontSize);
   const relayout = useRef<() => void>(() => {});
+  const serverSized = useRef(false);
   const grid = useRef<TerminalGrid | undefined>(undefined);
   // A managed terminal is fitted to its pane only while this viewer is its controller; `requested` is the last size the session was asked for or reported.
   const controllingRef = useRef(false), requested = useRef<TerminalGrid | undefined>(undefined);
@@ -114,7 +115,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   useEffect(() => {
     if (!host.current || !watching) return;
     const term = new Terminal({ ...terminalOptions(fontSizeRef.current), cols: 80, rows: 24, altClickMovesCursor: !fixed });
-    terminal.current = term; grid.current = undefined;
+    terminal.current = term; grid.current = undefined; serverSized.current = false;
     const fit = new FitAddon(); term.loadAddon(fit); matchTmuxCharacterWidths(term); term.open(host.current);
     // Below 80 columns the frame scrolls instead of the font shrinking; size the floor in terminal cells, not page `ch`.
     if (term.element) term.element.style.minInlineSize = `${Math.ceil(MIN_PANE_COLUMNS * terminalCellWidth(fontSizeRef.current)) + SCROLLBAR_PX}px`;
@@ -148,7 +149,8 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       state: next => {
         uncertain.current ||= next.inputDeliveryUncertain === true;
         if (next.binding) binding.current = next.binding;
-        if (fixed && next.grid && (next.grid.columns !== grid.current?.columns || next.grid.rows !== grid.current.rows)) {
+        if (next.grid) serverSized.current = next.serverSized === true || manual || hostShell || !!attemptId || !!supervisorId;
+        if (next.grid && (next.grid.columns !== grid.current?.columns || next.grid.rows !== grid.current.rows)) {
           grid.current = next.grid; requested.current = next.grid;
           term.resize(next.grid.columns, next.grid.rows);
           updateWidth();
@@ -164,7 +166,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
     }); connection.current = transport;
     function updateWidth() {
       if (!term.element) return;
-      const columns = fixed && !controllingRef.current ? term.cols : MIN_PANE_COLUMNS;
+      const columns = serverSized.current || (fixed && !controllingRef.current) ? term.cols : MIN_PANE_COLUMNS;
       term.element.style.minInlineSize = `${Math.ceil(columns * terminalCellWidth(fontSizeRef.current)) + SCROLLBAR_PX}px`;
     }
     const data = term.onData(value => {
@@ -176,9 +178,9 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       else transport.sendInput(new TextEncoder().encode(value));
     });
     const binary = fixed ? null : term.onBinary(value => inputAllowed.current && transport.sendInput(Uint8Array.from(value, c => c.charCodeAt(0) & 255)));
-    const resize = fixed ? null : term.onResize(size => transport.resize?.(size.cols, size.rows));
+    const resize = fixed ? null : term.onResize(size => { if (!serverSized.current) transport.resize?.(size.cols, size.rows); });
     const layout = createTerminalLayout({
-      term, fit, host, frame, pane, fixed, controlling: controllingRef, requested,
+      term, fit, host, frame, pane, fixed, serverSized, controlling: controllingRef, requested,
       transport, updateWidth, setPanColumns,
     });
     relayout.current = layout.schedule;
@@ -222,7 +224,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   }, [inputEnabled]);
   useEffect(() => {
     if (state.controlling && terminal.current) {
-      if (fixed) relayout.current(); else connection.current?.resize?.(terminal.current.cols, terminal.current.rows);
+      if (fixed || serverSized.current) relayout.current(); else connection.current?.resize?.(terminal.current.cols, terminal.current.rows);
     }
     if (!state.controlling) setCtrl(false);
   }, [fixed, state.controlling, setCtrl]);

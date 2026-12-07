@@ -1,4 +1,4 @@
-import { readyFrame, fixedGrid, rawChunks } from "./manualTerminalFrames";
+import { readyFrame, fixedGrid, rawChunks, snapshotPaint } from "./manualTerminalFrames";
 /** A disposable raw tmux attachment. Input is never queued or replayed across connections. */
 import { apiSend } from './client';
 import { isRecord } from './adapters/contract';
@@ -18,6 +18,8 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
   let closed = false, connected = false, paused = options.initiallyPaused ?? false, repainting = false;
   let generation = 0, columns = 80, rows = 24, pending = 0, tries = 0;
   let observed: number | null = null, clock: { serverMs: number; at: number } | undefined, grid: TerminalGrid | undefined;
+  let snapshots = true, receivedReady = false, snapshotAllowed = false;
+  let announced: TerminalGrid | undefined;
   let writing = Promise.resolve(), failure: string | null = null, didConnect = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const connectedMessage = () => readOnly ? (supervisor ? 'Connected · Read only' : 'Connected') : 'Connected — ready for typing';
@@ -28,7 +30,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
   function emit(message: string) {
     const state: TerminalState = {
       message, connected, controlling: !readOnly && canSend(), canControl: !readOnly && connected,
-      paused, outputObservedAtMs: observed, clock, grid, canRepaint: fixed && connected && !repainting,
+      paused, outputObservedAtMs: observed, clock, grid, serverSized: !!grid, canRepaint: fixed && connected && !repainting,
     };
     options.state(state);
   }
@@ -80,14 +82,40 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
     }).catch(() => freeze('Terminal repaint interrupted — reconnect'));
   }
 
-  function ready(ws: WebSocket, text: string) {
+  function textFrame(ws: WebSocket, text: string) {
     let frame: Record<string, unknown>;
-    try { frame = readyFrame(text); }
-    catch { freeze('Invalid terminal response — reconnect'); return; }
-    if (fixed) { resetGrid(ws, frame); return; }
-    void options.reset();
-    markReady(ws, frame);
-    ws.send(JSON.stringify({ kind: 'resize', columns, rows }));
+    try {
+      const value: unknown = JSON.parse(text);
+      if (!isRecord(value)) throw new Error();
+      frame = value;
+      if (frame.kind === 'ready') readyFrame(text);
+    } catch { freeze('Invalid terminal response — reconnect'); return; }
+    if (frame.kind === 'snapshot') {
+      if (!snapshotAllowed) return;
+      snapshotAllowed = false;
+      const paint = snapshotPaint(frame, announced);
+      if (paint) enqueue(paint);
+      return;
+    }
+    if (frame.kind !== 'ready') return;
+    if (frame.version !== undefined && frame.version !== 1) {
+      freeze('Unsupported terminal protocol — reconnect'); return;
+    }
+    const first = !receivedReady;
+    receivedReady = true;
+    announced = frame.version === 1 ? fixedGrid(frame) : undefined;
+    snapshotAllowed = snapshots && !!announced;
+    repainting = true;
+    emit('Repainting terminal…');
+    if (fixed || frame.version === 1) { resetGrid(ws, frame); return; }
+    // Legacy manual ready has no authoritative geometry. Only the first ready
+    // needs the initial fit request; subsequent ready frames must not echo resize.
+    writing = writing.then(async () => {
+      if (!current(ws) || paused) return;
+      await options.reset();
+      markReady(ws, frame);
+      if (first && !readOnly) ws.send(JSON.stringify({ kind: 'resize', columns, rows }));
+    }).catch(() => freeze('Terminal repaint interrupted — reconnect'));
   }
 
   async function display(bytes: Uint8Array) {
@@ -104,7 +132,11 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
       freeze('Terminal output exceeded its bound — reconnect');
       return;
     }
-    const bytes = new Uint8Array(data);
+    snapshotAllowed = false;
+    enqueue(new Uint8Array(data));
+  }
+
+  function enqueue(bytes: Uint8Array) {
     pending += bytes.length;
     if (pending > OUTPUT_BOUND) { freeze('Terminal display fell behind — reconnect'); return; }
     writing = writing.then(() => display(bytes)).catch(() => freeze('Terminal display interrupted — reconnect'));
@@ -112,7 +144,10 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
 
   function disconnected(ws: WebSocket) {
     if (!current(ws)) return;
-    if (canRetry()) {
+    if (!receivedReady && snapshots && !paused) {
+      snapshots = false;
+      openSocket();
+    } else if (canRetry()) {
       emit('Connecting…');
       retry = setTimeout(openSocket, Math.min(2000, 200 * 2 ** tries++));
     } else {
@@ -127,16 +162,18 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
     const params = new URLSearchParams({ client_id: client, generation: String(generation) });
     if (fixed) params.set('read_only', String(readOnly));
     else { params.set('columns', String(columns)); params.set('rows', String(rows)); }
+    if (snapshots) params.set('snapshots', 'true');
+    receivedReady = false; snapshotAllowed = false; announced = undefined;
     url.search = params.toString();
     const ws = new WebSocket(url);
     socket = ws;
     ws.binaryType = 'arraybuffer';
     ws.onmessage = event => {
       if (!current(ws)) return;
-      if (typeof event.data === 'string') ready(ws, event.data);
+      if (typeof event.data === 'string') textFrame(ws, event.data);
       else output(event.data);
     };
-    ws.onerror = () => { if (didConnect) freeze('Terminal connection interrupted — reconnect to the same agent'); };
+    ws.onerror = () => { if (current(ws) && didConnect) freeze('Terminal connection interrupted — reconnect to the same agent'); };
     ws.onclose = () => disconnected(ws);
   }
 
@@ -171,6 +208,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
       if (readOnly || ![c, r].every(Number.isFinite)) return;
       columns = Math.max(2, Math.min(500, Math.round(c)));
       rows = Math.max(1, Math.min(300, Math.round(r)));
+      if (grid?.columns === columns && grid.rows === rows) return;
       activeSocket()?.send(JSON.stringify({ kind: 'resize', columns, rows }));
     },
     repaint() {
