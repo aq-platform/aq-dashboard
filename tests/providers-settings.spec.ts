@@ -32,19 +32,78 @@ test("remove and add persist through the page Save and reload", async ({ page })
 });
 test("provider changes warn on navigation and reload", async ({ page }) => {
   await page.goto("/settings?tab=providers");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const age = page.getByRole("spinbutton", { name: "Codex login age limit (days)" });
+  // Like the click below, wait for first render without the shorter expect timeout.
+  await save.waitFor();
+  await expect(save).toBeDisabled();
+  // Record whether the reload guard is armed at the DOM mutation that first
+  // shows the edit: a user who can see an unsaved edit must not lose it to a
+  // reload. Dispatching the event probes the app guard without opening a dialog.
+  await page.evaluate(() => {
+    const armed = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const probe = window as unknown as { guardWhenShown?: boolean };
+    const observer = new MutationObserver(() => {
+      if (!document.body.textContent?.includes("Removal pending")) return;
+      probe.guardWhenShown = armed(); observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await page.getByRole("button", { name: "Remove OpenAI", exact: true }).click();
+  await expect(page.getByText("Removal pending", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { guardWhenShown?: boolean }).guardWhenShown)).toBe(true);
+  await age.fill("14");
+  await expect(save).toBeEnabled();
+  // Separate an armed app guard from Chromium's sticky user activation.
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+  expect(await page.evaluate(() => navigator.userActivation.hasBeenActive)).toBe(true);
+  const documentStarted = await page.evaluate(() => performance.timeOrigin);
   const beforeUnload = page.waitForEvent("dialog");
-  const reload = page.reload({ timeout: 2000 }).catch(() => null);
-  const dialog = await beforeUnload; expect(dialog.type()).toBe("beforeunload"); await dialog.dismiss(); await reload;
+  // A dismissed reload never reaches load, so avoid page.reload and its short
+  // timeout. Chromium runs beforeunload inside location.reload(): the call
+  // returns only once the dialog is handled, so await it after dismissing.
+  const reload = page.evaluate(() => window.location.reload());
+  const dialog = await beforeUnload;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  await reload;
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStarted);
+  await expect(page.getByText("Removal pending", { exact: true })).toBeVisible();
+  await expect(age).toHaveValue("14");
+  await expect(save).toBeEnabled();
   await page.getByRole("tab", { name: "Display", exact: true }).click();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   const warning = page.getByRole("alertdialog", { name: "Leave Settings with unsaved changes?" });
   await expect(warning).toBeVisible(); await warning.getByRole("button", { name: "Stay in Settings" }).click();
   await page.getByRole("tab", { name: "Providers", exact: true }).click();
   await expect(page.getByText("Removal pending", { exact: true })).toBeVisible();
+  await expect(age).toHaveValue("14");
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await warning.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page).toHaveURL(/\/overview/);
+});
+
+test("saving provider edits clears reload and navigation warnings", async ({ page }) => {
+  await page.goto("/settings?tab=providers");
+  await page.getByRole("button", { name: "Remove OpenAI", exact: true }).click();
+  const age = page.getByRole("spinbutton", { name: "Codex login age limit (days)" });
+  await age.fill("14");
+  await expect(page.getByText("Removal pending", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Settings save status", exact: true })).toHaveText("Saved.");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+  const dialogs: string[] = [];
+  page.on("dialog", async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.reload();
+  await age.waitFor();
+  await expect(age).toHaveValue("14");
+  await expect(page.getByRole("button", { name: "Remove OpenAI", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  expect(dialogs).toEqual([]);
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page).toHaveURL(/\/overview/);
+  await expect(page.getByRole("alertdialog", { name: "Leave Settings with unsaved changes?" })).toHaveCount(0);
 });
 
 test("one Save includes both Intelligence and provider edits", async ({ page }) => {
