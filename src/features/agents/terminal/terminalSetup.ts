@@ -1,4 +1,4 @@
-import type { IDisposable, ITerminalOptions, ITheme, Terminal } from "@xterm/xterm";
+import type { IDisposable, ITerminalOptions, ITheme, IUnicodeVersionProvider, Terminal } from "@xterm/xterm";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 
 /**
@@ -56,7 +56,7 @@ export function terminalOptions(fontSize: number = TERMINAL_FONT_SIZE): ITermina
     scrollback: TERMINAL_SCROLLBACK,
     // Input is enabled only after the attach is ready.
     disableStdin: true,
-    // Unicode 11 widths (`matchTmuxCharacterWidths`) are a proposed xterm API.
+    // Registering the tmux width provider uses xterm's proposed Unicode API.
     allowProposedApi: true,
     logLevel: "off",
     theme: TERMINAL_THEME,
@@ -64,14 +64,31 @@ export function terminalOptions(fontSize: number = TERMINAL_FONT_SIZE): ITermina
 }
 
 /**
- * tmux lays out the screen with modern (Unicode 11+) widths: an emoji such as
- * ✅ takes two cells. xterm's default Unicode 6 table gives it one, so every
- * cell after it lands one column early and tmux's partial redraws garble the
- * line. Match tmux's widths.
+ * The qualified tmux 3.4 build (aq-worker PR #185) allocates two cells to ⚠️
+ * on live output and redraw. Let xterm widen the grapheme when VS16 arrives
+ * so subsequent text starts in the tmux column. Bare ⚠ still takes one cell.
  */
 export function matchTmuxCharacterWidths(terminal: Terminal): void {
-  terminal.loadAddon(new Unicode11Addon());
-  terminal.unicode.activeVersion = "11";
+  const unicode = terminal.unicode;
+  const version = "11-tmux";
+  // xterm 6 packs the join flag into bit 0 and the cell width into bits 1–2.
+  const joinPrevious = 1;
+  const wide = 2 << 1;
+  const register = (base: IUnicodeVersionProvider) => {
+    unicode.register({
+      version,
+      wcwidth: codepoint => base.wcwidth(codepoint),
+      charProperties(codepoint, preceding) {
+        const properties = base.charProperties(codepoint, preceding);
+        return codepoint === 0xfe0f && (properties & joinPrevious) !== 0
+          ? wide | joinPrevious
+          : properties;
+      },
+    });
+  };
+  // The pinned Unicode11Addon only calls unicode.register during activation.
+  new Unicode11Addon().activate({ unicode: { register } } as Terminal);
+  unicode.activeVersion = version;
 }
 
 /**
