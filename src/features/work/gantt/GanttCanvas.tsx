@@ -61,8 +61,14 @@ function chartKeys(viewport: HTMLElement, zoom: number, zoomTo: (zoom: number) =
   };
 }
 
-export function GanttCanvas({ layout, compact, fullView, selected, linkTo }: {
+export type MoreTasks = { load: (project: string) => void; loading: (project: string) => boolean };
+
+export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer }: {
   layout: GanttLayout; compact: boolean; fullView?: ReactNode; selected?: string; linkTo: (task: PositionedTask) => To;
+  /** Continues a partial project's task list from the row at the end of its tracks. */
+  moreTasks?: MoreTasks;
+  /** Rendered after the last track inside the scrolling viewport, e.g. a load-more sentinel. */
+  footer?: ReactNode;
 }) {
   const uid = useId().replace(/[^a-z0-9_-]/gi, "");
   const viewport = useRef<HTMLDivElement>(null);
@@ -84,7 +90,7 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo }: {
   const lastTick = Math.min(layout.totalPoints, Math.ceil((visible.left + visible.width) / (unit * interval)) * interval);
   const ticks = Array.from({ length: Math.max(0, Math.floor((lastTick - firstTick) / interval) + 1) }, (_, i) => firstTick + i * interval);
   const height = layout.rowCount * rowHeight;
-  const rows = [...layout.groups, ...layout.tasks].sort((a, b) => a.row - b.row);
+  const rows = [...layout.groups, ...layout.tasks, ...layout.more].sort((a, b) => a.row - b.row);
   const paths = useMemo(() => dependencyPaths(layout.edges, rowHeight, zoom), [layout.edges, rowHeight, zoom]);
   const selection = layout.tasks.find(task => task.id === selected);
   const highlighted = active ?? selection?.key;
@@ -256,7 +262,21 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo }: {
           })}
         </svg>
         {rows.map(task => {
-          if (task.kind === "project") return <div key={task.id} className={styles.group}><span title={task.title}>{task.title}</span></div>;
+          if (task.kind === "project") return <div key={`project:${task.id}`} className={styles.group} data-gantt-project={task.id}>
+            <span title={task.title}>{task.title}</span>
+            {task.note && <span className={styles.groupNote} role="note">{task.note}</span>}
+          </div>;
+          if (task.kind === "more") {
+            const loading = moreTasks?.loading(task.id) ?? false;
+            return <div key={`more:${task.id}`} className={styles.moreRow}>
+              <span className={styles.moreCell}>
+                <button type="button" className={styles.moreButton} disabled={!moreTasks || loading} onClick={() => moreTasks?.load(task.id)}
+                  aria-label={`Load more tasks for ${task.title}`} title={`${task.read} tasks read`}>
+                  {loading ? "Loading tasks…" : "Load more tasks"}
+                </button>
+              </span>
+            </div>;
+          }
           const label = TASK_STATUS_LABEL[task.status];
           const { prerequisites, dependents } = connections.get(task.key)!;
           const incoming = prerequisites.length, outgoing = dependents.length;
@@ -286,6 +306,7 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo }: {
           </Link>;
         })}
       </div>
+      {footer}
     </div>
     <p id={`${uid}-keys`} className={styles.chartHint}>
       <strong>Story points.</strong> Scroll or drag across the chart to pan.
