@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * aq-server #99 re-pin (human-graph-1 `held` readiness, hold reasons and history changes; results-feedback-1.1
@@ -17,12 +17,30 @@ const holdMessage: string = workExample.data.readiness.reasons[0].message;
 const evidence = process.env.EVIDENCE_DIR;
 const inspector = (page: Page) => page.locator("[data-task-inspector]");
 const section = (page: Page, name: string) => inspector(page).locator("section[data-section]").filter({ has: page.getByRole("button", { name, exact: true }) });
+const statusFact = (page: Page, label: string) => page.getByRole("dialog", { name: "Task status" })
+  .locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
 }
 async function noHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+}
+
+async function chipContrast(chip: Locator) {
+  const contrast = await chip.evaluate(element => {
+    const { color, backgroundColor } = getComputedStyle(element);
+    const luminance = (rgb: string) => {
+      const [red, green, blue] = rgb.match(/\d+/g)!.slice(0, 3).map(value => {
+        const channel = Number(value) / 255;
+        return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * red! + .7152 * green! + .0722 * blue!;
+    };
+    const values = [luminance(color), luminance(backgroundColor)];
+    return (Math.max(...values) + .05) / (Math.min(...values) + .05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
 }
 
 /**
@@ -48,10 +66,91 @@ const SERVER_EXAMPLES = [
   { path: `/tasks/${base}/history`, fn: `return ${JSON.stringify(historyExample)};` },
 ];
 
+const observed = Date.parse("2026-11-06T00:00:00Z");
+const finished = observed - 1_800_000;
+const lastObservation = observed - 120_000;
+const nextCheck = observed + 300_000;
+const observation = {
+  freshness: "current", observed_at_ms: lastObservation, valid_until_ms: nextCheck,
+  implementation_finished_at_ms: finished, next_check_at_ms: nextCheck,
+};
+const queueObservation = {
+  ...observation, code: "merge_queued", blocker_owner: "merge_queue", queue_position: 3, checks: { passed: 8, total: 10 },
+  pr_url: "https://example.com/fixture/pull/102",
+  message: "The tracked PR entered the merge queue.",
+};
+const blockingTask = { id: id(19), edge_id: id(97), title: "Graph PR #19", task_state: "active", satisfied: false };
+const reviewDecision = "00000000-0000-4000-8000-000000000031";
+
+async function statusFixture(page: Page, initial: object, blockers: object[] = []) {
+  const held = structuredClone(workExample);
+  held.data.readiness.blockers = blockers;
+  held.data.readiness.reasons = [
+    { ...held.data.readiness.reasons[0], code: "attempt_stopped_not_released", message: "The stopped attempt still holds the task." },
+  ];
+  await rewrite(page, [{ path: `/tasks/${base}/work`, fn: `
+    const work = ${JSON.stringify(held)};
+    const next = sessionStorage.getItem("fixture-hold-observation");
+    work.data.hold_observation = next ? JSON.parse(next) : ${JSON.stringify(initial)};
+    if (work.data.hold_observation?.code === "fixture_ready") {
+      delete work.data.hold_observation;
+      work.data.readiness = { state: "ready", reasons: [], blockers: [], complete: true };
+      work.data.execution = null;
+    }
+    return work;
+  ` }]);
+  await page.goto(`/work/${base}?${scope}&view=list`);
+}
+
 for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
   const desktop = vp.name === "desktop";
   test.describe(vp.name, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test("merge queue status exposes its evidence by keyboard and to assistive technology", async ({ page }) => {
+      await statusFixture(page, queueObservation);
+      const chip = inspector(page).getByRole("button", { name: "Status: Delivering · merge queue #3" });
+      await expect(chip).toHaveAttribute("data-tone", "automatic");
+      await expect(chip).toHaveAttribute("aria-haspopup", "dialog");
+      await noHorizontalScroll(page);
+      if (evidence) await page.screenshot({ path: `${evidence}/work-merge-queue-chip-${vp.name}.png` });
+      await chip.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "Task status" });
+      await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+      await expect(dialog.getByRole("status")).toHaveText("Delivering · merge queue #3");
+      await expect(dialog).toMatchAriaSnapshot(`
+        - dialog "Task status":
+          - heading "Task status" [level=2]
+          - button "Close"
+          - status: "Delivering · merge queue #3"
+          - term: Next actor
+          - definition: Merge queue
+          - term: Last observation
+          - term: Required checks
+          - definition: 8 of 10 checks passed
+          - list "Status evidence":
+            - listitem:
+              - link "Open PR (opens in a new tab)"
+          - button "Refresh status"
+      `);
+      await expect(dialog.getByText("8 of 10 checks passed")).toBeVisible();
+      await expect(dialog.getByText("Next actor")).toBeVisible();
+      await expect(dialog.getByText("Merge queue", { exact: true })).toBeVisible();
+      for (const [label, at] of [["Implementation finished", finished], ["Last observation", lastObservation], ["Next scheduled check", nextCheck]] as const) {
+        await expect(statusFact(page, label).locator("time")).toHaveAttribute("datetime", new Date(at).toISOString());
+      }
+      await expect(dialog.getByRole("link", { name: /Open PR/ })).toHaveAttribute("href", queueObservation.pr_url);
+      await page.keyboard.press("Tab");
+      await expect(dialog.getByRole("link", { name: /Open PR/ })).toBeFocused();
+      await noHorizontalScroll(page);
+      await axe(page);
+      if (evidence) await page.screenshot({ path: `${evidence}/work-merge-queue-details-${vp.name}.png` });
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(chip).toBeFocused();
+      await axe(page);
+    });
 
     test("the badge explains a recorded result awaiting delivery", async ({ page }) => {
       const held = structuredClone(workExample);
@@ -65,19 +164,18 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       await rewrite(page, [{ path: `/tasks/${base}/work`, fn: `return ${JSON.stringify(held)};` }]);
       await page.goto(`/work/${base}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
-      await expect(badge).toHaveText("Status: Held · awaiting delivery");
+      await expect(badge).toHaveText("Result recorded · awaiting delivery");
       await expect(section(page, "Status").getByText("AQ is waiting for required checks on PR #102.")).toBeVisible();
       await noHorizontalScroll(page);
       if (evidence) await page.screenshot({ path: `${evidence}/delivery-badge-${vp.name}.png` });
     });
 
-    test("the server's held example reads Held with AQ's reason, never Running", async ({ page }) => {
+    test("the server's held example names the owner action and keeps AQ's reason", async ({ page }) => {
       await rewrite(page, SERVER_EXAMPLES);
       await page.goto(`/work/${base}?${scope}&view=list`);
       const badge = inspector(page).locator("[data-task-status]");
-      await expect(badge).toHaveText(/^Status: Held · cancelled attempt holds it$/);
+      await expect(badge).toHaveText("Awaiting owner · cancelled attempt");
       await expect(badge).toHaveAttribute("data-status", "held");
-      await expect(badge).toHaveAttribute("title", holdMessage);
       const status = section(page, "Status");
       await expect(status.getByRole("list", { name: "Why the task is held" }).getByText(holdMessage)).toBeVisible();
       await expect(status.getByText(/AQ isn't running this task/)).toBeVisible();
@@ -155,3 +253,53 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
   });
 }
+
+test("refresh switches the open status between delivery, human, dependency, recovery and capture facts", async ({ page }) => {
+  const checks = { ...observation, code: "checks_running", checks: { passed: 8, total: 10 } };
+  await statusFixture(page, checks, [blockingTask]);
+  const chip = inspector(page).locator("[data-task-status]");
+  await expect(chip).toHaveText("Delivering · 8 of 10 checks passed");
+  await chipContrast(chip);
+  await chip.click();
+  const dialog = page.getByRole("dialog", { name: "Task status" });
+  const refresh = async (facts: object, label: string, tone: string) => {
+    await page.evaluate(value => sessionStorage.setItem("fixture-hold-observation", JSON.stringify(value)), facts);
+    await dialog.getByRole("button", { name: "Refresh status" }).click();
+    await expect(dialog.getByRole("status")).toHaveText(label);
+    await expect(chip).toHaveText(label);
+    await expect(chip).toHaveAttribute("data-tone", tone);
+    await chipContrast(chip);
+  };
+
+  await refresh({ ...observation, code: "branch_missing", blocker_owner: "aq_operator" }, "Delivery blocked · PR branch missing", "blocked");
+  await expect(dialog.getByText("AQ operator")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Graph PR #19" })).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Other reported reasons" })).toHaveText(/The stopped attempt still holds the task/);
+  await refresh({ ...observation, code: "owner_approval", decision_id: reviewDecision, decision_kind: "review" }, "Awaiting review · owner approval", "waiting");
+  await expect(dialog.getByText("Project owner")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open decision" })).toHaveAttribute("href", new RegExp(`/decisions/${reviewDecision}`));
+  await refresh({ ...observation, code: "task_dependency", dependency_task_id: blockingTask.id }, "Waiting on Graph PR #19", "waiting");
+  await expect(dialog.getByRole("link", { name: "Graph PR #19" })).toHaveAttribute("href", new RegExp(`/work/${blockingTask.id}`));
+  await refresh({ ...observation, code: "recovery_running", recovery_session_id: id(5) }, "Recovering result · attempt running", "recovery");
+  await expect(dialog.getByRole("link", { name: "Open recovery attempt" })).toHaveAttribute("href", new RegExp(`/agents/${id(5)}`));
+  await refresh({ ...observation, code: "recovery_retry_scheduled", next_retry_at_ms: nextCheck, retry: { number: 2, limit: 3 } }, "Recovering result · retry 2 of 3", "recovery");
+  await expect(statusFact(page, "Next scheduled retry").locator("time")).toHaveAttribute("datetime", new Date(nextCheck).toISOString());
+  await refresh({ ...observation, code: "recovery_stalled", next_retry_at_ms: null }, "Recovery stalled · no retry scheduled", "blocked");
+  await expect(dialog.getByText("None scheduled")).toBeVisible();
+  await refresh({ ...checks, freshness: "stale" }, "Progress unconfirmed", "neutral");
+  await expect(dialog.getByText("The latest observation is out of date.")).toBeVisible();
+  await expect(dialog.getByText(/Last reported status.*8 of 10 checks passed/)).toBeVisible();
+  await refresh({ code: "result_capture", freshness: "current" }, "Waiting for result capture", "neutral");
+  for (const label of ["Last observation", "Implementation finished", "Next scheduled check"]) {
+    await expect(statusFact(page, label)).toHaveText("Unavailable");
+  }
+  await refresh({ ...observation, code: "delivery_pending", successful_result_id: id(98) }, "Finishing · awaiting delivery", "neutral");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await noHorizontalScroll(page);
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.evaluate(() => sessionStorage.setItem("fixture-hold-observation", '{"code":"fixture_ready"}'));
+  await dialog.getByRole("button", { name: "Refresh status" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Ready");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(chip).toBeFocused();
+});

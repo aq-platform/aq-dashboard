@@ -59,7 +59,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("status shows the real readiness and which blocker", async ({ page }) => {
       await page.goto(`/work/${waiting}?${scope}&view=list`);
-      await expect(inspector(page).locator("[data-task-status]")).toHaveText(/Waiting · blocked by “Contract fixture: task inspection”/);
+      await expect(inspector(page).locator("[data-task-status]")).toHaveText(/Waiting on Contract fixture: task inspection/);
       await expect(section(page, "Status").getByRole("list", { name: "Unsatisfied blockers" }).getByRole("link", { name: "Contract fixture: task inspection" })).toBeVisible();
       await page.goto(`/work/${replay}?${scope}&view=list`);
       await expect(inspector(page).locator("[data-task-status]")).toHaveText(/Running/);
