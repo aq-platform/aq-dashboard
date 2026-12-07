@@ -70,10 +70,10 @@ test("moves focus to the page heading after navigation", async () => {
   await waitFor(() => expect(heading).toHaveFocus());
 });
 
-test("keeps project scope in the URL across navigation", async () => {
+test.each(["Work", "Results"])("keeps project scope in the URL when navigating to %s", async (destination) => {
   const { router } = renderApp("/overview?scope=project:alpha");
-  await userEvent.click(within(await rail()).getByRole("link", { name: "Work" }));
-  await screen.findByRole("heading", { level: 1, name: "Work" });
+  await userEvent.click(within(await rail()).getByRole("link", { name: destination }));
+  await screen.findByRole("heading", { level: 1, name: destination });
   expect(router.state.location.search).toBe("?scope=project%3Aalpha");
 });
 
