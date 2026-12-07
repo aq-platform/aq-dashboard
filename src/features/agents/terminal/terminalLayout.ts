@@ -34,6 +34,7 @@ interface LayoutOptions {
   frame: RefObject<HTMLDivElement | null>;
   pane: RefObject<HTMLElement | null>;
   fixed: boolean;
+  serverSized?: RefObject<boolean>;
   controlling: RefObject<boolean>;
   requested: RefObject<TerminalGrid | undefined>;
   transport: TerminalConnection;
@@ -55,6 +56,7 @@ function fitFrameToViewport(frame: HTMLDivElement, hasPane: boolean) {
 }
 
 function fitGrid(options: LayoutOptions, dimensions: ReturnType<FitAddon['proposeDimensions']>) {
+  if (options.serverSized?.current) return;
   // A hidden host (frozen last observation) proposes NaN; keep the current size.
   if (!dimensions || !Number.isFinite(dimensions.cols) || !Number.isFinite(dimensions.rows)) return;
   const { term, fixed, controlling, requested, transport, updateWidth } = options;

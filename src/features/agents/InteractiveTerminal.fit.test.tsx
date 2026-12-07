@@ -97,6 +97,25 @@ describe.each([['manual', { manual: true }], ['host-shell', { hostShell: true }]
     } finally { done(); }
   });
 
+  test('v1 ready owns the manual grid across container changes without resize feedback', async () => {
+    mocks.proposed = { cols: 132, rows: 41 };
+    const { container, done } = await mount();
+    try {
+      mocks.resizeSent.mockClear();
+      act(() => mocks.manualState!({ message: 'Connected', connected: true, controlling: true,
+        canControl: true, paused: false, grid: { columns: 100, rows: 30 } }));
+      expect(mocks.terminalResize).toHaveBeenLastCalledWith(100, 30);
+      mocks.proposed = { cols: 90, rows: 20 };
+      resizeContainer(); resizeContainer();
+      expect(container.querySelector<HTMLElement>('[data-cols]')?.dataset.cols).toBe('100');
+      expect(mocks.resizeSent).not.toHaveBeenCalled();
+      act(() => mocks.manualState!({ message: 'Connected', connected: true, controlling: true,
+        canControl: true, paused: false, grid: { columns: 120, rows: 35 } }));
+      expect(mocks.terminalResize).toHaveBeenLastCalledWith(120, 35);
+      expect(mocks.resizeSent).not.toHaveBeenCalled();
+    } finally { done(); }
+  });
+
   test('a hidden pane keeps its size and is fitted when it is shown', async () => {
     mocks.proposed = { cols: NaN, rows: NaN };
     rectSpy.mockReturnValue(rect(0, 0));
@@ -182,6 +201,19 @@ describe('managed task terminal', () => {
       act(() => mocks.managed!.emit({ grid: { columns: 100, rows: 30 }, controlling: true }));
       expect(mocks.managedResize).toHaveBeenCalledTimes(sent);
       expect(mocks.resizeSent).not.toHaveBeenCalled();
+    } finally { done(); }
+  });
+
+  test('a live repaint viewer keeps its authoritative grid even while finite input controls', async () => {
+    const { container, done } = await mount();
+    try {
+      act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: false }));
+      // A same-size switch to a live viewer must lock layout before any resize.
+      act(() => mocks.managed!.emit({ grid: { columns: 120, rows: 40 }, controlling: true, serverSized: true }));
+      mocks.proposed = { cols: 90, rows: 20 };
+      resizeContainer();
+      expect(pane(container).dataset.cols).toBe('120');
+      expect(mocks.managedResize).not.toHaveBeenCalled();
     } finally { done(); }
   });
 

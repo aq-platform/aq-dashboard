@@ -26,7 +26,7 @@ export async function liveAttempt(terminalId: string, signal: AbortSignal, expec
 function viewerStatus(finite: TerminalState, viewer: TerminalState): TerminalState {
   return {
     ...finite, connected: viewer.connected, controlling: !!viewer.canRepaint && finite.controlling,
-    outputObservedAtMs: viewer.outputObservedAtMs, grid: viewer.grid, canRepaint: viewer.canRepaint,
+    outputObservedAtMs: viewer.outputObservedAtMs, grid: viewer.grid, serverSized: viewer.serverSized, canRepaint: viewer.canRepaint,
     message: viewer.canRepaint ? finite.message : viewer.message,
   };
 }

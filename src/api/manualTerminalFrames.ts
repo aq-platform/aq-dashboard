@@ -25,3 +25,23 @@ export function rawChunks(bytes: Uint8Array) {
   return chunks;
 }
 
+/** Invalid snapshots are optional paint hints: discard them and keep the live redraw. */
+export function snapshotPaint(frame: Record<string, unknown>, grid: TerminalGrid | undefined): Uint8Array | undefined {
+  if (frame.version !== 1 || !grid || frame.columns !== grid.columns || frame.rows !== grid.rows ||
+      !isRecord(frame.cursor) || !dimension(frame.cursor.column, 0, grid.columns - 1) ||
+      !dimension(frame.cursor.row, 0, grid.rows - 1) || typeof frame.alternate_screen !== 'boolean' ||
+      typeof frame.truncated !== 'boolean' || typeof frame.content !== 'string' ||
+      frame.content.length > 87384 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(frame.content)) return;
+  try {
+    const decoded = atob(frame.content);
+    if (decoded.length > 65536 || btoa(decoded) !== frame.content) return;
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(decoded, c => c.charCodeAt(0)));
+    if (text && !text.endsWith('\n')) return;
+    const lines = text ? text.slice(0, -1).split('\n') : [];
+    if (lines.length > grid.rows) return;
+    const paint = (frame.alternate_screen ? '\x1b[?1049h' : '\x1b[?1049l') +
+      lines.map((line, i) => `\x1b[${i + 1};1H\x1b[2K${line}`).join('') +
+      `\x1b[0m\x1b[${frame.cursor.row + 1};${frame.cursor.column + 1}H`;
+    return new TextEncoder().encode(paint);
+  } catch { return; }
+}

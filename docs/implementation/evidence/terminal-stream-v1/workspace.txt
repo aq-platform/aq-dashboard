@@ -1,0 +1,10 @@
+
+Running 3 tests using 1 worker
+
+(node:3203) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/workspace/agents-workspace.spec.ts:137:1 › four live panes isolate input and keep attachments across focus, search, layout, close and stop (17.6s)
+  ✓  2 tests/workspace/agents-workspace.spec.ts:171:1 › tablet and phone switches preserve panes and an expanded terminal always has a visible exit (7.2s)
+  ✓  3 tests/workspace/agents-workspace.spec.ts:347:1 › v1 manual Claude and Codex captures retain server geometry across ready and viewport changes (2.0s)
+
+  3 passed (32.3s)

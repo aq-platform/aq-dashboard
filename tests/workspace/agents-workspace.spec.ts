@@ -98,7 +98,7 @@ async function routeFixtureReads(page: Page, state: FixtureState, hostEnabled: b
   });
 }
 
-async function fixture(page: Page, hostEnabled = false) {
+async function fixture(page: Page, hostEnabled = false, streamV1 = false) {
   const state = fixtureState();
   const { inputs, sizes, sockets, hostInputs } = state;
   await routeFixtureReads(page, state, hostEnabled);
@@ -108,8 +108,15 @@ async function fixture(page: Page, hostEnabled = false) {
       if (typeof message === "string") { const v = JSON.parse(message); if (v.kind === "resize") sizes.push([v.columns, v.rows]); }
       else { inputs.set(id, (inputs.get(id) ?? "") + message.toString()); ws.send(message); }
     });
-    ws.send(JSON.stringify({ kind: "ready", server_time_ms: now() }));
-    ws.send(Buffer.from(`\x1b[2J\x1b[HFixture live terminal ${id.slice(-2)}\r\n$ `));
+    if (streamV1) {
+      ws.send(JSON.stringify({ kind: "ready", version: 1, server_time_ms: now(), columns: 100, rows: 30, repaint: true, reason: "attach" }));
+      ws.send(JSON.stringify({ kind: "snapshot", version: 1, columns: 100, rows: 30,
+        cursor: { column: 2, row: 2 }, alternate_screen: true, truncated: false,
+        content: Buffer.from(`${state.agents.find(a => a.id === id)!.spec.model} snapshot\nCaptured prompt\n> \n`).toString("base64") }));
+    } else {
+      ws.send(JSON.stringify({ kind: "ready", server_time_ms: now() }));
+      ws.send(Buffer.from(`\x1b[2J\x1b[HFixture live terminal ${id.slice(-2)}\r\n$ `));
+    }
   });
   await page.routeWebSocket(/\/api\/worker-terminals\/shells\/.*\/terminal\/live/, ws=>{
     ws.onMessage(message=>{if(typeof message!=="string"){hostInputs.push(message.toString());ws.send(message);}});
@@ -335,4 +342,41 @@ test("a manual terminal fits its pane on open and refits on resize without recon
   await expect(pane.locator(".xterm-rows")).toContainText("Fixture live terminal");
   expect(f.sizes.length).toBeLessThan(10);
   expect(errors).toEqual([]);
+});
+
+test("v1 manual Claude and Codex captures retain server geometry across ready and viewport changes", async ({ page }) => {
+  const f = await fixture(page, false, true);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/agents/terminals");
+  const roster = page.getByRole("complementary", { name: "Agent roster" });
+  for (let i = 1; i <= 2; i++) await roster.getByRole("button", { name: `Add Fixture agent ${i} to workspace` }).click();
+  for (let i = 0; i < 2; i++) {
+    const pane = page.getByRole("region", { name: `Fixture agent ${i + 1} terminal output`, exact: true });
+    await expect(pane).toHaveAttribute("data-cols", "100");
+    await expect(pane.locator(".xterm-rows")).toContainText(`${f.agents[i]!.spec.model} snapshot`);
+    const ws = f.sockets.get(f.agents[i]!.id)!;
+    ws.send(Buffer.from("live"));
+    await expect(pane.locator(".xterm-rows")).toContainText("> live");
+    ws.send(JSON.stringify({ kind: "ready", version: 1, server_time_ms: now(), columns: 120, rows: 35, repaint: true, reason: "resize" }));
+    ws.send(JSON.stringify({ kind: "snapshot", version: 1, columns: 120, rows: 35,
+      cursor: { column: 0, row: 1 }, alternate_screen: false, truncated: false,
+      content: Buffer.from(`${f.agents[i]!.spec.model} repainted\n`).toString("base64") }));
+    ws.send(Buffer.from("after repaint"));
+    await expect(pane).toHaveAttribute("data-cols", "120");
+    await expect(pane.locator(".xterm-rows")).toContainText(`${f.agents[i]!.spec.model} repainted`);
+    await expect(pane.locator(".xterm-rows")).toContainText("after repaint");
+    await expect(pane.locator(".xterm-rows")).not.toContainText("Captured prompt");
+  }
+  expect(f.sizes).toEqual([]);
+  const connects = [...f.connects];
+  await page.screenshot({ path: test.info().outputPath("snapshot-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("navigation", { name: "Open terminals" }).getByRole("button", { name: "Fixture agent 2" }).click();
+  const current = page.getByRole("region", { name: "Fixture agent 2 terminal output", exact: true });
+  await expect(current).toHaveAttribute("data-cols", "120");
+  await expect(current.locator(".xterm-rows")).toContainText("Fixture Codex repainted");
+  await noOverflow(page);
+  await page.screenshot({ path: test.info().outputPath("snapshot-phone.png") });
+  expect(f.sizes).toEqual([]);
+  expect([...f.connects]).toEqual(connects);
 });
