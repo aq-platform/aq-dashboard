@@ -39,13 +39,10 @@ async function attach(page: Page, mode = 'manual', reject = false, liveOrigin = 
     setup.matchTmuxCharacterWidths(term); term.open(document.getElementById('terminal'));
     setup.guardObservedTerminalQueries(term); setup.guardUntrustedOutput(term);
     const sink = terminalSink(term), states: unknown[] = [], events: string[] = [], progress = { writes: 0 };
-<<<<<<< HEAD
     const path = mode === 'supervisor' ? '/api/supervisors/fixture/terminal'
       : mode === 'attempt-watch' ? '/api/attempt-terminals/fixture/terminal'
       : '/api/manual-agents/fixture/terminal';
-=======
     const resets: { count: number; holdAt: number; release?: () => void } = { count: 0, holdAt: 0 };
->>>>>>> refs/remotes/central/main
     const c = connectManualTerminal({ terminalId: 'fixture', allowControl: true, read: () => {},
       reset: async () => {
         events.push('reset');
@@ -57,20 +54,12 @@ async function attach(page: Page, mode = 'manual', reject = false, liveOrigin = 
         states.push(s); if (s.grid) term.resize(s.grid.columns, s.grid.rows);
         term.options.disableStdin = !s.controlling;
       },
-<<<<<<< HEAD
-    }, path, mode);
+    }, `${liveOrigin}${path}`, mode);
     term.onData((data: string) => c.sendInput(new TextEncoder().encode(data)));
-    Object.assign(window, { harness: { term, c, states, events, progress, tmuxScreen: () => readTmuxScreen(term) } });
-  }, mode);
-  await expect.poll(() => sockets.length).toBe(1);
-=======
-    }, `${liveOrigin}/api/manual-agents/fixture/terminal`, mode);
-    term.onData((data: string) => c.sendInput(new TextEncoder().encode(data)));
-    Object.assign(window, { harness: { term, c, states, events, progress, resets } });
+    Object.assign(window, { harness: { term, c, states, events, progress, resets, tmuxScreen: () => readTmuxScreen(term) } });
   }, { mode, liveOrigin });
   if (liveOrigin) await expect.poll(async () => (await screen(page)).state?.connected).toBe(true);
   else await expect.poll(() => sockets.length).toBe(1);
->>>>>>> refs/remotes/central/main
   return { ws: sockets[0]!, urls, sent, connects: () => connects };
 }
 async function screen(page: Page) {
@@ -206,7 +195,6 @@ for (const [name, recording] of [['Claude', claude], ['Codex', codex]] as const)
   });
 }
 
-<<<<<<< HEAD
 for (const mode of ['attempt-watch', 'supervisor'] as const) {
   for (const name of ['workerRows', 'rightEdgeWrap'] as const) {
     test(`${mode} patched tmux VS16 ${name}: live and redraw paint the same cells`, async ({ page }) => {
@@ -232,7 +220,7 @@ for (const mode of ['attempt-watch', 'supervisor'] as const) {
     });
   }
 }
-=======
+
 // Hold the second renderer reset to expose input state between queued ready frames.
 for (const [mode, v1] of [['manual', false], ['attempt', false], ['manual', true]] as const) test(`${mode} ${v1 ? 'v1' : 'legacy'} queued ready never unlocks input before the final reset`, async ({ page }) => {
   const m = await attach(page, mode);
@@ -320,4 +308,3 @@ test('HTTP 400 on snapshots query falls back once with the same fenced attachmen
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
->>>>>>> refs/remotes/central/main
