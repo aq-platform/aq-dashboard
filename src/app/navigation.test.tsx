@@ -4,6 +4,11 @@ import { setupServer } from "msw/node";
 import { handlersFor } from "../mocks/handlers";
 import { renderApp } from "../test/renderApp";
 
+const history = vi.hoisted(() => ({ on: false }));
+vi.mock("../features/agents/historyFlag", () => ({ get AGENTS_HISTORY_ENABLED() { return history.on; } }));
+afterEach(() => { history.on = false; });
+
+
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
@@ -23,6 +28,7 @@ test("SO-23: every page names itself in the document title", async () => {
 });
 
 test("SO-14/ISSUE-007: Back returns focus to the link that opened the page", async () => {
+  history.on = true;
   const { router } = renderApp("/overview");
   const link = await screen.findByRole("link", { name: /All sessions/ });
   const href = link.getAttribute("href");
@@ -34,6 +40,7 @@ test("SO-14/ISSUE-007: Back returns focus to the link that opened the page", asy
 });
 
 test("each history entry remembers its own initiating link across several Backs", async () => {
+  history.on = true;
   const { router } = renderApp("/overview");
   const link = await screen.findByRole("link", { name: /All sessions/ });
   await userEvent.click(link);
@@ -45,4 +52,13 @@ test("each history entry remembers its own initiating link across several Backs"
   await waitFor(() => expect(router.state.location.pathname).toBe("/agents/history"));
   await act(() => router.navigate(-1));
   await waitFor(() => expect(document.activeElement).toHaveAccessibleName(/All sessions/));
+});
+
+test("while Agents History is hidden, Overview has no link to it and its URL opens Swarm", async () => {
+  const { router } = renderApp("/overview");
+  await screen.findByRole("heading", { level: 1, name: "Overview" });
+  expect(document.querySelector('a[href^="/agents/history"]')).toBeNull();
+  await act(() => router.navigate("/agents/history?scope=project:example"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/swarm"));
+  expect(router.state.location.search).toBe("?scope=project:example");
 });

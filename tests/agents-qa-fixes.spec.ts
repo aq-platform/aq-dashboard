@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { AGENTS_HISTORY_ENABLED } from "../src/features/agents/historyFlag";
 
 // QA 2026-11-06 fixes on Agents (N-07, RA-13) against the labelled session and terminal fixtures.
 // The last fixture terminal's policy has input turned off (src/mocks/terminal.ts).
@@ -7,6 +8,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900, phone: false }, {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("N-07: read-only terminal explains its policy and never offers control", async ({ page }) => {
+      test.skip(!AGENTS_HISTORY_ENABLED, "Agents > History is hidden; flip AGENTS_HISTORY_ENABLED to restore");
       await page.goto("/agents/sessions");
       await expect(page).toHaveURL(/\/agents\/history$/);
       await page.getByRole("list", { name: "Session history" }).getByRole("button").last().click();

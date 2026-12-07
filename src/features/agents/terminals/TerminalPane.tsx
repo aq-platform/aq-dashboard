@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Maximize2, Minimize2, RefreshCw, X } from "lucide-react";
 import { Icon } from "../../../components/icons";
 import { InteractiveTerminal } from "../InteractiveTerminal";
+import { AGENTS_HISTORY_ENABLED } from "../historyFlag";
 import { useManualAgents } from "../swarm/manualAgents";
 import { useTerminalSession } from "./terminalSession";
 import type { Row } from "./terminalRows";
@@ -39,7 +40,7 @@ type Repaint = (() => void) | null;
 function PaneOutput({ row, session, started, search, onRepaint }: { row: Row; session: Session; started: boolean; search: string; onRepaint: (repaint: Repaint) => void }) {
   if (!session.permitted) return <p role="status" className={styles.empty}>This session is unavailable in this scope. Close this pane to free its slot.</p>;
   return <>
-    {session.ended && <div className={styles.ended} role="status">{session.status === "failed" ? "Failed" : "Ended"} · <Link to={historyLink(row, search)}>History</Link></div>}
+    {session.ended && <div className={styles.ended} role="status">{session.status === "failed" ? "Failed" : "Ended"}{AGENTS_HISTORY_ENABLED && <> · <Link to={historyLink(row, search)}>History</Link></>}</div>}
     <div className={styles.live}>{started && session.terminalId ?
       <InteractiveTerminal terminalId={session.terminalId} name={row.key} label={`${session.title} terminal output`} manual={row.manual} inputEnabled={!session.ended} compact onRepaint={onRepaint} /> :
       <p className={styles.empty}>{emptyMessage(row, session)}</p>}</div>

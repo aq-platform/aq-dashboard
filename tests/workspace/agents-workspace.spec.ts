@@ -5,6 +5,7 @@ import bootstrap from "../../contracts/proposed/bootstrap.json" with { type: "js
 import requirements from "../../src/app/bundle-requirements.json" with { type: "json" };
 import { SESSIONS } from "../../src/mocks/inspectionData";
 import { SWARM_MOCKUP } from "../../src/mocks/swarm";
+import { AGENTS_HISTORY_ENABLED } from "../../src/features/agents/historyFlag";
 
 // Labelled deterministic fixtures: actual browser, xterm and client transport;
 // HTTP and WebSocket peers below are simulated, never the owner's live agents.
@@ -163,7 +164,8 @@ test("four live panes isolate input and keep attachments across focus, search, l
   const second = page.getByRole("region", { name: "Fixture agent 2 terminal", exact: true });
   await second.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(second.getByText(/Ended/).first()).toBeVisible();
-  await expect(second.getByRole("link", { name: "History" })).toHaveAttribute("href", new RegExp(`session=manual%3A${f.agents[1]!.id}`));
+  if (AGENTS_HISTORY_ENABLED) await expect(second.getByRole("link", { name: "History" })).toHaveAttribute("href", new RegExp(`session=manual%3A${f.agents[1]!.id}`));
+  else await expect(second.getByRole("link", { name: "History" })).toHaveCount(0);
   expect(f.stops).toEqual([f.agents[1]!.id]);
   expect(f.sizes.every(([cols, rows]) => cols >= 80 && rows >= 8)).toBe(true);
 });
@@ -199,6 +201,7 @@ test("tablet and phone switches preserve panes and an expanded terminal always h
 });
 
 test("saved conversation supports search and download on desktop and phone", async ({ page }) => {
+  test.skip(!AGENTS_HISTORY_ENABLED, "Agents > History is hidden; flip AGENTS_HISTORY_ENABLED to restore");
   const f = await fixture(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/agents/sessions?scope=project:${project}&session=manual:${f.agents[0]!.id}`);
@@ -225,6 +228,7 @@ test("saved conversation supports search and download on desktop and phone", asy
 });
 
 test("queued sessions open the shared conversation on desktop and phone", async ({ page }) => {
+  test.skip(!AGENTS_HISTORY_ENABLED, "Agents > History is hidden; flip AGENTS_HISTORY_ENABLED to restore");
   const f = await fixture(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/agents/history?scope=project:${project}`);

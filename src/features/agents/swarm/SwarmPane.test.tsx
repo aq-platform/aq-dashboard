@@ -187,8 +187,8 @@ test("a malformed swarm response shows an in-view error and the rest of the app 
   const { router } = renderApp("/agents/swarm");
   expect(await screen.findByText(/can't read AQ's response for the swarm/)).toBeInTheDocument();
   expect(screen.queryByText(/Dashboard update required/i)).toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: "History" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/history"));
+  fireEvent.click(screen.getByRole("link", { name: "Terminals" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/terminals"));
 });
 
 test("a failed refresh keeps the tree and says it is stale", async () => {

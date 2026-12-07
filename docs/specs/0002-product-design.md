@@ -67,7 +67,7 @@ Routes:
 | `/work`, `/work/:taskId` | Scope, List/Gantt, filters, sort, selected task/revision |
 | `/results`, `/results/:resultId/revisions/:revision` | Feed mode, filters; immutable result deep link |
 | `/decisions`, `/decisions/:decisionId` | Kind/status filter and exact subject revision |
-| `/agents`, `/agents/swarm`, `/agents/history`, `/agents/:sessionId` | Terminal workspace, Swarm, History and legacy session detail; `/agents/sessions` redirects to History |
+| `/agents`, `/agents/swarm`, `/agents/history`, `/agents/:sessionId` | Terminal workspace, Swarm, History and legacy session detail; `/agents/sessions` redirects to History. **Owner update, 2026-12-07:** History is temporarily hidden behind `AGENTS_HISTORY_ENABLED` in `src/features/agents/historyFlag.ts`; while it is `false`, `/agents/history` and `/agents/sessions` redirect to Swarm and no History tab or link renders |
 | `/playbooks`, `/playbooks/runs/:runId` | Workflow library, deployments, run history and start requests |
 | `/knowledge`, `/knowledge/:nodeId` | Scope/search/category; optional pinned revision |
 | `/settings` | Identity, display/accessibility preferences, authorized configuration links |

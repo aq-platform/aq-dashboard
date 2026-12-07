@@ -1,7 +1,8 @@
-import { Navigate, useLocation, type RouteObject } from "react-router";
+import { Navigate, redirect, useLocation, type LoaderFunctionArgs, type RouteObject } from "react-router";
 import { NotFoundPage } from "./DestinationPage";
 import { RouteError } from "./RouteError";
 import { Shell } from "./Shell";
+import { AGENTS_HISTORY_ENABLED } from "../features/agents/historyFlag";
 
 function IndexRedirect() {
   const { search } = useLocation();
@@ -13,9 +14,13 @@ function AgentsRedirect() {
   return <Navigate to={{ pathname: "/agents/swarm", search }} replace />;
 }
 
+/** `/agents/sessions` is the legacy roster URL; it follows History, or Swarm while History is hidden. */
 function HistoryRedirect() {
   const { search } = useLocation();
-  return <Navigate to={{ pathname: "/agents/history", search }} replace />;
+  return <Navigate to={{ pathname: AGENTS_HISTORY_ENABLED ? "/agents/history" : "/agents/swarm", search }} replace />;
+}
+function historyLoader({ request }: LoaderFunctionArgs) {
+  return AGENTS_HISTORY_ENABLED ? null : redirect(`/agents/swarm${new URL(request.url).search}`);
 }
 function IntelligenceSettingsRedirect() {
   const { search } = useLocation();
@@ -48,7 +53,8 @@ export const appRoutes: RouteObject[] = [
           { path: "agents/terminals", lazy: () => import("../features/agents/terminals") },
           { path: "agents/worker/:nodeId", lazy: () => import("../features/agents/host") },
           { path: "agents/swarm", lazy: () => import("../features/agents/swarm") },
-          { path: "agents/history", lazy: () => import("../features/agents/history") },
+          // The loader runs on every navigation: a hidden History redirects to Swarm instead of falling through to `agents/:sessionId`.
+          { path: "agents/history", loader: historyLoader, lazy: () => import("../features/agents/history") },
           { path: "agents/sessions", Component: HistoryRedirect },
           { path: "agents/:sessionId", lazy: () => import("../features/agents") },
           { path: "playbooks", lazy: () => import("../features/playbooks") },

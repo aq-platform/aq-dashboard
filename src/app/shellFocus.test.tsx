@@ -8,8 +8,8 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-// History uses the full shell while a session detail uses the focused shell.
-test.each(["/agents/history", "/agents/terminals"])("%s keeps the full shell with phone nav, scope row and search", async (path) => {
+// Agents views use the full shell while a session detail uses the focused shell.
+test.each(["/agents/swarm", "/agents/terminals"])("%s keeps the full shell with phone nav, scope row and search", async (path) => {
   renderApp(path);
   await screen.findByRole("navigation", { name: "Agents views" });
   expect(document.querySelector("[data-focused-session]")).toBeNull();

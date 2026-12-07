@@ -12,6 +12,7 @@ import { useServerNow } from "../../../components/time/useServerNow";
 import { PANEL_READ, useSession } from "../../../app/session";
 import { useRead } from "../../../app/useRead";
 import { AgentsTabs } from "../AgentsTabs";
+import { AGENTS_HISTORY_ENABLED } from "../historyFlag";
 import { buildSwarmGraph, selectionId, type Selection } from "./graph";
 import { ManualAgentsProvider, useManualAgents, mergeManual } from "./manualAgents";
 import { SwarmPane } from "./SwarmPane";
@@ -202,7 +203,7 @@ function SwarmPageBody() {
   const { mode, setMode } = useViewMode(principal, params, setParams);
   const { agent, focused, paneClosed } = paneState(shown.selection, view, params);
   const split = useSwarmSplit({ stage, principal, enabled: cap.enabled, desktop, focused, agent });
-  if (!cap.enabled) return <><AgentsTabs current="swarm" /><p role="note">Swarm is not available on this server. <Link to={{ pathname: "/agents/history", search }}>Open History</Link></p></>;
+  if (!cap.enabled) return <><AgentsTabs current="swarm" /><p role="note">Swarm is not available on this server.{AGENTS_HISTORY_ENABLED && <> <Link to={{ pathname: "/agents/history", search }}>Open History</Link></>}</p></>;
   return <>
     <AgentsTabs current="swarm" />
     <Coverage data={data} />
