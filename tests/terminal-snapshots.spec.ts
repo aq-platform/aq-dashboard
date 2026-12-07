@@ -1,4 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import type { Duplex } from 'node:stream';
 import claude from '../src/features/agents/terminal/fixtures/claude-attempt.json' with { type: 'json' };
 import codex from '../src/features/agents/terminal/fixtures/codex-attempt.json' with { type: 'json' };
 
@@ -9,18 +12,19 @@ const snapshot = (extra = {}) => ({ kind: 'snapshot', version: 1, columns: 40, r
   cursor: { column: 4, row: 2 }, alternate_screen: true, truncated: false,
   content: Buffer.from('\x1b[32mCodex fixture ✅\x1b[0m\nClaude fixture\n> prompt\n').toString('base64'), ...extra });
 
-async function attach(page: Page, mode = 'manual', reject = false) {
+async function attach(page: Page, mode = 'manual', reject = false, liveOrigin = '') {
   const sockets: WebSocketRoute[] = [], urls: string[] = [], sent: (string | Buffer)[] = [];
   let connects = 0;
   await page.route('**/snapshot-harness', route => route.fulfill({ contentType: 'text/html', body: '<html><body><div id="terminal"></div></body></html>' }));
-  await page.route('**/terminal/connect', route => { connects++; return route.fulfill({ json: { generation: 7 } }); });
-  await page.routeWebSocket(/\/terminal\/live/, ws => {
+  await page.route('**/terminal/connect', route => { connects++; return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, json: { generation: 7 } }); });
+  if (!liveOrigin) await page.routeWebSocket(/\/terminal\/live/, ws => {
     urls.push(ws.url());
     if (reject && urls.length === 1) { ws.close({ code: 1008, reason: 'Unknown query parameter snapshots' }); return; }
     sockets.push(ws); ws.onMessage(data => sent.push(data));
   });
+  if (liveOrigin) page.on('websocket', ws => urls.push(ws.url()));
   await page.goto('/snapshot-harness');
-  await page.evaluate(async mode => {
+  await page.evaluate(async ({ mode, liveOrigin }) => {
     // Vite serves the production modules directly; no mock terminal renderer.
     const load = (path: string) => import(/* @vite-ignore */ path);
     const [{ Terminal }, { connectManualTerminal }, { terminalSink }, setup] = await Promise.all([
@@ -32,18 +36,24 @@ async function attach(page: Page, mode = 'manual', reject = false) {
     setup.matchTmuxCharacterWidths(term); term.open(document.getElementById('terminal'));
     setup.guardObservedTerminalQueries(term); setup.guardUntrustedOutput(term);
     const sink = terminalSink(term), states: unknown[] = [], events: string[] = [], progress = { writes: 0 };
+    const resets: { count: number; holdAt: number; release?: () => void } = { count: 0, holdAt: 0 };
     const c = connectManualTerminal({ terminalId: 'fixture', allowControl: true, read: () => {},
-      reset: async () => { events.push('reset'); await sink.reset(); },
+      reset: async () => {
+        events.push('reset');
+        if (++resets.count === resets.holdAt) await new Promise<void>(resolve => { resets.release = resolve; });
+        await sink.reset();
+      },
       write: async (bytes: Uint8Array) => { events.push(new TextDecoder().decode(bytes)); await sink.write(bytes); progress.writes++; },
       state: (s: { grid?: { columns: number; rows: number }; controlling: boolean }) => {
         states.push(s); if (s.grid) term.resize(s.grid.columns, s.grid.rows);
         term.options.disableStdin = !s.controlling;
       },
-    }, '/api/manual-agents/fixture/terminal', mode);
+    }, `${liveOrigin}/api/manual-agents/fixture/terminal`, mode);
     term.onData((data: string) => c.sendInput(new TextEncoder().encode(data)));
-    Object.assign(window, { harness: { term, c, states, events, progress } });
-  }, mode);
-  await expect.poll(() => sockets.length).toBe(1);
+    Object.assign(window, { harness: { term, c, states, events, progress, resets } });
+  }, { mode, liveOrigin });
+  if (liveOrigin) await expect.poll(async () => (await screen(page)).state?.connected).toBe(true);
+  else await expect.poll(() => sockets.length).toBe(1);
   return { ws: sockets[0]!, urls, sent, connects: () => connects };
 }
 async function screen(page: Page) {
@@ -89,7 +99,11 @@ test('multiple ready frames order old output, reset, resized normal-screen captu
 });
 
 for (const [label, extra] of Object.entries({
-  geometry: { columns: 41 }, cursor: { cursor: { column: 40, row: 0 } },
+  geometry: { columns: 41 },
+  utf8: { content: Buffer.from([0xff, 10]).toString('base64') },
+  padding: { content: 'Zh==' },
+  unterminated: { content: Buffer.from('missing newline').toString('base64') },
+  cursor: { cursor: { column: 40, row: 0 } },
   boolean: { alternate_screen: 'true' }, base64: { content: 'not base64!' },
   oversized: { content: Buffer.alloc(65537, 65).toString('base64') },
   rows: { content: Buffer.from('line\n'.repeat(7)).toString('base64') }, version: { version: 2 },
@@ -174,3 +188,91 @@ for (const [name, recording] of [['Claude', claude], ['Codex', codex]] as const)
     expect(m.sent).toEqual([]);
   });
 }
+
+// Hold the second renderer reset to expose input state between queued ready frames.
+for (const [mode, v1] of [['manual', false], ['attempt', false], ['manual', true]] as const) test(`${mode} ${v1 ? 'v1' : 'legacy'} queued ready never unlocks input before the final reset`, async ({ page }) => {
+  const m = await attach(page, mode);
+  await page.evaluate(() => { (window as any).harness.resets.holdAt = 1; });
+  const frame = v1 ? ready() : { kind: 'ready', server_time_ms: 1000, columns: 40, rows: 6 };
+  m.ws.send(JSON.stringify(frame));
+  await expect.poll(() => page.evaluate(() => !!(window as any).harness.resets.release)).toBe(true);
+  m.ws.send(JSON.stringify(frame));
+  await expect.poll(() => page.evaluate(() => (window as any).harness.states.filter((s: any) => s.message === 'Repainting terminal…').length)).toBe(2);
+  await page.evaluate(() => {
+    const resets = (window as any).harness.resets;
+    const releaseFirst = resets.release;
+    resets.holdAt = 2; delete resets.release; releaseFirst();
+  });
+  await expect.poll(() => page.evaluate(() => !!(window as any).harness.resets.release)).toBe(true);
+  const expectedSent = mode === 'manual' && !v1 ? [JSON.stringify({ kind: 'resize', columns: 80, rows: 24 })] : [];
+  expect((await screen(page)).state).toMatchObject({ controlling: false, canRepaint: false });
+  await page.evaluate(() => {
+    const h = (window as any).harness;
+    h.c.sendInput(Uint8Array.of(65)); h.c.sendEscape(); h.c.resize(90, 30); h.c.repaint();
+  });
+  expect(m.sent).toEqual(expectedSent);
+  await page.evaluate(() => { (window as any).harness.resets.release(); });
+  m.ws.send(Buffer.from('final redraw'));
+  await expect.poll(async () => (await screen(page)).lines[0]).toBe('final redraw');
+  await expect.poll(async () => (await screen(page)).state.controlling).toBe(true);
+  await page.evaluate(() => { (window as any).harness.c.sendInput(Uint8Array.of(66)); });
+  await expect.poll(() => m.sent.length).toBe(expectedSent.length + 1);
+  expect(m.sent).toEqual([...expectedSent, Buffer.from('B')]);
+});
+
+test('an attached viewer accepts legacy and v1 ready during rolling upgrades', async ({ page }) => {
+  const m = await attach(page);
+  m.ws.send(JSON.stringify({ kind: 'ready', server_time_ms: 1000 }));
+  m.ws.send(Buffer.from('old producer'));
+  await expect.poll(async () => (await screen(page)).lines[0]).toBe('old producer');
+  m.ws.send(JSON.stringify(ready())); m.ws.send(JSON.stringify(snapshot()));
+  await expect.poll(async () => (await screen(page)).lines[0]).toBe('Codex fixture ✅');
+  // A legacy producer behind the upgraded relay still uses v1 ready and live bytes.
+  m.ws.send(JSON.stringify({ ...ready(50, 8), reason: 'resize' }));
+  m.ws.send(Buffer.from('legacy producer after upgrade'));
+  await expect.poll(async () => (await screen(page)).lines[0]).toBe('legacy producer after upgrade');
+  expect(m.urls).toHaveLength(1);
+  expect(m.connects()).toBe(1);
+  expect(m.sent.map(v => JSON.parse(v as string))).toEqual([{ kind: 'resize', columns: 80, rows: 24 }]);
+});
+
+// Use a real HTTP upgrade rejection: Chromium emits error then close, with no
+// ready frame. A routed WebSocket close alone does not exercise that sequence.
+test('HTTP 400 on snapshots query falls back once with the same fenced attachment', async ({ page }) => {
+  await page.context().grantPermissions(['local-network-access']);
+  const requests: string[] = [], peers = new Set<Duplex>();
+  const server = createServer();
+  server.on('upgrade', (request, socket) => {
+    peers.add(socket); socket.on('close', () => peers.delete(socket));
+    requests.push(request.url!);
+    if (new URL(request.url!, 'http://fixture').searchParams.has('snapshots')) {
+      socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
+    const accept = createHash('sha1').update(request.headers['sec-websocket-key']! + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    // These fixture messages are short, unmasked server frames (RFC 6455).
+    for (const [opcode, text] of [[1, JSON.stringify({ kind: 'ready', server_time_ms: 1000 })], [2, 'HTTP fallback output']] as const) {
+      const bytes = Buffer.from(text);
+      socket.write(Buffer.concat([Buffer.from([0x80 | opcode, bytes.length]), bytes]));
+    }
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing fixture port');
+    const m = await attach(page, 'manual', false, `http://127.0.0.1:${address.port}`);
+    await expect.poll(async () => (await screen(page)).lines[0]).toBe('HTTP fallback output');
+    expect(requests).toHaveLength(2);
+    const first = new URL(requests[0]!, 'http://fixture'), second = new URL(requests[1]!, 'http://fixture');
+    expect(first.searchParams.get('snapshots')).toBe('true');
+    first.searchParams.delete('snapshots');
+    expect(second.toString()).toBe(first.toString());
+    expect(m.connects()).toBe(1);
+    expect((await screen(page)).state).toMatchObject({ controlling: true, paused: false });
+    await page.evaluate(() => { (window as any).harness.c.close(); });
+  } finally {
+    for (const peer of peers) peer.destroy();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
