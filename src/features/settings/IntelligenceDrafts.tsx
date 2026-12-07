@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import styles from "./Intelligence.module.css";
 import { useBlocker } from "react-router";
@@ -22,7 +22,9 @@ export function useIntelligenceDraft(entry: IntelligenceDraft) {
   const context = useIntelligenceDrafts();
   const latest = useRef(entry); latest.current = entry;
   useEffect(() => context.register(entry.id, () => latest.current), [context.register, entry.id]);
-  useEffect(() => { context.notify(); }, [context.notify, entry.dirty, entry.locked]);
+  // Layout effect: publish dirtiness before the edit paints, so the reload guard
+  // is armed by the time a user can see (and then leave) the unsaved change.
+  useLayoutEffect(() => { context.notify(); }, [context.notify, entry.dirty, entry.locked]);
   return context;
 }
 function useDraftRevisions() {

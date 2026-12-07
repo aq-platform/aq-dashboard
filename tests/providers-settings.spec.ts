@@ -37,13 +37,25 @@ test("provider changes warn on navigation and reload", async ({ page }) => {
   // Like the click below, wait for first render without the shorter expect timeout.
   await save.waitFor();
   await expect(save).toBeDisabled();
+  // Record whether the reload guard is armed at the DOM mutation that first
+  // shows the edit: a user who can see an unsaved edit must not lose it to a
+  // reload. Dispatching the event probes the app guard without opening a dialog.
+  await page.evaluate(() => {
+    const armed = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const probe = window as unknown as { guardWhenShown?: boolean };
+    const observer = new MutationObserver(() => {
+      if (!document.body.textContent?.includes("Removal pending")) return;
+      probe.guardWhenShown = armed(); observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await page.getByRole("button", { name: "Remove OpenAI", exact: true }).click();
-  await age.fill("14");
   await expect(page.getByText("Removal pending", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { guardWhenShown?: boolean }).guardWhenShown)).toBe(true);
+  await age.fill("14");
   await expect(save).toBeEnabled();
   // Separate an armed app guard from Chromium's sticky user activation.
-  // Dispatching this event probes the guard; only a real reload opens a dialog.
-  await expect.poll(() => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
   expect(await page.evaluate(() => navigator.userActivation.hasBeenActive)).toBe(true);
   const documentStarted = await page.evaluate(() => performance.timeOrigin);
   const beforeUnload = page.waitForEvent("dialog");
