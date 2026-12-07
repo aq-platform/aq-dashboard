@@ -1,5 +1,9 @@
 # Negotiated terminal snapshots
 
+[Follow-up verification](evidence/terminal-stream-v1/follow-up.md) records the
+queued-ready input fix, 24 passing browser protocol tests (including real HTTP
+400 fallback), and three passing production-page checks on the provided main.
+
 Implemented against aq-server PR #466, revision `95830afbc`,
 [terminal stream v1](https://github.com/aq-platform/aq-server/blob/95830afbc/protocol/terminal-stream/v1/README.md).
 

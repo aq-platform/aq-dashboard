@@ -18,7 +18,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
   let closed = false, connected = false, paused = options.initiallyPaused ?? false, repainting = false;
   let generation = 0, columns = 80, rows = 24, pending = 0, tries = 0;
   let observed: number | null = null, clock: { serverMs: number; at: number } | undefined, grid: TerminalGrid | undefined;
-  let snapshots = true, receivedReady = false, snapshotAllowed = false;
+  let snapshots = true, receivedReady = false, snapshotAllowed = false, readySequence = 0;
   let announced: TerminalGrid | undefined;
   let writing = Promise.resolve(), failure: string | null = null, didConnect = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -61,16 +61,17 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
 
   function current(ws: WebSocket) { return !closed && socket === ws; }
 
-  function markReady(ws: WebSocket, frame: Record<string, unknown>) {
+  function markReady(ws: WebSocket, frame: Record<string, unknown>, sequence: number) {
     if (!current(ws) || paused) return;
     clock = { serverMs: Number(frame.server_time_ms), at: performance.now() };
     didConnect = true;
     connected = true;
-    repainting = false;
-    emit(connectedMessage());
+    // An older queued reset must not unlock input during a newer repaint.
+    repainting = sequence !== readySequence;
+    emit(repainting ? 'Repainting terminal…' : connectedMessage());
   }
 
-  function resetGrid(ws: WebSocket, frame: Record<string, unknown>) {
+  function resetGrid(ws: WebSocket, frame: Record<string, unknown>, sequence: number) {
     const dimensions = fixedGrid(frame);
     if (!dimensions) { freeze('Invalid terminal dimensions — reconnect'); return; }
     // Order the reset after queued output from the old attachment and before the fresh paint.
@@ -78,7 +79,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
       if (!current(ws) || paused) return;
       grid = dimensions;
       await options.reset();
-      markReady(ws, frame);
+      markReady(ws, frame, sequence);
     }).catch(() => freeze('Terminal repaint interrupted — reconnect'));
   }
 
@@ -101,19 +102,20 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
     if (frame.version !== undefined && frame.version !== 1) {
       freeze('Unsupported terminal protocol — reconnect'); return;
     }
+    const sequence = ++readySequence;
     const first = !receivedReady;
     receivedReady = true;
     announced = frame.version === 1 ? fixedGrid(frame) : undefined;
     snapshotAllowed = snapshots && !!announced;
     repainting = true;
     emit('Repainting terminal…');
-    if (fixed || frame.version === 1) { resetGrid(ws, frame); return; }
+    if (fixed || frame.version === 1) { resetGrid(ws, frame, sequence); return; }
     // Legacy manual ready has no authoritative geometry. Only the first ready
     // needs the initial fit request; subsequent ready frames must not echo resize.
     writing = writing.then(async () => {
       if (!current(ws) || paused) return;
       await options.reset();
-      markReady(ws, frame);
+      markReady(ws, frame, sequence);
       if (first && !readOnly) ws.send(JSON.stringify({ kind: 'resize', columns, rows }));
     }).catch(() => freeze('Terminal repaint interrupted — reconnect'));
   }
