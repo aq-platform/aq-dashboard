@@ -214,3 +214,111 @@ test("story points set bar lengths and a shared dependent waits for the latest f
   await expect.poll(() => offset(join)).toBe(joinStart - 5 * unit);
   await expect(page.getByRole("heading", { name: "Fixture: Replay reconciliation", exact: true })).toBeVisible();
 });
+
+const taskBase = () => (JSON.parse(readFileSync("contracts/live/human-graph/examples/task.json", "utf8")) as GraphEnvelope<GraphNode>).data;
+type ListFixture = { projects: { id: string; label: string; tasks: GraphNode[] }[]; workspace: string; replaceProjects: boolean };
+
+/** Serves each fixture project's task list in pages of 25 with `c<offset>` cursors, and records every list read. */
+async function installTaskLists(page: Page, fixture: ListFixture) {
+  await page.clock.install();
+  await page.context().addInitScript(({ projects, workspace, replaceProjects }) => {
+    const reads: string[] = [];
+    Object.assign(window, { ganttListReads: reads });
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+      if (replaceProjects && url.pathname === "/api/v1/projects") {
+        const body = await (await fetch(input, init)).json();
+        body.data.items = projects.map(({ id, label }) => ({ id, label }));
+        body.data.total = { value: projects.length, accuracy: "exact" };
+        return Response.json(body);
+      }
+      const match = url.pathname.match(/^\/api\/human\/projects\/([^/]+)\/tasks(?:\/([^/]+)\/graph)?$/);
+      const project = match && projects.find(p => p.id === match[1]);
+      if (!match || !project) return fetch(input, init);
+      const wrap = (data: unknown) => Response.json({
+        contract: "human-graph-1", project: { id: project.id, name: project.label, revision: "1", workspace_id: workspace }, observed_at: new Date().toISOString(), data,
+      });
+      if (match[2]) return wrap({ root_id: match[2], nodes: project.tasks.filter(task => task.id === match[2]), edges: [], truncated: false });
+      reads.push(`${project.id}?${url.searchParams}`);
+      const offset = Number(url.searchParams.get("cursor")?.slice(1) ?? 0);
+      const items = project.tasks.slice(offset, offset + 25);
+      return wrap({ items, next_cursor: offset + 25 < project.tasks.length ? `c${offset + 25}` : null, executions: [] });
+    };
+  }, fixture);
+}
+
+const listReads = (page: Page) => page.evaluate(() => [...(window as unknown as { ganttListReads: string[] }).ganttListReads]);
+const clearListReads = (page: Page) => page.evaluate(() => { (window as unknown as { ganttListReads: string[] }).ganttListReads.length = 0; });
+
+function fixtureTasks(prefix: string, count: number, label: string, state = "active") {
+  const base = taskBase();
+  return Array.from({ length: count }, (_, index) => ({
+    ...base, id: `${prefix}${String(index + 1).padStart(4, "0")}`, title: `${label} task ${String(index + 1).padStart(3, "0")}`, task_state: state, story_points: 2,
+  }) as GraphNode);
+}
+
+test("All projects loads further projects as the tracks scroll to their end and polls only loaded projects", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const names = ["aq-server", "aq-worker", "aq-dashboard", "museum", "review-marketplace", "aq-playbooks", "aq-git"];
+  const projects = names.map((label, index) => ({
+    id: `00000000-0000-0000-0000-0000000004${index}0`, label,
+    // aq-playbooks has only completed tasks: it keeps its row and says why it has no tracks.
+    tasks: fixtureTasks(`00000000-0000-0000-0000-0000004${index}`, label === "aq-playbooks" ? 2 : 5, label, label === "aq-playbooks" ? "completed" : "active"),
+  }));
+  await installTaskLists(page, { projects, workspace: id("002"), replaceProjects: true });
+  await page.goto("/work?view=gantt");
+  const tracks = page.getByRole("region", { name: chartName });
+  const groups = tracks.locator("[data-gantt-project]");
+  await expect(groups).toHaveCount(4);
+  await expect(page.getByText("Showing 4 of 7 projects. Scroll to the end of the tracks to load more.")).toBeVisible();
+  await expect(tracks.getByRole("link", { name: /aq-server task 001/ })).toBeVisible();
+  const loadProjects = tracks.getByRole("button", { name: "Load more projects (3 more)" });
+  await expect(loadProjects).toBeAttached();
+  await expect(loadProjects).not.toBeInViewport();
+
+  // A poll re-reads the loaded projects only.
+  await clearListReads(page);
+  await page.clock.fastForward(21_000);
+  await expect.poll(async () => new Set((await listReads(page)).map(read => read.split("?")[0])).size).toBe(4);
+  expect(new Set((await listReads(page)).map(read => read.split("?")[0]))).toEqual(new Set(projects.slice(0, 4).map(p => p.id)));
+
+  await tracks.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(groups).toHaveCount(7);
+  await expect(groups).toHaveText(names.map(name => new RegExp(`^${name}`)));
+  await expect(page.getByText(/Showing \d+ of 7 projects/)).toHaveCount(0);
+  await expect(tracks.getByRole("button", { name: /Load more projects/ })).toHaveCount(0);
+  await expect(groups.filter({ hasText: "aq-playbooks" }).getByRole("note")).toHaveText("No unfinished tasks");
+  await expect(tracks.getByRole("link", { name: /aq-git task 005/ })).toHaveCount(1);
+  if (process.env.GANTT_EVIDENCE) {
+    await groups.filter({ hasText: "aq-playbooks" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ animations: "disabled", path: testInfo.outputPath("gantt-all-projects.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ animations: "disabled", path: testInfo.outputPath("gantt-all-projects-phone.png") });
+  }
+});
+
+test("a project with more than 100 open tasks loads the rest from its list cursor", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const tasks = fixtureTasks("00000000-0000-0000-0000-00000050", 130, "Bulk");
+  await installTaskLists(page, { projects: [{ id: project, label: "Contract fixture", tasks }], workspace: id("002"), replaceProjects: false });
+  await page.goto(`/work?${scope}&view=gantt`);
+  const tracks = page.getByRole("region", { name: chartName });
+  const rows = tracks.locator("[data-task-id]");
+  await expect(rows).toHaveCount(100);
+  await expect(page.getByText("Some tasks or dependencies are unavailable in this view.")).toBeVisible();
+  const more = tracks.getByRole("button", { name: "Load more tasks for Contract fixture" });
+  await expect(more).toBeVisible();
+  await clearListReads(page);
+  if (process.env.GANTT_EVIDENCE) {
+    await more.scrollIntoViewIfNeeded();
+    await page.screenshot({ animations: "disabled", path: testInfo.outputPath("gantt-load-more-tasks.png") });
+  }
+  await more.click();
+  await expect(rows).toHaveCount(130);
+  await expect(tracks.getByRole("link", { name: /Bulk task 130/ })).toHaveCount(1);
+  await expect(more).toHaveCount(0);
+  await expect(page.getByText("Some tasks or dependencies are unavailable in this view.")).toHaveCount(0);
+  // The next batch continued from the cursor after the first 100 tasks instead of re-reading them.
+  expect(await listReads(page)).toEqual([`${project}?limit=25&cursor=c100`, `${project}?limit=25&cursor=c125`]);
+});

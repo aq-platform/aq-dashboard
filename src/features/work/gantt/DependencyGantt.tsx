@@ -1,12 +1,12 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { validGraphId } from "../../../api/adapters/humanGraph";
 import { useProjects, useProjectsCapability } from "../../../app/useProjects";
 import { ActionButton } from "../../../components/layout/Workspace";
 import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
-import { GanttCanvas } from "./GanttCanvas";
-import { GANTT_PROJECT_LIMIT, useGanttProjects, type GanttProject } from "./ganttData";
+import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
+import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
 import { layoutGantt } from "./ganttLayout";
 import styles from "./Gantt.module.css";
 
@@ -31,9 +31,33 @@ export function DependencyGantt({ project, selected, compact = false, search = "
 
 function prioritizeProjects(valid: GanttProject[], runningProjects: string[]) {
   const running = new Set(runningProjects);
-  return valid.length > GANTT_PROJECT_LIMIT
-    ? [...valid.filter(project => running.has(project.id)), ...valid.filter(project => !running.has(project.id))].slice(0, GANTT_PROJECT_LIMIT)
-    : valid;
+  return [...valid.filter(project => running.has(project.id)), ...valid.filter(project => !running.has(project.id))];
+}
+
+/** The next batch of projects for the All projects tracks. */
+type MoreProjects = { remaining: number; load: () => void };
+
+/**
+ * Loads the next batch when it scrolls into view at the end of the tracks, once the
+ * loaded projects have settled. It stays a visible button for keyboard and touch users.
+ */
+function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [inView, setInView] = useState(false);
+  const { load, remaining } = more;
+  useEffect(() => {
+    const target = button.current;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => setInView(entries.some(entry => entry.isIntersecting)));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => { if (inView && !busy) load(); }, [inView, busy, load]);
+  return <div className={styles.loadMore}>
+    <ActionButton ref={button} disabled={busy} onClick={load} data-gantt-load-projects>
+      {busy ? "Loading projects…" : `Load more projects (${remaining} more)`}
+    </ActionButton>
+  </div>;
 }
 
 function AllProjectTracks({ compact, selected, search, focused, runningProjects, showOffline }: {
@@ -41,16 +65,22 @@ function AllProjectTracks({ compact, selected, search, focused, runningProjects,
 }) {
   const capability = useProjectsCapability();
   const projects = useProjects();
+  const [shown, setShown] = useState(GANTT_PROJECT_BATCH);
+  const loadMore = useCallback(() => setShown(count => count + GANTT_PROJECT_BATCH), []);
   if (!capability.enabled) return <p className={styles.message}>Choose a project to view its dependency tracks.</p>;
   if (!projects.data) return <QueryStatus status={projects.isError ? "error" : "pending"} error={projects.error}
     label="projects" onRetry={() => void projects.refetch()} />;
   const valid = [...new Map(projects.data.view.filter(project => validGraphId(project.id)).map(project => [project.id, project])).values()];
   if (!valid.length) return <p className={styles.message}>{projects.data.view.length ? "Dependency tracks are unavailable for these projects." : "No projects are available."}</p>;
-  const selectedProjects = prioritizeProjects(valid, runningProjects);
+  // Only loaded projects are read and polled; the rest wait until the tracks scroll to their end.
+  const ordered = prioritizeProjects(valid, runningProjects);
+  const loaded = ordered.slice(0, shown);
+  const remaining = ordered.length - loaded.length;
   return <>
     <RetainedNotice query={projects} showOffline={false} />
-    {valid.length > GANTT_PROJECT_LIMIT && <p className={styles.message}>Showing {GANTT_PROJECT_LIMIT} projects. Choose a project from the scope menu to see its tracks.</p>}
-    <ProjectTracks projects={selectedProjects} grouped {...{ compact, selected, search, focused, showOffline }} />
+    {remaining > 0 && <p className={styles.message}>Showing {loaded.length} of {ordered.length} projects. Scroll to the end of the tracks to load more.</p>}
+    <ProjectTracks projects={loaded} grouped moreProjects={remaining > 0 ? { remaining, load: loadMore } : undefined}
+      {...{ compact, selected, search, focused, showOffline }} />
   </>;
 }
 
@@ -62,10 +92,11 @@ function trackStatus(queries: ProjectQueries, projects: GanttProject[]) {
   const error = queries.find(query => query.isError);
   const refresh = () => queries.forEach(query => void query.refetch());
   const missing = projects.filter((_, index) => queries[index]!.isError && !queries[index]!.data);
+  const waiting = projects.filter((_, index) => queries[index]!.isPending);
   const partial = available.filter(snapshot => snapshot.partial);
   const loaded = queries.filter(query => query.data);
   const retained = loaded.find(query => query.isError) ?? loaded[0];
-  return { available, pending, error, refresh, missing, partial, retained, incomplete: Boolean(error || partial.length), fetching: queries.some(query => query.isFetching) };
+  return { available, pending, error, refresh, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length), fetching: queries.some(query => query.isFetching) };
 }
 
 type TrackStatus = ReturnType<typeof trackStatus>;
@@ -75,10 +106,10 @@ function TrackMessage({ show, children }: { show: boolean; children: ReactNode }
 }
 
 function TrackNotices({ status, grouped, showOffline }: { status: TrackStatus; grouped: boolean; showOffline: boolean }) {
-  const { retained, pending, missing, partial, incomplete, refresh, fetching } = status;
+  const { retained, pending, missing, waiting, partial, incomplete, refresh, fetching } = status;
   return <>
     {retained && <RetainedNotice query={retained} showOffline={showOffline} />}
-    <TrackMessage show={pending}>Loading more dependency tracks…</TrackMessage>
+    <TrackMessage show={pending}>{grouped ? `Loading dependency tracks for ${waiting.map(p => p.label).join(", ")}…` : "Loading more dependency tracks…"}</TrackMessage>
     <TrackMessage show={missing.length > 0}>Tracks unavailable for {missing.map(m => m.label).join(", ")}.</TrackMessage>
     <TrackMessage show={partial.length > 0}>{grouped ? `Partial dependency coverage for ${partial.map(s => s.project.label).join(", ")}.` : "Some tasks or dependencies are unavailable in this view."}</TrackMessage>
     {incomplete && <ActionButton disabled={fetching} onClick={refresh}>Refresh tracks</ActionButton>}
@@ -93,16 +124,27 @@ function emptyTracks(status: TrackStatus, filter: string) {
 
 type TracksProps = {
   projects: GanttProject[]; grouped?: boolean; selected?: string; compact: boolean; search: string; focused: boolean; showOffline: boolean;
+  moreProjects?: MoreProjects;
 };
 
 function ProjectTracks(props: TracksProps) {
-  const { projects } = props;
-  const status = trackStatus(useGanttProjects(projects), projects);
+  const { projects, moreProjects } = props;
+  // Task batches loaded per project (default 1); a partial project continues from its list cursor.
+  const [batches, setBatches] = useState<Record<string, number>>({});
+  const queries = useGanttProjects(projects, batches);
+  const status = trackStatus(queries, projects);
+  const moreTasks: MoreTasks = {
+    load: project => setBatches(current => ({ ...current, [project]: (current[project] ?? 1) + 1 })),
+    loading: project => Boolean(queries[projects.findIndex(p => p.id === project)]?.isPlaceholderData),
+  };
   const { available, pending, error, refresh } = status;
-  if (!available.length) return <QueryStatus status={pending ? "pending" : "error"} error={error?.error}
-    label="dependency tracks" onRetry={refresh} />;
+  const footer = moreProjects && <LoadMoreProjects more={moreProjects} busy={pending} />;
+  if (!available.length) return <>
+    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={refresh} />
+    {!pending && footer}
+  </>;
 
-  return <AvailableTracks {...props} status={status} />;
+  return <AvailableTracks {...props} status={status} moreTasks={moreTasks} footer={footer} />;
 }
 
 function fullViewLink(props: TracksProps) {
@@ -111,18 +153,21 @@ function fullViewLink(props: TracksProps) {
   return <Link className={styles.openGantt} to={{ pathname: "/work", search: projectGanttSearch(project) }}>Open Gantt →</Link>;
 }
 
-function AvailableTracks(props: TracksProps & { status: TrackStatus }) {
-  const { grouped = false, selected, compact, search, focused, showOffline, status } = props;
+function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: MoreTasks; footer: ReactNode }) {
+  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer } = props;
   const { available, pending } = status;
   const fullView = fullViewLink(props);
   const filter = (new URLSearchParams(search).get("q") ?? "").trim().slice(0, 256).toLowerCase();
   const layout = layoutGantt(available, grouped, filter);
+  // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
+  const showCanvas = layout.tasks.length > 0 || layout.more.length > 0 || Boolean(footer);
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
-    {layout.tasks.length > 0 ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selected} linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} />
-      : !pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}
-    {layout.tasks.length === 0 && fullView}
+    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selected}
+      linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
+      : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
+    {!showCanvas && fullView}
   </>;
 }
 

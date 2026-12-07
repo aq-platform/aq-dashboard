@@ -67,6 +67,7 @@
   background-position: calc(var(--gantt-axis-width) + var(--plot-inset)) 0;
 }
 .group {
+  display: flex;
   block-size: var(--row-height);
   background: color-mix(in srgb, var(--color-raised) 48%, var(--color-canvas));
   border-block-end: 1px solid var(--gantt-guide);
@@ -89,6 +90,39 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.group > span { flex: none; }
+/* Says why a project row has no tracks; sits in the plot beside the sticky project name. */
+.group > .groupNote {
+  inset-inline-start: var(--gantt-axis-width);
+  z-index: 2;
+  inline-size: auto;
+  border-inline-end: 0;
+  background: none;
+  font-weight: 400;
+}
+.moreRow { block-size: var(--row-height); border-block-end: 1px solid var(--gantt-guide); }
+.moreCell, .loadMore {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  inline-size: var(--gantt-axis-width);
+  padding-inline: var(--space-3);
+}
+.moreCell { block-size: 100%; border-inline-end: 1px solid var(--color-border); background: var(--color-panel); }
+.moreButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: var(--font-size-meta);
+  cursor: pointer;
+}
+.moreButton:disabled { color: var(--color-text-secondary); cursor: default; }
+.moreButton:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.loadMore { inline-size: auto; max-inline-size: 100%; padding-block: var(--space-2); }
 .edges {
   position: absolute;
   inset-block-start: 0;
