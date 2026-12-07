@@ -19,7 +19,7 @@ vi.mock('../../app/session', () => ({ useSession: () => ({
 }) }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { return mocks.proposed; } } }));
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
-  rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6' }; element = document.createElement('div'); textarea = document.createElement('textarea');
+  rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6', register() {} }; element = document.createElement('div'); textarea = document.createElement('textarea');
   buffer = { active: { baseY: 0, length: 0, getLine: () => undefined } };
   parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }), registerDcsHandler: () => ({ dispose() {} }) };
   loadAddon() {} open() {} attachCustomKeyEventHandler() {} onData() { return { dispose() {} }; } onBinary() { return { dispose() {} }; }

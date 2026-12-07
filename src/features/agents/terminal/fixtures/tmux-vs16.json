@@ -1,0 +1,53 @@
+{
+  "workerRevision": "780c57f430a33043bea0f6c9c4b7e43c4fe573a1",
+  "probe": "docs/evidence/terminal-vs16-2026-12-07/width_model_probe.py",
+  "setup": "Patched tmux 3.4 with static libevent, TERM=xterm-256color, LANG=C.UTF-8. The Worker probe was instrumented to save complete PTY bytes (initial empty attach, live output, fresh redraw), capture-pane rows, and cursor_x/cursor_y. A second run used 28 digits followed by bold yellow ⚠️!, SGR reset, and a space plus ASCII.",
+  "grid": [
+    30,
+    8
+  ],
+  "captures": {
+    "workerRows": {
+      "live": [
+        "G1s/MTA0OWgbWzIyOzA7MHQbWz8xaBs9G1tIG1syShtbPzEybBtbPzI1aBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbPzEwMDZsG1s/MTAwNWwbWz8yMDA0aBsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1tjG1s+YxtbPnEbXTEwOz8bXBtdMTE7PxtcG1sxOzFIG1s/MjVsG1tLDQobW0sNChtbSw0KG1tLDQobW0sNChtbSw0KG1tLDQobW0sbWz8xMmwbWz8yNWgbW0gbKEIbW20bWz8xMmwbWz8yNWgbWz8xMDA2bBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbMTsxSBtbMTs4chtbMTsxSBtbPzI1bBtbSw0KG1tLDQobW0sNChtbSw0KG1tLDQobW0sNChtbSw0KG1tLG1s/MTJsG1s/MjVoG1tI",
+        "4pqgG1tI4pqg77iPGyhCG1ttG1s/MTJsG1s/MjVoG1s/MTAwNmwbWz8xMDAwbBtbPzEwMDJsG1s/MTAwM2wbWzE7MUgbWzE7OHIbWzE7M0hYfA0K4pqgDeKaoO+4jxsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1syOzNI4pqgCOKaoO+4jxsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1syOzVIWXwNCmHimqAI4pqg77iPGyhCG1ttG1s/MTJsG1s/MjVoG1s/MTAwNmwbWz8xMDAwbBtbPzEwMDJsG1s/MTAwM2wbWzE7MUgbWzE7OHIbWzM7NEggYnwNCuKchVp8DQrimqAN4pqg77iPGyhCG1ttG1s/MTJsG1s/MjVoG1s/MTAwNmwbWz8xMDAwbBtbPzEwMDJsG1s/MTAwM2wbWzE7MUgbWzE7OHIbWzU7M0gwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3G1s2OzFI4pqgV3wbWz8yNWwbWz8xMmwbWz8yNWg="
+      ],
+      "redraw": "G1s/MTA0OWgbWzIyOzA7MHQbWz8xaBs9G1tIG1syShtbPzEybBtbPzI1aBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbPzEwMDZsG1s/MTAwNWwbWz8yMDA0aBsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1tjG1s+YxtbPnEbXTEwOz8bXBtdMTE7PxtcG1s2OzRIG1s/MjVsG1tI4pqg77iPWHwbW0sNCuKaoO+4j+KaoO+4j1l8G1tLDQph4pqg77iPIGJ8G1tLDQrinIVafBtbSw0K4pqg77iPMDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2NxtbNjsxSOKaoFd8G1tLDQobW0sNChtbSxtbPzEybBtbPzI1aBtbNjs0SBsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1s2OzRIG1s/MjVsG1tI4pqg77iPWHwbW0sNCuKaoO+4j+KaoO+4j1l8G1tLDQph4pqg77iPIGJ8G1tLDQrinIVafBtbSw0K4pqg77iPMDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2NxtbNjsxSOKaoFd8G1tLDQobW0sNChtbSxtbPzEybBtbPzI1aBtbNjs0SA==",
+      "lines": [
+        "⚠️X|",
+        "⚠️⚠️Y|",
+        "a⚠️ b|",
+        "✅Z|",
+        "⚠️0123456789012345678901234567",
+        "⚠W|",
+        "",
+        ""
+      ],
+      "cursor": [
+        3,
+        5
+      ]
+    },
+    "rightEdgeWrap": {
+      "live": [
+        "G1s/MTA0OWgbWzIyOzA7MHQbWz8xaBs9G1tIG1syShtbPzEybBtbPzI1aBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbPzEwMDZsG1s/MTAwNWwbWz8yMDA0aBsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1tjG1s+YxtbPnEbXTEwOz8bXBtdMTE7PxtcG1sxOzFIG1s/MjVsG1tLDQobW0sNChtbSw0KG1tLDQobW0sNChtbSw0KG1tLDQobW0sbWz8xMmwbWz8yNWgbW0gbKEIbW20bWz8xMmwbWz8yNWgbWz8xMDA2bBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbMTsxSBtbMTs4chtbMTsxSBtbPzI1bBtbSw0KG1tLDQobW0sNChtbSw0KG1tLDQobW0sNChtbSw0KG1tLG1s/MTJsG1s/MjVoG1tI",
+        "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2NxtbMzNtG1sxbeKaoAjimqDvuI8bKEIbW20bWz8xMmwbWz8yNWgbWz8xMDA2bBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbMTsxSBtbMTs4chtbMjsxSBtbMzNtG1sxbSEbKEIbW20gQVNDSUkbWz8yNWwbWz8xMmwbWz8yNWg="
+      ],
+      "redraw": "G1s/MTA0OWgbWzIyOzA7MHQbWz8xaBs9G1tIG1syShtbPzEybBtbPzI1aBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbPzEwMDZsG1s/MTAwNWwbWz8yMDA0aBsoQhtbbRtbPzEybBtbPzI1aBtbPzEwMDZsG1s/MTAwMGwbWz8xMDAybBtbPzEwMDNsG1sxOzFIG1sxOzhyG1tjG1s+YxtbPnEbXTEwOz8bXBtdMTE7PxtcG1syOzhIG1s/MjVsG1tIMDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2NxtbMzNtG1sxbeKaoO+4jyEbKEIbW20gQVNDSUkbW0sNChtbSw0KG1tLDQobW0sNChtbSw0KG1tLDQobW0sbWz8xMmwbWz8yNWgbWzI7OEgbKEIbW20bWz8xMmwbWz8yNWgbWz8xMDA2bBtbPzEwMDBsG1s/MTAwMmwbWz8xMDAzbBtbMTsxSBtbMTs4chtbMjs4SBtbPzI1bBtbSDAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1NjcbWzMzbRtbMW3imqDvuI8hGyhCG1ttIEFTQ0lJG1tLDQobW0sNChtbSw0KG1tLDQobW0sNChtbSw0KG1tLG1s/MTJsG1s/MjVoG1syOzhI",
+      "lines": [
+        "0123456789012345678901234567⚠️",
+        "! ASCII",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "cursor": [
+        7,
+        1
+      ]
+    }
+  }
+}

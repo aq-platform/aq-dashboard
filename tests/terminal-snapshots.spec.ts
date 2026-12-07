@@ -1,6 +1,8 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import claude from '../src/features/agents/terminal/fixtures/claude-attempt.json' with { type: 'json' };
 import codex from '../src/features/agents/terminal/fixtures/codex-attempt.json' with { type: 'json' };
+import vs16 from '../src/features/agents/terminal/fixtures/tmux-vs16.json' with { type: 'json' };
+import { expectedTmuxScreen, type readTmuxScreen } from '../src/features/agents/terminal/fixtures/tmuxVs16Screen';
 
 // Browser-level transport + actual xterm parser, with deterministic protocol-v1
 // capture-pane examples below, plus the repository recordings in the final tests.
@@ -23,15 +25,19 @@ async function attach(page: Page, mode = 'manual', reject = false) {
   await page.evaluate(async mode => {
     // Vite serves the production modules directly; no mock terminal renderer.
     const load = (path: string) => import(/* @vite-ignore */ path);
-    const [{ Terminal }, { connectManualTerminal }, { terminalSink }, setup] = await Promise.all([
+    const [{ Terminal }, { connectManualTerminal }, { terminalSink }, setup, { readTmuxScreen }] = await Promise.all([
       load('/node_modules/@xterm/xterm/lib/xterm.mjs'), load('/src/api/manualTerminalClient.ts'),
       load('/src/features/agents/terminal/terminalSink.ts'), load('/src/features/agents/terminal/terminalSetup.ts'),
+      load('/src/features/agents/terminal/fixtures/tmuxVs16Screen.ts'),
       load('/node_modules/@xterm/xterm/css/xterm.css'),
     ]);
     const term = new Terminal({ ...setup.terminalOptions(), cols: 80, rows: 24 });
     setup.matchTmuxCharacterWidths(term); term.open(document.getElementById('terminal'));
     setup.guardObservedTerminalQueries(term); setup.guardUntrustedOutput(term);
     const sink = terminalSink(term), states: unknown[] = [], events: string[] = [], progress = { writes: 0 };
+    const path = mode === 'supervisor' ? '/api/supervisors/fixture/terminal'
+      : mode === 'attempt-watch' ? '/api/attempt-terminals/fixture/terminal'
+      : '/api/manual-agents/fixture/terminal';
     const c = connectManualTerminal({ terminalId: 'fixture', allowControl: true, read: () => {},
       reset: async () => { events.push('reset'); await sink.reset(); },
       write: async (bytes: Uint8Array) => { events.push(new TextDecoder().decode(bytes)); await sink.write(bytes); progress.writes++; },
@@ -39,9 +45,9 @@ async function attach(page: Page, mode = 'manual', reject = false) {
         states.push(s); if (s.grid) term.resize(s.grid.columns, s.grid.rows);
         term.options.disableStdin = !s.controlling;
       },
-    }, '/api/manual-agents/fixture/terminal', mode);
+    }, path, mode);
     term.onData((data: string) => c.sendInput(new TextEncoder().encode(data)));
-    Object.assign(window, { harness: { term, c, states, events, progress } });
+    Object.assign(window, { harness: { term, c, states, events, progress, tmuxScreen: () => readTmuxScreen(term) } });
   }, mode);
   await expect.poll(() => sockets.length).toBe(1);
   return { ws: sockets[0]!, urls, sent, connects: () => connects };
@@ -173,4 +179,30 @@ for (const [name, recording] of [['Claude', claude], ['Codex', codex]] as const)
     await expect.poll(captured).toEqual(expected);
     expect(m.sent).toEqual([]);
   });
+}
+
+for (const mode of ['attempt-watch', 'supervisor'] as const) {
+  for (const name of ['workerRows', 'rightEdgeWrap'] as const) {
+    test(`${mode} patched tmux VS16 ${name}: live and redraw paint the same cells`, async ({ page }) => {
+      const m = await attach(page, mode);
+      const [columns, rows] = vs16.grid;
+      const capture = vs16.captures[name];
+      const cells = () => page.evaluate(() => {
+        const { harness } = window as Window & { harness?: { tmuxScreen: () => ReturnType<typeof readTmuxScreen> } };
+        return harness!.tmuxScreen();
+      });
+
+      m.ws.send(JSON.stringify(ready(columns, rows)));
+      for (const chunk of capture.live) m.ws.send(Buffer.from(chunk, 'base64'));
+      await expect.poll(async () => (await screen(page)).writes).toBe(capture.live.length);
+      const live = await cells();
+      expect(live).toEqual(expectedTmuxScreen(name));
+
+      m.ws.send(JSON.stringify({ ...ready(columns, rows), reason: 'repaint' }));
+      m.ws.send(Buffer.from(capture.redraw, 'base64'));
+      await expect.poll(async () => (await screen(page)).writes).toBe(capture.live.length + 1);
+      expect(await cells()).toEqual(live);
+      expect(m.sent).toEqual([]);
+    });
+  }
 }

@@ -1,7 +1,7 @@
 /**
  * Replays byte streams recorded from real Claude Code and Codex sessions through the
  * dashboard's terminal (the real `InteractiveTerminal`, transports and xterm.js) and
- * compares the screen with tmux's own `capture-pane` of the same pane, cell text exact.
+ * compares the screen with tmux's own `capture-pane` of the same pane.
  *
  * `viewer` is what the worker's PTY viewer (`attach-session -f read-only,ignore-size`
  * on a PTY of the pane's size) reads: the live attempt attach. `raw` is the pane's
@@ -11,12 +11,14 @@ import { createHash } from 'node:crypto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen as page, waitFor } from '@testing-library/react';
 import { Terminal } from '@xterm/xterm';
-import { Unicode11Addon } from '@xterm/addon-unicode11';
-import { InteractiveTerminal } from '../InteractiveTerminal';
+import { InteractiveTerminal, type TerminalPaneProps } from '../InteractiveTerminal';
 import { ApiError, apiSend } from '../../../api/client';
 import { terminalJson } from '../../../api/terminalClient';
 import claude from './fixtures/claude-attempt.json';
 import codex from './fixtures/codex-attempt.json';
+import vs16 from './fixtures/tmux-vs16.json';
+import { expectedTmuxScreen, readTmuxScreen } from './fixtures/tmuxVs16Screen';
+import { matchTmuxCharacterWidths } from './terminalSetup';
 
 type Recording = typeof claude;
 const recordings = [['claude', claude], ['codex', codex]] as const;
@@ -52,7 +54,7 @@ function screenOf(term: Terminal): string[] {
 /** An independent render: a fresh xterm with the dashboard's character widths, written in one piece. */
 async function referenceRender(bytes: Uint8Array, [cols, rows]: number[]) {
   const term = new Terminal({ cols, rows, allowProposedApi: true, scrollback: 2000 });
-  term.loadAddon(new Unicode11Addon()); term.unicode.activeVersion = '11';
+  matchTmuxCharacterWidths(term);
   await new Promise<void>(resolve => term.write(bytes, resolve));
   const lines = screenOf(term); term.dispose(); return lines;
 }
@@ -129,8 +131,8 @@ beforeEach(() => {
 });
 afterEach(() => { rectSpy.mockRestore(); vi.unstubAllGlobals(); client.clear(); });
 
-async function mountTerminal() {
-  const view = render(<QueryClientProvider client={client}><InteractiveTerminal terminalId={id(1)} name="Agent" /></QueryClientProvider>);
+async function mountTerminal(props?: Partial<TerminalPaneProps>) {
+  const view = render(<QueryClientProvider client={client}><InteractiveTerminal terminalId={id(1)} name="Agent" {...props} /></QueryClientProvider>);
   await waitFor(() => expect(mocks.terminals).toHaveLength(1));
   return { ...view, term: mocks.terminals[0]! };
 }
@@ -142,6 +144,37 @@ async function liveAttach() {
   return { ...view, socket: Socket.instances[0]! };
 }
 const settles = async (term: Terminal, expected: string[]) => waitFor(() => expect(screenOf(term)).toEqual(trimmed(expected)), { timeout: 10_000 });
+
+describe.each(['agent', 'supervisor'])('%s pane: patched tmux VS16', view => {
+  test.each(['workerRows', 'rightEdgeWrap'] as const)('%s preserves cells and cursor across live and redraw', async name => {
+    const supervisor = view === 'supervisor';
+    vi.mocked(terminalJson).mockResolvedValue({ body: info(false), serverTime: 1000 });
+    const { term } = await mountTerminal(supervisor ? { name: 'Supervisor', supervisorId: id(7) } : undefined);
+    await waitFor(() => expect(Socket.instances).toHaveLength(1));
+    const socket = Socket.instances[0]!;
+    expect(new URL(socket.url).pathname).toBe(supervisor
+      ? `/api/supervisors/${id(7)}/terminal/live`
+      : `/api/attempt-terminals/${id(4)}/terminal/live`);
+
+    const capture = vs16.captures[name];
+    const [cols, rows] = vs16.grid as [number, number];
+    const expected = expectedTmuxScreen(name);
+    const replay = async (chunks: string[]) => {
+      const bytes = chunks.map(decode);
+      act(() => socket.ready(cols, rows));
+      await waitFor(() => expect(screenOf(term)).toEqual([]));
+      // Split the UTF-8 so xterm receives the warning and VS16 in separate writes.
+      act(() => socket.output(splitInsideCharacters(bytes, 1)));
+      await waitFor(() => expect(readTmuxScreen(term)).toEqual(expected));
+      return readTmuxScreen(term);
+    };
+    const live = await replay(capture.live);
+    fireEvent.click(page.getByRole('button', { name: 'Repaint' }));
+    const redraw = await replay([capture.redraw]);
+    expect(redraw).toEqual(live);
+    expect(socket.typed()).toEqual([]);
+  });
+});
 
 describe.each(recordings)('%s attempt: live tmux attach', (_name, recording) => {
   test('renders on the grid of the ready frame, not the smaller dashboard pane, matching tmux exactly', async () => {
@@ -193,11 +226,19 @@ const IDLE_TAIL = 512;
 
 describe.each(recordings)('%s attempt: Watch tail replay', (_name, recording) => {
   const raw = rawBytes(recording);
+  // The legacy tmux captures include a blank where the wide glyph's padding
+  // belongs. A Watch tail carries the app's bytes, so xterm creates that cell.
+  const reference = recording.reference.map(line => line.replace('⚠️  box', '⚠️ box'));
 
   test('the complete stream in frames split inside sequences and UTF-8 characters matches tmux exactly', async () => {
     serveWatch(framesOf(raw, 997));
     const { term, unmount } = await mountTerminal();
-    await settles(term, recording.reference);
+    await settles(term, reference);
+    const buffer = term.buffer.active;
+    const prompt = buffer.getLine(buffer.baseY + reference.findIndex(line => line.includes('⚠️ box')))!;
+    expect(prompt.getCell(65)?.getWidth()).toBe(2);
+    expect(prompt.getCell(66)?.getWidth()).toBe(0);
+    expect(prompt.getCell(68)?.getChars()).toBe('b');
     unmount();
   });
 
@@ -240,7 +281,7 @@ describe.each(recordings)('%s attempt: Watch tail replay', (_name, recording) =>
   test('a reconnect resumes the same stream without a restart, matching tmux exactly', async () => {
     serveWatch(framesOf(raw, 997), { failAfterFirstPage: true });
     const { term, unmount } = await mountTerminal();
-    await settles(term, recording.reference);
+    await settles(term, reference);
     unmount();
   });
 });

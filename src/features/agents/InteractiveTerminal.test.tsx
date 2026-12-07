@@ -18,7 +18,7 @@ vi.mock('../../app/session', () => ({ useSession: () => ({
 }) }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { proposeDimensions() { return undefined; } } }));
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
-  rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6' }; modes = mocks.modes; element = document.createElement('div'); textarea = document.createElement('textarea');
+  rows = 24; cols = 80; options = {}; unicode = { activeVersion: '6', register() {} }; modes = mocks.modes; element = document.createElement('div'); textarea = document.createElement('textarea');
   buffer = { active: { get baseY() { return 0; }, get length() { return mocks.lines.length; }, getLine: (i: number) => ({ translateToString: () => mocks.lines[i] ?? '' }) } };
   parser = { registerOscHandler: () => ({ dispose() {} }), registerCsiHandler: () => ({ dispose() {} }), registerDcsHandler: () => ({ dispose() {} }) };
   loadAddon() {} open() {} attachCustomKeyEventHandler() {} onData(fn: (value: string) => void) { mocks.onData = fn; return { dispose() {} }; }
