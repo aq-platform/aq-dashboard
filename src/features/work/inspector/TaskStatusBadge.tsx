@@ -12,6 +12,7 @@ import { StatusIcon } from "../StatusIcon";
 import type { TaskWork } from "../taskWork";
 import { taskHoldStatus } from "./taskHoldStatus";
 import { badgeText, blockerName, statusReason } from "./taskStatusLabels";
+import { humanize } from "./common";
 import styles from "./Inspector.module.css";
 import holdStyles from "./TaskStatusBadge.module.css";
 
@@ -29,7 +30,7 @@ export function StatusBadge({ query, lifecycle, ended, search }: {
   const online = useOnline();
   const work = query.data?.data;
   const serverTime = query.data?.observed_at;
-  const timed = !!work?.holdObservation || !!work?.reasons.some(reason => reason.next_check_at_ms != null);
+  const timed = !!work?.holdObservation || work?.recovery?.next_check_at_ms != null || !!work?.reasons.some(reason => reason.next_check_at_ms != null);
   const anchor = useMemo(() => timed && serverTime ? { serverTime, receivedAt: performance.now() } : undefined, [timed, serverTime, query.dataUpdatedAt]);
   const serverNow = useServerNow(anchor, { tickMs: 5_000 });
   const now = Date.parse(serverNow ?? serverTime ?? "");
@@ -92,7 +93,11 @@ function HoldDetails({ hold, work, now, search, close }: { hold: Hold; work: Tas
         {last && last.label !== "Progress unconfirmed" && <p>Last reported status · {last.label}</p>}
         {description}
       </dd>
-      <dt>Next actor</dt><dd>{status.actor ?? "Unavailable"}</dd>
+      <dt>{hold.recovery ? "Recovery owner" : "Next actor"}</dt>
+      <dd>{(hold.recovery ? hold.recoveryOwner : status.actor) ?? "Unavailable"}</dd>
+      {hold.recovery && <>
+        <dt>Current action</dt><dd>{hold.recovery.action ? humanize(hold.recovery.action) : "Unavailable"}</dd>
+      </>}
       <dt>Implementation finished</dt><dd><Time at={hold.finishedAt} /></dd>
       <dt>Last observation</dt><dd><Time at={hold.observedAt} /></dd>
       <Schedule label="check" at={hold.checkAt} now={now} current={!hold.explanation} />
@@ -114,8 +119,8 @@ function HoldLinks({ hold, work, search, close }: { hold: Hold; work: TaskWork; 
   const evidence = hold.evidence;
   const sourceReason = hold.status.reason ?? hold.last?.reason;
   const session = evidence?.recovery_session_id ?? (work.execution && sourceReason?.attempt_id === work.execution.attempt_id ? work.execution.session_id : null);
-  const decisionId = evidence?.decision_id;
-  const decisionKind = evidence?.decision_kind;
+  const decisionId = hold.recovery ? hold.recovery.open_decision?.id : evidence?.decision_id;
+  const decisionKind = hold.recovery ? hold.recovery.open_decision?.kind : evidence?.decision_kind;
   const decisionSearch = new URLSearchParams(search);
   if (decisionKind === "playbook") decisionSearch.set("kind", "playbook");
   const pr = evidence?.pr_url;

@@ -12,6 +12,7 @@ const actors = new Map([
   ["aq_scheduler", "AQ scheduler"], ["aq_effects", "AQ effects"], ["aq_operator", "AQ operator"],
   ["aq_settlement", "AQ settlement"], ["aq_graph_settlement", "AQ Graph settlement"],
   ["project_owner", "Project owner"], ["graph_workspace_admin", "Graph workspace admin"],
+  ["worker", "AQ worker"], ["supervisor", "AQ supervisor"], ["aq_supervisor", "AQ supervisor"], ["owner", "Project owner"],
   ["graph_operator", "Graph operator"], ["ci", "CI"], ["merge_queue", "Merge queue"],
 ]);
 
@@ -120,9 +121,19 @@ function inconsistent(o: HoldObservation, work: TaskWork, readAt: number, blocke
 export function taskHoldStatus(work: TaskWork, ended: string | null, readAt: number, now: number, retained: boolean) {
   const o = work.holdObservation;
   if (work.state !== "held" && !(work.state === "running" && ended) &&
-      !(work.state === "waiting" && (o || work.blockers.some(b => b.satisfied === false)))) return;
+      !(work.state === "waiting" && (o || work.recovery || work.blockers.some(b => b.satisfied === false)))) return;
   const blocker = work.blockers.find(b => b.id === o?.dependency_task_id);
-  const last = o ? observationStatus(o, blocker) : legacyStatus(work, ended);
+  const recovery = work.recovery;
+  const recoveryOwner = recovery?.owner ? actors.get(recovery.owner) ?? humanize(recovery.owner) : undefined;
+  const fallback = o ? observationStatus(o, blocker) : legacyStatus(work, ended);
+  const ownerDecision = recovery?.open_decision && ["owner", "project_owner"].includes(recovery.owner ?? "");
+  const recoveryStatus: Status | undefined = recovery && (recovery.owner || recovery.action) ? {
+    label: ownerDecision ? "Waiting on you" : recovery.action ? `Recovery · ${humanize(recovery.action)}` : "Recovery pending",
+    tone: ownerDecision ? "waiting" : "neutral",
+    actor: recoveryOwner,
+    reason: fallback?.reason,
+  } : undefined;
+  const last = recoveryStatus ?? fallback;
   const volatile = o?.code === "checks_running" || o?.code === "merge_queued" || o?.code === "recovery_running";
   const stale = retained || o?.freshness === "stale" || o?.valid_until_ms !== undefined && o.valid_until_ms <= now;
   const missing = o && (!last || o.freshness !== "current" || volatile && !o.valid_until_ms ||
@@ -134,10 +145,12 @@ export function taskHoldStatus(work: TaskWork, ended: string | null, readAt: num
     explanation: stale ? "The latest observation is out of date." : contradicts ? "AQ reported conflicting status evidence." :
       missing ? "AQ has not confirmed the current step." : undefined,
     last: neutral && !contradicts ? last : undefined,
-    message: o?.message ?? last?.reason?.message,
+    message: o?.message ?? last?.reason?.message ?? (recovery ? work.reasons[0]?.message : undefined),
     observedAt: o ? o.observed_at_ms : last?.reason?.recorded_at_ms ?? readAt,
     finishedAt: o?.implementation_finished_at_ms,
-    checkAt: o ? o.next_check_at_ms : last?.reason?.next_check_at_ms,
+    checkAt: recovery ? recovery.next_check_at_ms : o ? o.next_check_at_ms : last?.reason?.next_check_at_ms,
+    recovery,
+    recoveryOwner,
     retryAt: o?.next_retry_at_ms,
     checks: checksLabel(o?.checks),
     queuePosition: o?.queue_position,

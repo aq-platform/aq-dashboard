@@ -5,6 +5,7 @@ import { boundedList, boundedString, check, openEnumValue, taskRecord, text } fr
 import { taskExecution, type TaskExecution } from "./taskExecution";
 import { adaptTaskRouting, type TaskRouting } from "./taskRouting";
 import { adaptHoldObservation, type HoldObservation } from "./taskHoldObservation";
+import { adaptTaskRecovery, type TaskRecovery } from "./taskRecovery";
 
 /** The role a task runs as (spec 0014 §5.5): the one the task names, or the project's default when it names none. */
 export type TaskRole = { id: string; source: "task" | "project_default" };
@@ -53,6 +54,7 @@ export type TaskBlocker = { edge_id: string; id: string; title: string | null; t
 /** `reported` is the server's readiness value as sent: for `unrecognized`, the value to show. */
 export type TaskWork = { state: WorkReadiness; reported: string; role?: TaskRole; reasons: HoldReason[]; execution: TaskExecution | null; blockers: TaskBlocker[]; complete: boolean; parent: GraphParent | null; routing?: TaskRouting;
   holdObservation?: HoldObservation;
+  recovery?: TaskRecovery;
   /** AQ's default policy completed the task and found no file change (`completed_without_changes`, owner ruling 4b). */
   noChanges?: true };
 
@@ -134,7 +136,8 @@ function readiness(raw: unknown) {
   const { state: reported = "unknown", reasons = [] } = raw;
   check(openEnumValue(reported));
   check(boundedList(reasons, 8));
-  return { state: knownReadiness(reported), reported, reasons: reasons.map(holdReason), blockers: raw.blockers.map(taskBlocker), complete: raw.complete };
+  return { state: knownReadiness(reported), reported, reasons: reasons.map(holdReason), blockers: raw.blockers.map(taskBlocker), complete: raw.complete,
+    recovery: adaptTaskRecovery(raw.recovery) };
 }
 
 export function adaptTaskWork(raw: unknown, project: string, id: string) {

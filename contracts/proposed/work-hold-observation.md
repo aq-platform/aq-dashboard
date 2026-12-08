@@ -38,3 +38,31 @@ The producer selects the current actionable reason using delivery, decision and 
 If the source cannot confirm the current state, mark retained facts stale. Keep the original observation time and any known schedule. The read timestamp in the envelope is the time of the Work response. Use it only for facts computed by that read and never substitute it for an unavailable source observation.
 
 Before promoting the addition to the pinned contract, publish the additive schema and server examples for checks to queue to branch loss, approval versus dependency, capture versus delivery, and recovery running to scheduled to stalled. Verify the binding on the exact task, result and attempt when their observations disagree.
+
+## Checkpoint recovery readiness extension
+
+Integration proposal for the server recovery-record ticket: the dashboard also
+accepts optional `data.readiness.recovery` on the same work read. This is separate
+from an attempt-running or retry observation: reconciliation and supervisor
+inspection do not prove either one. The server should bind the recovery record to
+the task version and holding attempt used by the work read, and only include an
+owner decision while it is actually open and gates that recovery.
+
+| Field | Meaning |
+| --- | --- |
+| `owner` | Next recovery actor: `worker`, `supervisor`, or `project_owner`. `aq_worker`, `aq_supervisor` and `owner` are accepted aliases; unknown actors remain readable |
+| `action` | Current plain-language action, at most 512 characters; underscore-separated action codes are also readable |
+| `next_check_at` | UTC RFC3339 timestamp (or epoch milliseconds) for the next inspection; null means none scheduled; absent means unavailable. This is never a retry schedule |
+| `open_decision` | Null/absent, or `{ "id": "<decision UUID>", "kind": "review" }` (`playbook` also supported). This reference asserts that the decision is currently open |
+
+Only a valid open decision with an owner actor produces “Waiting on you”. The
+existing reason messages stay visible in the hold details. Older servers omit
+this object and retain their existing labels and evidence. Unrecognized or
+malformed optional fields do not invalidate the rest of the work read. Retained
+reads remain unconfirmed, and an elapsed check is shown as a last reported time.
+
+Synthetic adapter/component receipts live in
+`src/features/work/inspector/taskRecovery.fixtures.ts`. They seed only the stopped
+attempt checkpoint and retain the envelope's project revision and task version;
+they do not replay the work that produced it. The wire shape remains proposed
+until the server recovery-record ticket publishes its additive contract.
