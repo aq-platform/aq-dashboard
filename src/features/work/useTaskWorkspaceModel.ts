@@ -7,6 +7,7 @@ import { runningTask, workStateFilter } from "./labels";
 import { useTaskWork } from "./taskWork";
 import { useEscapeFocus } from "./useSelectionFocus";
 import { workViewOf } from "./workView";
+import { LABEL_PARAM, labelParam } from "../../api/adapters/labelProgress";
 
 export type WorkSpaceProps = { project?: string; detailProject?: string; id?: string; action?: ReactNode };
 
@@ -29,8 +30,10 @@ function viewFilters(params: URLSearchParams) {
   const view = workViewOf(params);
   const graph = view === "graph", gantt = view === "gantt";
   const list = !graph && !gantt;
+  // The exact label (`?label=`) is applied by the server to the list and graph-root reads; Gantt reads its own tracks.
+  const label = gantt ? null : labelParam(params.get(LABEL_PARAM));
   // Running tasks are active, so the Running chip reads open tasks only, like Open, then keeps the executing ones.
-  return { q, state, graph, gantt, openOnly: state === "open" && list, openRead: (state === "open" || state === "running") && list };
+  return { q, state, label, graph, gantt, openOnly: state === "open" && list, openRead: (state === "open" || state === "running") && list };
 }
 
 function taskRoot(root: string | null, selected: string | undefined, visible: GraphNode[]) {
@@ -44,8 +47,8 @@ function useInspectedTask({ project = "", id = "", gantt }: { project?: string; 
 
 export function useTaskWorkspaceModel({ project, detailProject = project, id }: WorkSpaceProps) {
   const [params, setParams] = useLatestSearchParams();
-  const { q, state, graph, gantt, openOnly, openRead } = viewFilters(params);
-  const query = useGraphList(gantt ? "" : project ?? "", "task", q, openRead);
+  const { q, state, label, graph, gantt, openOnly, openRead } = viewFilters(params);
+  const query = useGraphList(gantt ? "" : project ?? "", "task", q, openRead, label);
   const { rows, mergeError } = mergedRows(query, openRead);
   // The attempt status per held task: an ended attempt that still holds the task reads as held, not running (P1-01).
   const held = new Map((query.data?.pages ?? []).flatMap(page => page.data.executions.map(e => [e.task_id, e.status] as const)));
@@ -65,6 +68,6 @@ export function useTaskWorkspaceModel({ project, detailProject = project, id }: 
     return n;
   });
   useEscapeFocus(focused, update);
-  return { q, state, graph, gantt, openOnly, query, rows, mergeError, held, selectedWork, focused, filtered, search, graphRoot, unavailable, update, project, id, detailProject };
+  return { q, state, label, graph, gantt, openOnly, query, rows, mergeError, held, selectedWork, focused, filtered, search, graphRoot, unavailable, update, project, id, detailProject };
 }
 export type Model = ReturnType<typeof useTaskWorkspaceModel>;

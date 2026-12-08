@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { HostDecisionDetail } from "../../api/adapters/hostDecisions";
 import type { GraphNeighborhood, GraphNode } from "../../api/adapters/humanGraph";
-import { validStoryPoints } from "../../api/adapters/storyPoints";
+import { points } from "../../api/adapters/storyPoints";
 import { useGraphDetail, useGraphNeighborhood } from "../../api/humanGraphReads";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton } from "../../components/layout/Workspace";
@@ -74,15 +74,6 @@ function ChangedLines({ changes }: { changes: ReturnType<typeof documentChanges>
       <code>{change.text}</code>
     </li>)}
   </ul>;
-}
-
-function points(node: GraphNode) {
-  const estimates = [...new Set(node.labels.filter(label => /^sp:[1-9]\d*$/.test(label)))];
-  if (estimates.length === 1) {
-    const value = Number(estimates[0]!.slice(3));
-    if (validStoryPoints(value)) return value;
-  }
-  return node.story_points ?? null;
 }
 
 function draftChildren(graph: GraphNeighborhood) {

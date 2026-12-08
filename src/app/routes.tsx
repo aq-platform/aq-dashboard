@@ -45,6 +45,7 @@ export const appRoutes: RouteObject[] = [
           { path: "supervisor", lazy: () => import("../features/supervisor") },
           { path: "performance", lazy: () => import("../features/performance") },
           { path: "performance/tasks/:taskId", lazy: () => import("../features/performance") },
+          { path: "work/labels", lazy: () => import("../features/work/labelsRoute") },
           { path: "work/:taskId?", lazy: () => import("../features/work") },
           { path: "results", lazy: () => import("../features/results") },
           { path: "results/:resultId/revisions/:revision", lazy: () => import("../features/results") },

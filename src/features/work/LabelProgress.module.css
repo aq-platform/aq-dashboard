@@ -1,0 +1,51 @@
+/* Label summary on Work and the label progress view (design reference 02: task workspace density). */
+.summary { margin-block-end:var(--space-3); }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:var(--space-3); margin-block-end:var(--space-3); }
+.stat { display:grid; gap:var(--space-1); min-inline-size:0; }
+.statHead { display:flex; justify-content:space-between; gap:var(--space-2); font-size:var(--font-size-meta); color:var(--color-text-secondary); }
+.statHead strong { color:var(--color-text); font-variant-numeric:tabular-nums; }
+.bar { position:relative; block-size:8px; border-radius:999px; background:var(--color-raised); border:1px solid var(--color-border); overflow:hidden; }
+.fill { position:absolute; inset-block:0; inset-inline-start:0; background:var(--color-success); }
+.states { inline-size:100%; border-collapse:collapse; font-size:var(--font-size-meta); font-variant-numeric:tabular-nums; }
+.states th,.states td { padding:2px var(--space-2); border-block-end:1px solid var(--color-border); text-align:end; }
+.states th:first-child { text-align:start; font-weight:500; }
+.states thead th { color:var(--color-text-secondary); font-weight:500; }
+.meta { display:block; margin-block-start:var(--space-2); color:var(--color-text-secondary); font-size:var(--font-size-meta); overflow-wrap:anywhere; }
+.documents { margin:var(--space-2) 0 0; padding-inline-start:var(--space-4); }
+.documents li { overflow-wrap:anywhere; }
+.labelName { font-family:var(--font-mono, monospace); overflow-wrap:anywhere; }
+/* Label chips: links that apply an exact label filter. */
+.chips { list-style:none; display:flex; flex-wrap:wrap; gap:var(--space-1); margin:0; padding:0; min-inline-size:0; }
+.chip { display:inline-block; max-inline-size:16ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 var(--space-2); border:1px solid var(--color-border); border-radius:999px; font-size:var(--font-size-xs); line-height:18px; color:var(--color-text-secondary); text-decoration:none; }
+.chip:hover { color:var(--color-accent); border-color:var(--color-accent); }
+.chip[aria-current=true] { color:var(--color-accent); border-color:var(--color-accent); font-weight:600; }
+.chip:focus-visible { outline:3px solid var(--color-focus); outline-offset:2px; }
+.rowChips { flex:0 1 auto; flex-wrap:nowrap; overflow:hidden; padding-inline-end:var(--space-2); }
+.labelled { display:flex; align-items:center; min-inline-size:0; }
+.labelled > a { flex:1 1 auto; min-inline-size:0; }
+.inspectorChips .chip { max-inline-size:none; overflow-wrap:anywhere; white-space:normal; }
+/* Toolbar: the active label and the way to the progress view. */
+.active { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); padding:var(--space-1) var(--space-2) var(--space-1) var(--space-3); border:1px solid var(--color-accent); border-radius:var(--radius-control); background:var(--color-raised); color:var(--color-accent); max-inline-size:100%; min-inline-size:0; }
+.active span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.clear { display:inline-flex; align-items:center; justify-content:center; inline-size:28px; block-size:28px; padding:0; border:0; border-radius:var(--radius-control); background:transparent; color:inherit; cursor:pointer; }
+.clear:focus-visible { outline:3px solid var(--color-focus); outline-offset:2px; }
+.toolLink { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); padding:var(--space-1) var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-panel); color:var(--color-text); text-decoration:none; }
+.toolLink:focus-visible { outline:3px solid var(--color-focus); outline-offset:3px; }
+/* Progress view rows. */
+.page { display:grid; gap:var(--space-3); }
+.filters { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-3); }
+.filters label { display:grid; gap:var(--space-1); font-size:var(--font-size-meta); color:var(--color-text-secondary); }
+.filters input[type=search] { min-inline-size:0; inline-size:min(320px,100%); min-block-size:var(--control-height); padding:var(--space-2) var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-panel); color:var(--color-text); font:inherit; }
+.filters .toggle { display:flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); color:var(--color-text); font-size:inherit; }
+.groups { list-style:none; margin:0; padding:0; }
+.group { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr); gap:var(--space-2) var(--space-4); align-items:center; padding-block:var(--space-2); border-block-end:1px solid var(--color-border); }
+.group h3 { margin:0; font-size:inherit; font-weight:600; min-inline-size:0; overflow-wrap:anywhere; }
+.counts { grid-column:1 / -1; margin:0; color:var(--color-text-secondary); font-size:var(--font-size-meta); font-variant-numeric:tabular-nums; }
+@media (max-width:600px) {
+  .group { grid-template-columns:minmax(0,1fr); }
+  .rowChips { display:none; }
+  .filters { align-items:stretch; }
+  .filters label { flex:1 1 100%; }
+  .filters input[type=search] { inline-size:100%; }
+}
+.inspectorChips.inspectorChips li { padding:0; border:0; }

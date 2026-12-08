@@ -18,6 +18,7 @@ import { questionHandlers, withQuestionFixtures } from "./questions";
 import { enrollmentHandlers, swarmActionHandlers } from "./swarmActions";
 import { performanceCapabilities, performanceHandlers } from "./performance";
 import { workspaceResourceHandlers } from "./taskWorkspaceResources";
+import { labelProgressHandlers } from "./labelProgress";
 import { TASK_WORKSPACE_RESOURCES } from "../api/taskWorkspaceResources";
 import { PLAYBOOK_CAPABILITIES, playbookActionHandlers, playbookCapabilities, playbookHandlers, playbookMode } from "./playbooks";
 
@@ -112,6 +113,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
     ...(questions ? questionHandlers({ choices }) : []),
     ...swarmDemoGraphHandlers(name),
     ...humanGraphHandlers(s.reads, s.graph),
+    ...labelProgressHandlers(),
     ...swarmHandlers(s.reads, name),
     ...providerSettingsHandlers(),
     ...(fixtures ? [...routingDocumentHandlers(name), ...roleSettingsHandlers(), ...internalWorkHandlers(), ...swarmSettingsHandlers(name)] : []),
