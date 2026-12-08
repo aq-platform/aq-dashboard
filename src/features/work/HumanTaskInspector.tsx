@@ -183,7 +183,11 @@ export function HumanTaskInspector({ record, search, notice, className, focused 
           </div>
           <div className={styles.statusLine}>
             <StatusBadge query={work} lifecycle={n.task_state} ended={ended} search={linkSearch} />
+<<<<<<< HEAD
             <Estimate points={points(n)} />
+=======
+            <Estimate points={n.story_points} />
+>>>>>>> refs/remotes/central/main
           </div>
         </header>
         <InspectorIdentity node={n} link={link} search={search} />
