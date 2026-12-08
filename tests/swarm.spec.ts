@@ -114,7 +114,7 @@ for (const vp of VIEWPORTS) {
       test.skip(vp.phone, "keyboard focus is checked at desktop width");
       await page.goto("/agents/swarm");
       await expect(page.getByRole("button", { name: /^AQ server/ })).toBeInViewport();
-      await page.getByRole("link", { name: "History" }).focus();
+      await page.getByRole("link", { name: "Terminals" }).focus();
       const onMachine = () => page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
         return !!el?.classList.contains("react-flow__node") && /^desktop, local/.test(el.querySelector("button")?.getAttribute("aria-label") ?? "");

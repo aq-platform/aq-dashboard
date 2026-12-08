@@ -11,6 +11,7 @@ import { ActionButton } from "../../components/layout/Workspace";
 import { MESSAGE_CAPABILITY, messageUnavailable } from "./operations/message";
 import { compactSessionLabel } from "./SessionRoster";
 import { SessionSwitcher } from "./SessionSwitcher";
+import { AGENTS_HISTORY_ENABLED } from "./historyFlag";
 import {
   useSessionWorkspace,
   type WorkspaceView,
@@ -37,8 +38,8 @@ export function SessionPage({
   if (!query.data) {
     return (
       <div className={styles.detail}>
-        <Link to={{ pathname: "/agents/history", search }} className={styles.back}>
-          All sessions
+        <Link to={{ pathname: AGENTS_HISTORY_ENABLED ? "/agents/history" : "/agents/swarm", search }} className={styles.back}>
+          {AGENTS_HISTORY_ENABLED ? "All sessions" : "Back to Agents"}
         </Link>
         <QueryStatus
           status={query.isError ? "error" : "pending"}
@@ -114,7 +115,7 @@ function SessionHeader({
   } = model;
   return (
     <div className={styles.focusHeader}>
-      <Link to={{ pathname: "/agents/history", search }} className={styles.crumb} aria-label="Back to Agents">
+      <Link to={{ pathname: AGENTS_HISTORY_ENABLED ? "/agents/history" : "/agents/swarm", search }} className={styles.crumb} aria-label="Back to Agents">
         <ChevronLeft className={styles.backIcon} size={20} aria-hidden="true" />
         Agents
       </Link>

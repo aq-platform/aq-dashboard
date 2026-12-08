@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { handlersFor } from "../../../mocks/handlers";
@@ -8,6 +8,10 @@ import { adaptSwarm } from "../../../api/adapters/swarm";
 import { SWARM_MOCKUP } from "../../../mocks/swarm";
 import { SERVER_TIME } from "../../../mocks/inspectionData";
 import { SwarmTree } from "./SwarmTree";
+
+const history = vi.hoisted(() => ({ on: false }));
+vi.mock("../../../features/agents/historyFlag", () => ({ get AGENTS_HISTORY_ENABLED() { return history.on; } }));
+afterEach(() => { history.on = false; });
 
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -33,7 +37,25 @@ test.each(["Primary", "Primary (compact)"])("Agents from %s navigation opens Swa
   expect(await screen.findByRole("link", { name: "Swarm" })).toHaveAttribute("aria-current", "page");
 });
 
-test("Agents tabs keep Swarm first, then Terminals and History, with scoped links to each view", async () => {
+test("Agents tabs are Swarm then Terminals while History is hidden", async () => {
+  const { router } = renderApp("/agents/swarm?scope=project:example");
+  const nav = await screen.findByRole("navigation", { name: "Agents views" });
+  const links = within(nav).getAllByRole("link");
+  expect(links.map(link => link.textContent)).toEqual(["Swarm", "Terminals"]);
+  expect(links.map(link => link.getAttribute("href"))).toEqual([
+    "/agents/swarm?scope=project%3Aexample",
+    "/agents/terminals?scope=project%3Aexample",
+  ]);
+  expect(document.querySelector('a[href^="/agents/history"]')).toBeNull();
+  for (const [name, path] of [["Terminals", "/agents/terminals"], ["Swarm", "/agents/swarm"]]) {
+    fireEvent.click(screen.getByRole("link", { name: name }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
+    expect(await screen.findByRole("link", { name })).toHaveAttribute("aria-current", "page");
+  }
+});
+
+test("restoring the flag brings back the History tab and route", async () => {
+  history.on = true;
   const { router } = renderApp("/agents/swarm?scope=project:example");
   const nav = await screen.findByRole("navigation", { name: "Agents views" });
   const links = within(nav).getAllByRole("link");
@@ -43,34 +65,38 @@ test("Agents tabs keep Swarm first, then Terminals and History, with scoped link
     "/agents/terminals?scope=project%3Aexample",
     "/agents/history?scope=project%3Aexample",
   ]);
-  for (const [name, path] of [["Terminals", "/agents/terminals"], ["History", "/agents/history"], ["Swarm", "/agents/swarm"]]) {
-    fireEvent.click(screen.getByRole("link", { name: name }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(path));
-    expect(await screen.findByRole("link", { name })).toHaveAttribute("aria-current", "page");
-  }
-  await act(() => router.navigate(-1));
+  fireEvent.click(screen.getByRole("link", { name: "History" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/agents/history"));
+  await waitFor(() => expect(screen.getByRole("link", { name: "History" })).toHaveAttribute("aria-current", "page"));
 });
 
 test("swarm route selects the swarm tab", async () => {
   renderApp("/agents/swarm");
   const swarm = await screen.findByRole("link", { name: "Swarm" });
   expect(swarm).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("link", { name: "History" })).toHaveAttribute("href", "/agents/history");
+  expect(screen.queryByRole("link", { name: "History" })).toBeNull();
 });
 
-test("legacy sessions route redirects to history preserving scope", async () => {
+test.each(["/agents/history", "/agents/sessions"])("hidden History: %s redirects to Swarm preserving scope", async (path) => {
+  const { router } = renderApp(`${path}?scope=project:example`);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/swarm"));
+  expect(router.state.location.search).toBe("?scope=project:example");
+});
+
+test("legacy sessions route redirects to history preserving scope when History is restored", async () => {
+  history.on = true;
   const { router } = renderApp("/agents/sessions?scope=project:example");
   await waitFor(() => expect(router.state.location.pathname).toBe("/agents/history"));
   expect(router.state.location.search).toBe("?scope=project:example");
 });
 
-test("swarm without capability degrades to a note and keeps the History tab", async () => {
+test.each([false, true])("swarm without capability degrades to a note; History link follows the flag (%s)", async (on) => {
+  history.on = on;
   const { default: bootstrap } = await import("../../../../contracts/proposed/bootstrap.json");
   server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: bootstrap.data.capabilities.filter(c => c.name !== "swarm.read") } })));
   renderApp("/agents/swarm");
   expect(await screen.findByText(/Swarm is not available on this server\./)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "History" })).toBeInTheDocument();
+  expect(screen.queryAllByRole("link", { name: /History/ })).toHaveLength(on ? 2 : 0);
 });
 
 describe("swarm tree", () => {

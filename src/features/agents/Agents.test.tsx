@@ -7,6 +7,10 @@ import type { SessionDetail } from "../../api/wire/proposed";
 import { handlersFor } from "../../mocks/handlers";
 import { renderApp } from "../../test/renderApp";
 
+const history = vi.hoisted(() => ({ on: false }));
+vi.mock("./historyFlag", () => ({ get AGENTS_HISTORY_ENABLED() { return history.on; } }));
+afterEach(() => { history.on = false; });
+
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() => sessionStorage.clear());
@@ -17,6 +21,14 @@ test("an unknown session is a neutral unavailable message", async () => {
   renderApp("/agents/nope-session");
   expect(await screen.findByText(/does not exist or is not available/i)).toBeInTheDocument();
   expect(screen.queryByText(/nope-session/)).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Back to Agents" })).toHaveAttribute("href", "/agents/swarm");
+  expect(screen.queryByRole("link", { name: "All sessions" })).toBeNull();
+});
+
+test("an unknown session links back to History when History is restored", async () => {
+  history.on = true;
+  renderApp("/agents/nope-session");
+  expect(await screen.findByText(/does not exist or is not available/i)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "All sessions" })).toHaveAttribute("href", "/agents/history");
 });
 
@@ -143,7 +155,8 @@ test("Message is offered when the server advertises session messages and sends a
 
 
 test("the session list and inspector label each observation state with a reason and relative times", async () => {
-  // The session list is the history page; /agents is the terminal workspace.
+  // The session list is the history page (hidden unless the flag is restored); /agents is the terminal workspace.
+  history.on = true;
   renderApp("/agents/history");
   const list = await screen.findByRole("list", { name: "Session history" });
   const row = (id: string) => list.querySelector<HTMLElement>(`li[data-session-id="${id}"]`)!;

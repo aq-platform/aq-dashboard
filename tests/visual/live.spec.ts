@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { AGENTS_HISTORY_ENABLED } from "../../src/features/agents/historyFlag";
 import { AXE_TAGS, VIEWPORTS, settle } from "./pages";
 
 const OUTPUT = join(process.env.VISUAL_OUTPUT ?? "test-results/visual", "live");
@@ -24,7 +25,7 @@ const LIVE = [
   { id: "playbooks", path: "/playbooks" },
   { id: "knowledge", path: `/knowledge?${scope}` },
   { id: "agents", path: "/agents" },
-  { id: "agents-sessions", path: "/agents/sessions" },
+  ...(AGENTS_HISTORY_ENABLED ? [{ id: "agents-sessions", path: "/agents/sessions" }] : []),
   { id: "results", path: "/results" },
   { id: "settings", path: "/settings" },
 ];

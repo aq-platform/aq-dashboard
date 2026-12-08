@@ -20,6 +20,9 @@ vi.mock('../InteractiveTerminal', async () => {
 });
 const server = setupServer(...handlersFor('default', { fixtures: true }));
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+const history = vi.hoisted(() => ({ on: false }));
+vi.mock('../historyFlag', () => ({ get AGENTS_HISTORY_ENABLED() { return history.on; } }));
+afterEach(() => { history.on = false; });
 beforeEach(() => { sessionStorage.clear(); mounts.counts.clear(); mounts.repaints = 0; server.use(http.get('/api/v1/bootstrap', () => HttpResponse.json({...bootstrap,data:{...bootstrap.data,capabilities:[...bootstrap.data.capabilities.filter(c => c.name !== "swarm.read"),{name:"swarm.read",version:"1",enabled:true}]}}))); });
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -83,7 +86,8 @@ test('launch immediately opens its pending pane and reports a refused request af
 });
 
 
-test('a native pane follows session detail into ended state without remounting', async () => {
+test.each([true, false])('a native pane follows session detail into ended state without remounting (History restored: %s)', async (restored) => {
+  history.on = restored;
   const first = SESSIONS[0]!;
   let stopped = false;
   server.use(http.get(`/api/v1/sessions/${first.id}`, () => HttpResponse.json(envelope({...first, observation:{...first.observation,state:stopped ? 'reported_stopped' : 'reported_running'}}))));
@@ -97,7 +101,9 @@ test('a native pane follows session detail into ended state without remounting',
   await queryClient.invalidateQueries({ predicate: q => q.queryKey.includes('session') });
   await waitFor(() => expect(pane).toHaveAttribute('data-input-enabled','false'));
   expect(mounts.counts.get(first.terminal!.id)).toBe(count);
-  expect(within(pane.closest("section")!).getByRole("link", { name: "History" })).toHaveAttribute("href", `/agents/history?session=native%3A${first.id}`);
+  const ended = within(pane.closest("section")!);
+  if (restored) expect(ended.getByRole("link", { name: "History" })).toHaveAttribute("href", `/agents/history?session=native%3A${first.id}`);
+  else expect(ended.queryByRole("link", { name: "History" })).toBeNull();
 });
 
 test('refused manual roster refresh disconnects an open pane and clears its stale roster row', async () => {

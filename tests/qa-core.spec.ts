@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { AGENTS_HISTORY_ENABLED } from "../src/features/agents/historyFlag";
 
 // QA 2026-11-06 shared-core fixes: §2A error containment, SO-23 titles,
 // SO-13 retained-data age, SO-14 / ISSUE-007 focus management.
@@ -69,6 +70,7 @@ test("SO-13: offline keeps the overview and says how old it is", async ({ page, 
 });
 
 test("SO-14 / ISSUE-007: Back returns focus to the link that opened the page", async ({ page }) => {
+  test.skip(!AGENTS_HISTORY_ENABLED, "Agents > History is hidden; flip AGENTS_HISTORY_ENABLED to restore");
   await page.goto("/agents/history?session=native:sess-07");
   const link = page.getByRole("main").getByRole("link", { name: "Open session inspection" });
   const href = await link.getAttribute("href");

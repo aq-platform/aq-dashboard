@@ -1,4 +1,5 @@
 import type { EntityRef } from "../api/wire/proposed";
+import { AGENTS_HISTORY_ENABLED } from "../features/agents/historyFlag";
 
 const SUBJECT_ROUTES = new Map([
   ["task", "/work"], ["decision", "/decisions"], ["session", "/agents"],
@@ -11,7 +12,7 @@ export function subjectPath(ref: EntityRef): string | null {
   const base = SUBJECT_ROUTES.get(ref.type);
   if (base) return `${base}/${id}`;
   // History lists internal runs with its Internal filter on.
-  if (ref.type === "internal_run") return "/agents/history?internal=1";
+  if (ref.type === "internal_run") return AGENTS_HISTORY_ENABLED ? "/agents/history?internal=1" : null;
   if (ref.type !== "result" || !ref.revision) return null;
   // Overview references carry digest prefixes; the result route takes bare hex.
   const revision = encodeURIComponent(ref.revision.replace(/^sha256:/, ""));
