@@ -16,7 +16,9 @@ import { IdValue, ServerNow } from "./inspector/common";
 import { useStickyTop } from "./inspector/useStickyTop";
 import { Section } from "./inspector/Section";
 import { useSectionOpen } from "./inspector/sections";
-import { StatusBadge, TaskStatusSection, endedHolder } from "./inspector/TaskStatus";
+import { TaskStatusSection } from "./inspector/TaskStatus";
+import { StatusBadge } from "./inspector/TaskStatusBadge";
+import { endedHolder } from "./inspector/taskStatusLabels";
 import { TaskAttempts } from "./inspector/TaskAttempts";
 import { TaskHistory } from "./inspector/TaskHistory";
 import { TaskHierarchy } from "./inspector/TaskHierarchy";
@@ -178,7 +180,7 @@ export function HumanTaskInspector({ record, search, notice, className, focused 
             <div className={styles.actions}><RecordActions record={record} variant={compact ? "menu" : "compact"} execution={facts} hasDraftDescendants={hasDraftDescendants} /></div>
           </div>
           <div className={styles.statusLine}>
-            <StatusBadge work={w} lifecycle={n.task_state} ended={ended} />
+            <StatusBadge query={work} lifecycle={n.task_state} ended={ended} search={linkSearch} />
             <Estimate points={n.story_points} />
           </div>
         </header>

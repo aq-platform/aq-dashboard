@@ -11,18 +11,7 @@ import { IdValue, RanWithLine, humanize } from "./common";
 import { TaskRoute } from "./TaskRoute";
 import styles from "./Inspector.module.css";
 
-import { badgeText, blockerName, holdEvidence, heldByFallback, startupLimit, startupNumbers, statusReason, unsatisfied } from "./taskStatusLabels";
-export { endedHolder, headerStatus, heldByFallback, startupNumbers, statusReason, unsatisfied } from "./taskStatusLabels";
-
-/** Header chip: icon shape + colour, label and the short reason. */
-export function StatusBadge({ work, lifecycle, ended = null }: { work: TaskWork | undefined; lifecycle: string | null; ended?: string | null }) {
-  const reason = statusReason(work?.state, work);
-  const { status, label, title } = badgeText(work, lifecycle, ended);
-  return <p className={styles.statusChip} data-status={status} data-readiness={work?.reported} data-task-status="" title={title}>
-    <StatusIcon status={status} decorative size={16} />
-    <span className={styles.statusText}><span className="visually-hidden">Status: </span>{label}{reason && <span className={styles.reason}> · {reason}</span>}</span>
-  </p>;
-}
+import { blockerName, holdEvidence, heldByFallback, startupLimit, startupNumbers, unsatisfied } from "./taskStatusLabels";
 
 /** Status section: why it is (not) running, and the agent holding it (items 2 and 3). */
 export function TaskStatusSection({ query, taskId, search, linkSearch, ended = null }: { query: UseQueryResult<GraphEnvelope<TaskWork>, unknown>; taskId: string; search: string; linkSearch: string; ended?: string | null }) {

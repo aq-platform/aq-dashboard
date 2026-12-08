@@ -10,11 +10,14 @@ import { adaptTaskComments, adaptTaskHistory, adaptTaskSummary, adaptTaskWork, c
 import { freezeComment } from "./inspector/commentActions";
 import { listStatus, runningTask } from "./labels";
 import { filteredRows } from "./useTaskWorkspaceModel";
-import { statusReason } from "./inspector/TaskStatus";
+import { taskHoldStatus } from "./inspector/taskHoldStatus";
+import type { TaskWork } from "./taskWork";
 
 const project = task.project.id, id = task.data.id;
 const env = (data: unknown) => ({ ...task, data });
 const uuid = (n: number) => `00000000-0000-0000-0000-${n.toString(16).padStart(12, "0")}`;
+const readAt = Date.parse(workExample.observed_at);
+const holdStatus = (work: TaskWork) => taskHoldStatus(work, "finished", readAt, readAt, false)?.status.label;
 
 test("neighborhood keeps parent, omitted counts and expansion (item 6), and still reads an older server", () => {
   const base = { root_id: id, nodes: [task.data], edges: [], truncated: true };
@@ -74,12 +77,13 @@ test("work read: the server's held example (aq-server #99) keeps the state and A
   const withReasons = (reasons: unknown) => ({ ...workExample, data: { ...workExample.data, readiness: { ...readiness, reasons } } });
   for (const code of ["result_ready", "result_ready_no_delivery_policy"]) {
     const delivery = { code, attempt_id: reason.attempt_id, result_id: uuid(98), message: "The recorded result is waiting for delivery." };
-    const recorded = adaptTaskWork(withReasons([reason, delivery]), project, id).data;
-    expect(recorded.reasons).toEqual([reason, delivery]);
-    expect(statusReason(recorded.state, recorded)).toBe(code === "result_ready" ? "awaiting delivery" : "no active delivery policy");
+    const stop = { ...reason, code: "attempt_stopped_not_released" };
+    const recorded = adaptTaskWork(withReasons([stop, delivery]), project, id).data;
+    expect(recorded.reasons).toEqual([stop, delivery]);
+    expect(holdStatus(recorded)).toBe(code === "result_ready" ? "Result recorded · awaiting delivery" : "Awaiting owner · delivery policy inactive");
     const budget = { ...reason, code: "task_held", hold_reason: "task_sandbox_minutes_budget_exhausted" };
     const held = adaptTaskWork(withReasons([reason, delivery, budget]), project, id).data;
-    expect(statusReason(held.state, held)).toBe("task sandbox minutes budget exhausted");
+    expect(holdStatus(held)).toBe("Progress blocked · task sandbox minutes budget exhausted");
     expect(() => adaptTaskWork(withReasons([{ ...delivery, result_id: "invalid" }]), project, id)).toThrow();
   }
   // A hold code this bundle doesn't know still shows AQ's message.
@@ -92,15 +96,16 @@ test("work read: the server's recovery waits, owner retry with an attempt and up
   const readiness = workExample.data.readiness, reason = readiness.reasons[0]!;
   const withReasons = (reasons: unknown) => ({ ...workExample, data: { ...workExample.data, readiness: { ...readiness, reasons } } });
   const recovery = [
-    ["closure_does_not_prove_nonstart", "aq_operator", "original_launch_evidence_reconciled", "launch not proven stopped"],
-    ["closed_launch_settlement_pending", "aq_scheduler", "closed_launch_settlement", "closed launch settling"],
-    ["stopped_result_recovery_pending", "aq_worker", "stopped_result_reconciled", "stopped result recovering"],
-    ["launch_retry_backoff", "aq_scheduler", "launch_retry_backoff_elapsed", "launch retry backing off"],
-  ].map(([code, blocker_owner, wake_condition, short], n) => ({ raw: { code, attempt_id: uuid(60 + n), blocker_owner, wake_condition, next_check_at_ms: 1_800_000_000_000, message: `AQ is waiting: ${code}.` }, short }));
+    ["closure_does_not_prove_nonstart", "aq_operator", "original_launch_evidence_reconciled", "Launch closure unconfirmed"],
+    ["closed_launch_settlement_pending", "aq_scheduler", "closed_launch_settlement", "Waiting for launch settlement"],
+    ["stopped_result_recovery_pending", "aq_worker", "stopped_result_reconciled", "Waiting for result capture"],
+    ["launch_retry_backoff", "aq_scheduler", "launch_retry_backoff_elapsed", "Waiting for launch retry"],
+  ].map(([code, blocker_owner, wake_condition, short]) => ({ raw: { code, attempt_id: reason.attempt_id, blocker_owner, wake_condition, next_check_at_ms: 1_800_000_000_000, message: `AQ is waiting: ${code}.` }, short }));
   for (const { raw, short } of recovery) {
     const w = adaptTaskWork(withReasons([raw]), project, id).data;
-    expect(w.reasons).toEqual([{ code: raw.code, attempt_id: raw.attempt_id, message: raw.message }]);
-    expect(statusReason(w.state, w)).toBe(short);
+    const { wake_condition: _wake, ...evidence } = raw;
+    expect(w.reasons).toEqual([evidence]);
+    expect(holdStatus(w)).toBe(short);
     const { next_check_at_ms: _next, ...noCheck } = raw;
     expect(adaptTaskWork(withReasons([noCheck]), project, id).data.reasons).toHaveLength(1);
     for (const bad of [{ ...raw, attempt_id: undefined }, { ...raw, attempt_id: null }, { ...raw, status: "finished" }])
@@ -108,10 +113,12 @@ test("work read: the server's recovery waits, owner retry with an attempt and up
   }
   const retry = { code: "owner_retry_pending", operation_id: uuid(70), attempt_id: uuid(71), hold_reason: "lineage_retry_budget_exhausted", blocker_owner: "aq_worker", wake_condition: "prior_execution_verified", next_check_at_ms: 1_800_000_000_000, message: "Your retry waits for AQ to verify the prior attempt." };
   const pending = adaptTaskWork(withReasons([retry]), project, id).data;
-  expect(pending.reasons).toEqual([{ code: retry.code, attempt_id: retry.attempt_id, hold_reason: retry.hold_reason, message: retry.message }]);
+  const { operation_id: _operation, wake_condition: _wake, ...retryEvidence } = retry;
+  expect(pending.reasons).toEqual([retryEvidence]);
   const bare = adaptTaskWork(withReasons([{ ...retry, attempt_id: null, hold_reason: null }]), project, id).data;
-  expect(bare.reasons).toEqual([{ code: retry.code, message: retry.message }]);
-  expect(statusReason(bare.state, bare)).toBe("owner retry pending");
+  const { attempt_id: _attempt, hold_reason: _hold, ...bareEvidence } = retryEvidence;
+  expect(bare.reasons).toEqual([bareEvidence]);
+  expect(holdStatus(bare)).toBe("Waiting for owner retry check");
   for (const bad of [{ ...retry, attempt_id: "x" }, { ...retry, status: "finished" }, { ...retry, hold_reason: "" }])
     expect(() => adaptTaskWork(withReasons([bad]), project, id), JSON.stringify(bad)).toThrow();
   const eight = [reason, retry, ...recovery.map(r => r.raw), { code: "delivery_settlement_pending", attempt_id: reason.attempt_id, result_id: uuid(80), blocker_owner: "aq_delivery", wake_condition: "delivery_reconciliation", next_check_at_ms: null, message: "Delivery is settling." }, { code: "swarm_concurrency_limit_reached", provider: "claude", intelligence_class: "standard-high", message: "The swarm is at its concurrency limit." }];
@@ -242,8 +249,8 @@ test("a refused offer is a hold reason: the startup text's two numbers and which
   const w = adaptTaskWork(work([overLimit, noPlatformText]), project, id).data;
   expect(w.state).toBe("held");
   expect(w.reasons).toEqual([
-    { code: "startup_over_limit", message: overLimit.message, startup: { bytes: 70112, limit: 65536, execution_profile: "sandbox", limiting: "startup_context_bytes" } },
-    { code: "platform_text_missing", message: noPlatformText.message, environment: "sandbox@3" },
+    { code: "startup_over_limit", message: overLimit.message, recorded_at_ms: overLimit.recorded_at_ms, startup: { bytes: 70112, limit: 65536, execution_profile: "sandbox", limiting: "startup_context_bytes" } },
+    { code: "platform_text_missing", message: noPlatformText.message, recorded_at_ms: noPlatformText.recorded_at_ms, environment: "sandbox@3" },
   ]);
   const ceiling = adaptTaskWork(work([{ ...overLimit, limit: 32768, project_ceiling: 32768, limiting: "project_context_bytes" }]), project, id).data;
   expect(ceiling.reasons[0]!.startup).toEqual({ bytes: 70112, limit: 32768, execution_profile: "sandbox", limiting: "project_context_bytes" });
@@ -251,7 +258,7 @@ test("a refused offer is a hold reason: the startup text's two numbers and which
 
 test("a refusal whose numbers this bundle cannot read, and a reason code it does not know, still show AQ's message", () => {
   const w = adaptTaskWork(work([{ ...overLimit, bytes: "many" }, { code: "environment_template_unresolved", message: "AQ does not offer this task." }]), project, id).data;
-  expect(w.reasons).toEqual([{ code: "startup_over_limit", message: overLimit.message }, { code: "environment_template_unresolved", message: "AQ does not offer this task." }]);
+  expect(w.reasons).toEqual([{ code: "startup_over_limit", message: overLimit.message, recorded_at_ms: overLimit.recorded_at_ms }, { code: "environment_template_unresolved", message: "AQ does not offer this task." }]);
   // A reason without a message is still a contract fault.
   expect(() => adaptTaskWork(work([{ code: "startup_over_limit", bytes: 1, limit: 0 }]), project, id)).toThrow();
 });

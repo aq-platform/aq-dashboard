@@ -17,6 +17,34 @@ function fixtures(enabled=true) {
  http.get("/api/v1/results/:id/revisions/:revision/comments",()=>HttpResponse.json(feedbackEnvelope({items:[feedbackComment()],next_cursor:null},project))),
  http.get(`/api/human/projects/${project}/tasks`,()=>HttpResponse.json({...graphEnvelope({items:[],next_cursor:null}),project:{...graphEnvelope(null).project,id:project}})));
 }
+test.each(["Primary", "Primary (compact)"])("%s navigation opens the Results feed, exact detail and comments", async (navigation) => {
+ fixtures();
+ const reads: string[] = [];
+ server.use(http.get("/api/v1/results/:id/revisions/:revision", ({ params }) => {
+  reads.push(`${params.id}/${params.revision}`);
+  return HttpResponse.json(feedbackEnvelope(detail));
+ }));
+ const { router } = renderApp("/overview");
+ const nav = await screen.findByRole("navigation", { name: navigation });
+ const results = within(nav).getByRole("link", { name: "Results" });
+ await userEvent.click(results);
+ const heading = await screen.findByRole("heading", { level: 1, name: "Results" });
+ await waitFor(() => expect(heading).toHaveFocus());
+ expect(results).toHaveAttribute("aria-current", "page");
+ const feed = await screen.findByRole("list", { name: "Results feed" });
+ await userEvent.click(within(feed).getByRole("link", { name: "Exact revision" }));
+ await waitFor(() => expect(router.state.location.pathname).toBe(`/results/${detail.result.id}/revisions/${detail.revision.revision}`));
+ await waitFor(() => expect(reads).toEqual([`${detail.result.id}/${detail.revision.revision}`]));
+ const card = await screen.findByRole("article", { name: `Result ${detail.result.id}` });
+ expect(within(card).getByText(detail.revision.summary)).toBeVisible();
+ await userEvent.click(within(card).getByRole("button", { name: "Comments 1" }));
+ const discussion = await screen.findByRole("dialog", { name: "Result comments" });
+ expect(await within(discussion).findByText(feedbackComment().body)).toBeVisible();
+ await userEvent.click(within(discussion).getByRole("button", { name: "Close comments" }));
+ await userEvent.click(screen.getByRole("link", { name: "Back to results" }));
+ await waitFor(() => expect(router.state.location.pathname).toBe("/results"));
+ expect(await screen.findByRole("list", { name: "Results feed" })).toBeVisible();
+});
 test("disabled results capability makes no data request",async()=>{
  fixtures(false);let calls=0;server.use(http.get("/api/v1/results",()=>{calls++;return HttpResponse.json(feedbackEnvelope({items:[]}));}));renderApp("/results");await screen.findByText("Results require Owner access");expect(calls).toBe(0);
 });

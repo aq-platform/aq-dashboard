@@ -1,9 +1,10 @@
 import { useTaskPanel } from "./taskGraphPanels";
-import { isRecord } from "../../api/adapters/contract";
+import { isRecord, timestampMs } from "../../api/adapters/contract";
 import { adaptGraphEnvelope, adaptGraphParent, validGraphId, type GraphParent } from "../../api/adapters/humanGraph";
 import { boundedList, boundedString, check, openEnumValue, taskRecord, text } from "./taskWorkFields";
 import { taskExecution, type TaskExecution } from "./taskExecution";
 import { adaptTaskRouting, type TaskRouting } from "./taskRouting";
+import { adaptHoldObservation, type HoldObservation } from "./taskHoldObservation";
 
 /** The role a task runs as (spec 0014 §5.5): the one the task names, or the project's default when it names none. */
 export type TaskRole = { id: string; source: "task" | "project_default" };
@@ -37,7 +38,8 @@ export type StartupOverLimit = { bytes: number; limit: number; execution_profile
  * level hold (`level_missing`) the `level`; those have no attempt. Nor has a refused offer: `startup_over_limit` carries
  * its two numbers (`startup`), `platform_text_missing` the `environment`.
  */
-export type HoldReason = { code: string; message: string; attempt_id?: string; status?: string; result_id?: string; hold_reason?: string; role?: string; level?: string; startup?: StartupOverLimit; environment?: string };
+export type HoldReason = { code: string; message: string; attempt_id?: string; status?: string; result_id?: string; hold_reason?: string; role?: string; level?: string; startup?: StartupOverLimit; environment?: string;
+  blocker_owner?: string; next_check_at_ms?: number | null; recorded_at_ms?: number };
 const bytes = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 /** The numbers of a `startup_over_limit` reason; a reason without them all still shows its message. */
 function startupOverLimit(r: Record<string, unknown>): StartupOverLimit | undefined {
@@ -50,6 +52,7 @@ function startupOverLimit(r: Record<string, unknown>): StartupOverLimit | undefi
 export type TaskBlocker = { edge_id: string; id: string; title: string | null; task_state: string | null; satisfied: boolean | null };
 /** `reported` is the server's readiness value as sent: for `unrecognized`, the value to show. */
 export type TaskWork = { state: WorkReadiness; reported: string; role?: TaskRole; reasons: HoldReason[]; execution: TaskExecution | null; blockers: TaskBlocker[]; complete: boolean; parent: GraphParent | null; routing?: TaskRouting;
+  holdObservation?: HoldObservation;
   /** AQ's default policy completed the task and found no file change (`completed_without_changes`, owner ruling 4b). */
   noChanges?: true };
 
@@ -92,6 +95,10 @@ function reasonDetails(raw: Record<string, unknown>, reason: HoldReason) {
   const startup = startupOverLimit(raw);
   if (startup) reason.startup = startup;
   if (raw.code === "platform_text_missing" && text(raw.environment, 512)) reason.environment = raw.environment;
+  if (openEnumValue(raw.blocker_owner)) reason.blocker_owner = raw.blocker_owner;
+  const next = raw.next_check_at_ms;
+  if (next === null || timestampMs(next)) reason.next_check_at_ms = next;
+  if (timestampMs(raw.recorded_at_ms)) reason.recorded_at_ms = raw.recorded_at_ms;
 }
 
 function holdReason(raw: unknown): HoldReason {
@@ -137,6 +144,8 @@ export function adaptTaskWork(raw: unknown, project: string, id: string) {
     const route = adaptTaskRouting(value.routing), role = adaptTaskRole(value.role);
     check(value.completed_without_changes === undefined || value.completed_without_changes === true);
     const work: TaskWork = { ...ready, execution: taskExecution(value.execution), parent: adaptGraphParent(value.parent) };
+    const observation = adaptHoldObservation(value.hold_observation);
+    if (observation) work.holdObservation = observation;
     if (route) work.routing = route;
     if (role) work.role = role;
     if (value.completed_without_changes && work.state === "completed") work.noChanges = true;
