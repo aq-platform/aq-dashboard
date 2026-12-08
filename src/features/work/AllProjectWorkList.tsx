@@ -15,6 +15,8 @@ import { ActionButton, Panel, Toolbar } from "../../components/layout/Workspace"
 import { listStatus, TASK_STATUS_LABEL, workStateFilter, type WorkStateFilter } from "./labels";
 import { StatusIcon } from "./StatusIcon";
 import { WorkFilters } from "./WorkFilters";
+import { LabelGate, LabelSummary } from "./LabelProgress";
+import { LABEL_PARAM, labelParam } from "../../api/adapters/labelProgress";
 import styles from "./WorkWorkspace.module.css";
 
 type Stream = { state?: string; cursor?: string };
@@ -27,9 +29,11 @@ function initialStreams(state: WorkStateFilter): Stream[] {
   return [{ state: state === "all" ? undefined : state }];
 }
 
-async function readStream(stream: Stream, q: string, signal: AbortSignal): Promise<StreamPage> {
+async function readStream(stream: Stream, q: string, label: string | null, signal: AbortSignal): Promise<StreamPage> {
   const search = new URLSearchParams({ limit: String(WORK_PAGE_SIZE) });
   if (q) search.set("q", q);
+  // The server applies the exact label; rows are never filtered here.
+  if (label) search.set(LABEL_PARAM, label);
   if (stream.state) search.set("state", stream.state);
   if (stream.cursor) search.set("cursor", stream.cursor);
   const page = adaptWorkTaskList(await apiGet<unknown>(`/api/human/work/tasks?${search}`, signal), stream.state);
@@ -47,14 +51,14 @@ function nextStreams(pages: StreamPage[], previous: Stream[][]) {
   return next.length ? next : undefined;
 }
 
-function useProjectList(q: string, state: WorkStateFilter, enabled: boolean) {
+function useProjectList(q: string, state: WorkStateFilter, label: string | null, enabled: boolean) {
   const { queryContext } = useSession();
   const client = useQueryClient();
-  const key = queryKey(queryContext, "all-project-work", { q, state });
+  const key = queryKey(queryContext, "all-project-work", { q, state, label });
   const query = useInfiniteQuery({
     queryKey: key,
     initialPageParam: initialStreams(state),
-    queryFn: ({ pageParam, signal }) => Promise.all(pageParam.map(stream => readStream(stream, q, signal))),
+    queryFn: ({ pageParam, signal }) => Promise.all(pageParam.map(stream => readStream(stream, q, label, signal))),
     getNextPageParam: (last, _pages, _param, previous) => nextStreams(last, previous),
     meta: PANEL_READ,
     refetchOnWindowFocus: false,
@@ -170,9 +174,10 @@ export function AllProjectWorkList({ views }: { views?: ReactNode }) {
   const [params, setParams] = useLatestSearchParams();
   const q = (params.get("q") ?? "").slice(0, 256).trim();
   const state = workStateFilter(params.get("state"));
+  const label = labelParam(params.get(LABEL_PARAM));
   const running = state === "running";
-  const { query, refresh } = useProjectList(q, running ? "active" : state, !running);
-  const update = (key: "q" | "state", value: string) => setParams(old => {
+  const { query, refresh } = useProjectList(q, running ? "active" : state, label, !running);
+  const update = (key: "q" | "state" | "label", value: string) => setParams(old => {
     const next = new URLSearchParams(old);
     if (value) next.set(key, value); else next.delete(key);
     return next;
@@ -182,20 +187,25 @@ export function AllProjectWorkList({ views }: { views?: ReactNode }) {
   const unavailable = Math.max(0, ...(pages[0] ?? []).map(p => p.unavailable_projects));
   const ready = !!query.data && !query.isError;
   const title = ready ? listTitle(visible.length) : "Tasks";
+  const projectFor = (workspace: string) => pages.flat().flatMap(page => page.projects).find(project => project.workspace_id === workspace)?.id;
 
   return <>
     <Toolbar className={styles.toolbar}>
       {views}
-      <WorkFilters q={q} state={state} onChange={update} allProjects/>
+      <WorkFilters q={q} state={state} label={label} onChange={update} allProjects/>
     </Toolbar>
     <div className={styles.mainPane}>
-      {running ? <RunningList q={q} params={params}/> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
+      {label && <LabelSummary label={label} projectFor={projectFor}/>}
+      {running ? <>
+        {label && <p role="note" className={styles.meta}>Running tasks come from the swarm read; the label filter does not apply to them.</p>}
+        <RunningList q={q} params={params}/>
+      </> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
         {!ready ? <QueryStatus status={query.isError ? "error" : "pending"}
-          error={query.error} label="tasks" onRetry={refresh}/> : <>
+          error={query.error} label="tasks" onRetry={refresh}/> : <LabelGate label={label}>
           <ListContents visible={visible} unavailable={unavailable} params={params} />
           {query.hasNextPage && <ActionButton className={styles.moreTasks} disabled={query.isFetching}
             onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? "Loading tasks…" : "Load more tasks"}</ActionButton>}
-        </>}
+        </LabelGate>}
       </Panel>}
     </div>
   </>;

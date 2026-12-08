@@ -1,6 +1,7 @@
 import { http, HttpResponse, type PathParams } from "msw";
 import fixture from "../../contracts/live/human-graph/examples/task.json";
 import { GRAPH_PAGE_SIZE, type GraphNode } from "../api/adapters/humanGraph";
+import { labelFixtureNodes } from "./labelProgress";
 import {
   countStates,
   FIXTURE_ATTEMPTS,
@@ -73,10 +74,13 @@ function graphCollection(
   if (reads === "failed") return unavailable();
   if (params.project !== fixture.project.id) return missing();
   const { q, limit, offset } = listQuery(request);
+  // An exact `label` filter answers with the shared label fixture rows (contracts/proposed/work-label-progress).
+  const label = new URL(request.url).searchParams.get("label");
+  const source = label && params.collection === "tasks" ? (labelFixtureNodes(label) as GraphNode[]) : collectionNodes(params.collection, tasks);
   const nodes =
     reads === "empty"
       ? []
-      : collectionNodes(params.collection, tasks).filter((node) => node.title.toLowerCase().includes(q));
+      : source.filter((node) => node.title.toLowerCase().includes(q));
   const next = offset + limit,
     items = nodes.slice(offset, next).map(withRole);
   // List pages carry the holding executions for the listed tasks (X12).

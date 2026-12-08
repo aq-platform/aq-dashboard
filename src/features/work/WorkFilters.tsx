@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { WORK_STATE_FILTERS, WORK_STATE_HINT, WORK_STATE_LABEL, type WorkStateFilter } from "./labels";
+import { LabelToolbar } from "./LabelProgress";
 import styles from "./WorkWorkspace.module.css";
 
-export function WorkFilters({ q, state, allProjects, gantt, onChange }: {
+export function WorkFilters({ q, state, label = null, allProjects, gantt, onChange }: {
   q: string;
   state: WorkStateFilter;
+  /** The exact label from `?label=`; Gantt doesn't apply it, so it isn't offered there. */
+  label?: string | null;
   allProjects?: boolean;
   gantt?: boolean;
-  onChange(key: "q" | "state", value: string): void;
+  onChange(key: "q" | "state" | "label", value: string): void;
 }) {
   const [draft, setDraft] = useState(q);
   useEffect(() => setDraft(q), [q]);
@@ -32,5 +35,6 @@ export function WorkFilters({ q, state, allProjects, gantt, onChange }: {
         data-state={option} aria-pressed={state === option} title={WORK_STATE_HINT[option]}
         onClick={() => onChange("state", option === "open" ? "" : option)}>{WORK_STATE_LABEL[option]}</button>)}
     </div>}
+    <LabelToolbar label={gantt ? null : label} onClear={() => onChange("label", "")}/>
   </>;
 }

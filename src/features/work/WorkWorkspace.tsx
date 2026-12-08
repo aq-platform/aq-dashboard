@@ -23,6 +23,7 @@ import { useSelectionFocus } from "./useSelectionFocus";
 import { IncomingWorkspaceRequests } from "./resources/IncomingWorkspaceRequests";
 import { WorkFilters } from "./WorkFilters";
 import { workViewOf } from "./workView";
+import { LabelChips, LabelGate, LabelSummary, rowChipStyles } from "./LabelProgress";
 import { useTaskWorkspaceModel, type WorkSpaceProps, type Model } from "./useTaskWorkspaceModel";
 import styles from "./WorkWorkspace.module.css";
 
@@ -121,10 +122,15 @@ function listTitle(model: Model) {
   return `${count} ${count === 1 ? "task" : "tasks"} loaded`;
 }
 function ListPanel({ model }: { model: Model }) {
-  const { query } = model;
-  return <Panel title={listTitle(model)} actions={<ActionButton disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh list</ActionButton>}>
-    {pendingList(model) ?? <LoadedRows model={model} />}
-  </Panel>;
+  const { query, label } = model;
+  const project = query.data?.pages[0]?.project;
+  const projectFor = (workspace: string) => project?.workspace_id === workspace ? project.id : undefined;
+  return <>
+    {label && <LabelSummary label={label} projectFor={projectFor}/>}
+    <Panel title={listTitle(model)} actions={<ActionButton disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh list</ActionButton>}>
+      {pendingList(model) ?? <LabelGate label={label}><LoadedRows model={model} /></LabelGate>}
+    </Panel>
+  </>;
 }
 function emptyListMessage({ openOnly, query, rows }: Model) {
   if (openOnly && query.hasNextPage) return "No open tasks on these pages. Load more to continue.";
@@ -155,12 +161,13 @@ function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
   const held = model.held.get(node.id);
   const reported = selected ? model.selectedWork?.reported : undefined;
   const link = { pathname: pathFor("task", node.id), search: withoutRoot(withoutRevision(model.search)) };
-  return <li data-selected={selected}>
+  return <li data-selected={selected} className={node.labels.length ? rowChipStyles.item : undefined}>
     <Link className={styles.row} aria-current={selected ? "page" : undefined} title={node.title} to={link}>
       <StatusIcon status={listStatus(node, held, reported)} />
       <span className={styles.rowTitle}>{node.title}</span>
       {marker && <span className={styles.marker}>{marker}</span>}
     </Link>
+    <LabelChips labels={node.labels} search={link.search} current={model.label} max={3} className={rowChipStyles.list}/>
   </li>;
 }
 
@@ -191,7 +198,7 @@ function MainPane({ model, phone }: { model: Model; phone: boolean }) {
 function TaskWorkspace(props: WorkSpaceProps) {
   const model = useTaskWorkspaceModel(props);
   const { action } = props;
-  const { q, state, query, graph, gantt, project, id, focused, update } = model;
+  const { q, state, label, query, graph, gantt, project, id, focused, update } = model;
   const phone = useMediaQuery(PHONE_QUERY);
   const workspace = useSelectionFocus({ id, graph, gantt, phone });
   return <div ref={workspace} className={styles.page} data-detail={!!id} data-view={gantt ? "gantt" : graph ? "graph" : "list"} data-focus={focused || undefined}>
@@ -199,7 +206,7 @@ function TaskWorkspace(props: WorkSpaceProps) {
     {project && !id && <IncomingWorkspaceRequests target={project} />}
     <Toolbar className={styles.toolbar}>
       <WorkView/>
-      <WorkFilters q={q} state={state} onChange={update} allProjects={!project} gantt={gantt}/>
+      <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
       {graph && <div className={styles.graphActions} data-work-graph-actions/>}
     </Toolbar>
     <div className={styles.panes}>

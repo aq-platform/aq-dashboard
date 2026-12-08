@@ -6,6 +6,7 @@ import { CountLabel } from "../../components/QueryStatus/CountLabel";
 import styles from "./Agents.module.css";
 import { ActionButton } from "../../components/layout/Workspace";
 import { useSessionRoster, compactSessionLabel } from "./SessionRoster";
+import { AGENTS_HISTORY_ENABLED } from "./historyFlag";
 
 const OPEN_TABS_KEY = "aq.agents.openSessions";
 const MAX_OPEN_TABS = 12;
@@ -93,7 +94,7 @@ function useOpenSessionTabs(selected: SessionView, search: string, sessions: Ses
     setOpenIds(next);
     if (id !== selected.id) pendingFocus.current = neighbour?.id ?? selected.id;
     else if (neighbour) go(neighbour.id, { focusTab: neighbour.id });
-    else navigate({ pathname: "/agents/history", search });
+    else navigate({ pathname: AGENTS_HISTORY_ENABLED ? "/agents/history" : "/agents/swarm", search });
   }
 
   return { tabs, tabLinks, go, close };

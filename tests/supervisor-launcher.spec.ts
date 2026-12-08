@@ -99,13 +99,15 @@ for (const vp of VIEWPORTS) {
 test.describe("desktop-1440 overview", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("All sessions and the capacity link are not occluded", async ({ page }) => {
+  test("the session chooser and the capacity link are not occluded", async ({ page }) => {
     await ready(page, "/overview");
-    // The capacity panel links to Swarm (it was "Inspect eligibility" before the capacity view).
-    for (const name of [/^All sessions/, /^Open Swarm/]) {
-      const link = page.locator("main").getByRole("link", { name }).first();
-      await link.scrollIntoViewIfNeeded();
-      expect(await link.evaluate((el) => {
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: /^All sessions/ })).toHaveCount(0);
+    const chooser = main.getByText("Choose sessions", { exact: true });
+    const capacity = main.getByRole("link", { name: "Open Swarm" });
+    for (const control of [chooser, capacity]) {
+      await control.scrollIntoViewIfNeeded();
+      expect(await control.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return !!hit && (hit === el || el.contains(hit));

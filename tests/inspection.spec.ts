@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { AGENTS_HISTORY_ENABLED } from "../src/features/agents/historyFlag";
 
 const project="00000000-0000-0000-0000-000000000001", root="00000000-0000-0000-0000-000000000003", next="00000000-0000-0000-0000-000000000004";
 const scope=`scope=project:${project}`, work=`/work/${root}?${scope}`, listWork=`${work}&view=list`;
@@ -8,7 +9,7 @@ const PAGES = [
   { path: `/work?${scope}&view=list`, ready: (p: Page) => p.getByRole("list", { name: "Tasks" }) },
   { path: listWork, ready: (p: Page) => p.getByRole("heading", { level: 2, name: "Contract fixture: task inspection" }) },
   { path: `${work}&view=graph&root=${root}`, ready: (p: Page) => p.getByRole("region", { name: "Dependency graph" }) },
-  { path: "/agents/sessions", ready: (p: Page) => p.getByRole("list", { name: "Session history" }) },
+  ...(AGENTS_HISTORY_ENABLED ? [{ path: "/agents/sessions", ready: (p: Page) => p.getByRole("list", { name: "Session history" }) }] : []),
   { path: "/agents/sess-07", ready: (p: Page) => p.getByRole("heading", { level: 2, name: "Worker 07" }) },
 ];
 

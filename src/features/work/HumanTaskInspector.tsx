@@ -16,7 +16,9 @@ import { IdValue, ServerNow } from "./inspector/common";
 import { useStickyTop } from "./inspector/useStickyTop";
 import { Section } from "./inspector/Section";
 import { useSectionOpen } from "./inspector/sections";
-import { StatusBadge, TaskStatusSection, endedHolder } from "./inspector/TaskStatus";
+import { TaskStatusSection } from "./inspector/TaskStatus";
+import { StatusBadge } from "./inspector/TaskStatusBadge";
+import { endedHolder } from "./inspector/taskStatusLabels";
 import { TaskAttempts } from "./inspector/TaskAttempts";
 import { TaskHistory } from "./inspector/TaskHistory";
 import { TaskHierarchy } from "./inspector/TaskHierarchy";
@@ -26,6 +28,7 @@ import parts from "./inspector/Inspector.module.css";
 import { TASK_WORKSPACE_RESOURCES } from "../../api/taskWorkspaceResources";
 import { WorkspaceResources } from "./resources/WorkspaceResources";
 import { points } from "../../api/adapters/storyPoints";
+import { LabelChips, rowChipStyles } from "./LabelProgress";
 
 /** Attempt statuses before a grant (aq-server `role_settings::granted`). */
 const NOT_STARTED = ["offered", "preparing", "declined", "never_granted"];
@@ -132,13 +135,13 @@ function TaskDescription({ node: n }: { node: GraphNode }) {
   </>;
 }
 
-function InspectorIdentity({ node: n, link }: { node: GraphNode; link: string }) {
+function InspectorIdentity({ node: n, link, search }: { node: GraphNode; link: string; search: string }) {
   return (
     <div className={styles.identity}>
       <p className={styles.taskId}><span className="visually-hidden">Task ID </span><IdValue id={n.id} label="task ID" full /></p>
       {link && <span className={styles.copyLink}><CopyValue value={link} label="task link" icon={Link2} /></span>}
       {(n.retired || n.deleted) && <p className={styles.meta}>Record lifecycle: {n.deleted ? "Deleted" : "Retired"}</p>}
-      {n.labels.length > 0 && <ul className={styles.labels} aria-label="Labels" title={n.labels.join(", ")}>{n.labels.map(l => <li key={l}>{l}</li>)}</ul>}
+      <LabelChips labels={n.labels} search={search} className={`${styles.labels} ${rowChipStyles.inspector}`}/>
     </div>
   );
 }
@@ -179,11 +182,11 @@ export function HumanTaskInspector({ record, search, notice, className, focused 
             <div className={styles.actions}><RecordActions record={record} variant={compact ? "menu" : "compact"} execution={facts} hasDraftDescendants={hasDraftDescendants} /></div>
           </div>
           <div className={styles.statusLine}>
-            <StatusBadge work={w} lifecycle={n.task_state} ended={ended} />
+            <StatusBadge query={work} lifecycle={n.task_state} ended={ended} search={linkSearch} />
             <Estimate points={points(n)} />
           </div>
         </header>
-        <InspectorIdentity node={n} link={link} />
+        <InspectorIdentity node={n} link={link} search={search} />
       </div>
       {notice}
       <Section id="status" title="Status">
