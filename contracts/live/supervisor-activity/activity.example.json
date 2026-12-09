@@ -1,0 +1,14 @@
+{
+  "api_version": "supervisor-activity-1",
+  "scope": { "kind": "project_supervisor", "conversation_id": "e0000000-0000-4000-8000-000000000099", "project_id": "c8fb7af5-0000-4000-8000-000000000001" },
+  "server_time_ms": 1796000000000,
+  "session_instance_id": "68e46bb3-0000-4000-8000-000000000001",
+  "phase": "running",
+  "activity": "working",
+  "tool_name": null,
+  "observed_at_ms": 1795999996000,
+  "fresh_until_ms": 1796000026000,
+  "freshness": "fresh",
+  "source": "inferred",
+  "recent_actions": [{ "command_name": "task.list", "at_ms": 1795999996000, "outcome": "ok" }]
+}

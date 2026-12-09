@@ -202,3 +202,21 @@
 .messageFiles { margin-block-start: var(--space-2); }
 .messageFiles li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-panel); font-size: var(--font-size-xs); min-inline-size: 0; }
 .message[data-own=true] .messageFiles { justify-items: end; }
+/* Supervisor activity: one compact line under the header. Only a fresh, observed state gets the live colour;
+   stale, inferred, unknown and no-session read as muted, disconnected as an error. */
+.activity { display: grid; gap: var(--space-1); font-size: var(--font-size-meta); color: var(--color-text-secondary); min-inline-size: 0; }
+.activity p { margin: 0; }
+.activityLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+.activityLine [role=status] { color: var(--color-text); }
+.activityDot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; border: 1px solid var(--color-status-unknown); background: transparent; }
+.activityLine[data-activity-state=fresh] .activityDot { background: var(--color-status-unknown); }
+.activityLine[data-activity-state=fresh][data-confident] .activityDot { background: var(--color-success); border-color: var(--color-success); }
+.activityLine[data-activity-state=stale] .activityDot { border-style: dashed; border-color: var(--color-attention); }
+.activityLine[data-activity-state=stale] [role=status] { color: var(--color-text-secondary); }
+.activityLine[data-activity-state=disconnected] .activityDot { background: var(--color-error); border-color: var(--color-error); }
+.activityLine[data-activity-state=disconnected] [role=status] { color: var(--color-error); }
+.activityLine[data-activity-state=no_session] [role=status] { color: var(--color-text-secondary); }
+.activityMeta, .activityNote { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.activityActions summary { cursor: pointer; font-size: var(--font-size-xs); }
+.activityActions ol { margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); font-size: var(--font-size-xs); }
+.activityActions code { font-family: var(--font-mono, ui-monospace, monospace); }

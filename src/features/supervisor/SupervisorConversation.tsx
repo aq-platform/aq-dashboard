@@ -18,6 +18,7 @@ import { SupervisorHistoryReceipt } from "./SupervisorWorkCards";
 import { SupervisorMarkdown } from "./SupervisorMarkdown";
 import { AttachmentPicker, MessageAttachments, PendingAttachments } from "./SupervisorAttachments";
 import { useSupervisorAttachments } from "./useSupervisorAttachments";
+import { SupervisorActivityIndicator } from "./SupervisorActivity";
 import styles from "./SupervisorConversation.module.css";
 
 const MAX_LOADED = 64;
@@ -216,6 +217,8 @@ export function SupervisorConversation({
         </div>
       </div>}{controls}</div></header>
     {management}
+    {/* Activity reads are independent of the chat: a failure here never blocks history or sending. */}
+    {historyAllowed && !discovery.isError && <SupervisorActivityIndicator conversationId={conversation?.id} projectId={projectId} visible={visible} />}
     {!available && <p className={styles.runtime} role="note">Supervisor is not connected. Conversation unavailable; your draft is preserved.</p>}
     {!historyAllowed && <p role="status">Supervisor history is unavailable.</p>}
     {discovery.isError && <p role="status">Global conversation unavailable. <ActionButton onClick={() => void discovery.refetch()}>Retry conversation</ActionButton></p>}
