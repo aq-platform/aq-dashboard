@@ -5,9 +5,10 @@ import {useDraft} from "../../app/useDraft";
 import { isProjectIntent, projectIntent, projectRefusal, readProjectState, submitProjectIntent, type ProjectIntent } from "./projectControlRequests";
 import type {ProjectBindingView} from "../../api/adapters/projectBindings";
 import {ActionButton} from "../../components/layout/Workspace";
+import {ProjectDelete} from "./ProjectDelete";
 import styles from "./ProjectBindings.module.css";
 
-const PROJECT_QUERIES = new Set(["worker-launch-projects", "projects", "overview", "human-graph-list", "all-project-work", "selected-project-control", "project-execution-bindings"]);
+export const PROJECT_QUERIES = new Set(["worker-launch-projects", "projects", "overview", "human-graph-list", "all-project-work", "selected-project-control", "project-execution-bindings"]);
 const SETUP = {
   missing: "Worker setup is incomplete for this project.",
   disabled: "Worker execution is disabled in the server setup.",
@@ -18,7 +19,7 @@ export function projectState(project: ProjectBindingView) {
   if (!project.enabled) return "Stopped";
   return project.workerPolicy === "enabled" ? "Started" : "Setup needed";
 }
-export function ProjectControl({ project: p, onChanged }: { project: ProjectBindingView; onChanged: () => Promise<unknown> }) {
+export function ProjectControl({ project: p, onChanged, onDeleted }: { project: ProjectBindingView; onChanged: () => Promise<unknown>; /** Settings passes this to offer Delete; other hosts (Overview) never show it. */ onDeleted?(id: string): Promise<unknown> }) {
   const { queryContext } = useSession();
   const client = useQueryClient();
   const [pending, setPending] = useDraft<ProjectIntent | null>(`project-control:${p.id}`, null, isProjectIntent);
@@ -85,6 +86,7 @@ export function ProjectControl({ project: p, onChanged }: { project: ProjectBind
   return <div className={styles.control}>
     <div className={styles.controls}>
       {pending?<><ActionButton disabled={busy} onClick={()=>void submit(pending)}>Retry same {pending.enabled?"start":"stop"}</ActionButton><ActionButton disabled={busy} onClick={()=>void check()}>Check current state</ActionButton></>:p.enabled?<ActionButton disabled={busy} onClick={()=>change(false)}>Stop project</ActionButton>:<ActionButton className={styles.start} disabled={busy||!!setup} title={setup??undefined} onClick={()=>change(true)}>Start project</ActionButton>}
+      {onDeleted&&!pending&&!busy&&<ProjectDelete project={p} onDeleted={onDeleted} onUncertain={onChanged}/>}
       <a className={styles.openWork} href={`/work?scope=project%3A${p.id}`}>Open work</a>
     </div>
     {setup&&<p className={styles.meta}>{setup}</p>}

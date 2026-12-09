@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
 import { adaptProjectBindings, mergeProjectPages, PROJECT_PAGE_SIZE, validationLabel, type ProjectBindingView } from "../../api/adapters/projectBindings";
 import { queryKey } from "../../api/queryKeys";
@@ -6,16 +6,16 @@ import { levelLabel } from "../../api/roleSettings";
 import { useSession } from "../../app/session";
 import { ActionButton, Panel } from "../../components/layout/Workspace";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
-import { ProjectControl, projectState } from "./ProjectControl";
+import { PROJECT_QUERIES, ProjectControl, projectState } from "./ProjectControl";
 import { Timestamp } from "./Timestamp";
 import styles from "./ProjectBindings.module.css";
 
 const MAX_PAGES = 4;
-function ProjectCard({ p, refresh }: { p: ProjectBindingView; refresh(): Promise<unknown> }) {
+function ProjectCard({ p, refresh, removed }: { p: ProjectBindingView; refresh(): Promise<unknown>; removed(id: string): Promise<unknown> }) {
   const { queryContext } = useSession();
   return <li className={styles.card} data-project-id={p.id}>
           <div className={styles.heading}><h3>{p.name}</h3><span className={styles.state} data-started={p.enabled && p.workerPolicy === "enabled" || undefined}>{projectState(p)}</span></div>
-          <ProjectControl key={`${p.id}:${queryContext.principalId}:${queryContext.authorizationRevision}`} project={p} onChanged={refresh}/>
+          <ProjectControl key={`${p.id}:${queryContext.principalId}:${queryContext.authorizationRevision}`} project={p} onChanged={refresh} onDeleted={removed}/>
           {/* What a task of this project runs as when it names no role, and on when the router assigned no level (read-only). */}
           <dl className={styles.facts} aria-label={`Defaults of ${p.name}`}>
             <dt>Default role</dt><dd>{p.defaultRole}</dd>
@@ -75,14 +75,29 @@ function useProjectBindings() {
   return { query, capability, pages, pageError, items, failed };
 }
 
+type BindingPage = ReturnType<typeof adaptProjectBindings>;
+/** A deleted project leaves the Settings list at once, then every project read (lists, scope picker, navigation) is refetched. */
+function useProjectRemoval() {
+  const client = useQueryClient();
+  const { queryContext } = useSession();
+  return async (id: string) => {
+    client.setQueryData<InfiniteData<BindingPage, string | null>>(queryKey(queryContext, "project-execution-bindings", {}), data => data && {
+      ...data, pages: data.pages.map(page => ({ ...page, items: page.items.filter(item => item.id !== id) })),
+    });
+    await client.invalidateQueries({ predicate: query => query.queryKey.includes(queryContext.principalId)
+      && query.queryKey.some(key => PROJECT_QUERIES.has(String(key))) });
+  };
+}
+
 function ProjectPages({ query, items, pages }: {
   query: ReturnType<typeof useProjectBindings>["query"]; items: ProjectBindingView[]; pages: NonNullable<ReturnType<typeof useProjectBindings>["pages"]>;
 }) {
+  const removed = useProjectRemoval();
   const capped = pages.length === MAX_PAGES && pages[MAX_PAGES - 1]!.next;
   return <>
       {pages[0]?.items.length === 0 && <p className={styles.meta}>No project execution bindings configured.</p>}
       <ul className={styles.list} aria-label="Project execution bindings">
-        {items.map(p => <ProjectCard key={p.id} p={p} refresh={() => query.refetch()} />)}
+        {items.map(p => <ProjectCard key={p.id} p={p} refresh={() => query.refetch()} removed={removed} />)}
       </ul>
       {query.hasNextPage && <button type="button" className={styles.more} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Load more project bindings</button>}
       {capped && <p>Showing the first {MAX_PAGES * PROJECT_PAGE_SIZE} bindings. Additional bindings are not displayed.</p>}

@@ -27,3 +27,15 @@
 .notes summary:focus-visible,.notes pre:focus-visible { outline:3px solid var(--color-focus);outline-offset:2px; }
 .notes pre { margin:0;max-block-size:240px;overflow:auto;padding:var(--space-3);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--color-raised);border:1px solid var(--color-border);border-radius:var(--radius-control);font:13px/1.5 var(--font-mono); }
 .card > .facts { margin-block:var(--space-3) var(--space-2); }
+
+/* Delete project: owner-only, offered for a stopped project; the dialog confirms by name and reason. */
+.danger { color:var(--color-error);border-color:var(--color-error); }
+.danger:disabled { color:var(--color-text-secondary);border-color:var(--color-border); }
+.dialog { box-sizing:border-box;inline-size:min(480px,calc(100vw - 32px));max-block-size:calc(100dvh - 32px);padding:var(--space-5);background:var(--color-panel);color:var(--color-text);border:1px solid var(--color-border);border-radius:var(--radius-panel);box-shadow:var(--shadow-overlay);overflow:auto;overflow-wrap:anywhere; }
+.dialog::backdrop { background:rgb(0 0 0/.65); }
+.dialog h2 { margin-block-start:0; }
+.dialog form { display:grid;gap:var(--space-3); }
+.fields { display:grid;gap:var(--space-2);margin:0;padding:0;border:0;min-inline-size:0; }
+.fields input,.fields textarea { box-sizing:border-box;inline-size:100%;padding:var(--space-2);background:var(--color-raised);color:var(--color-text);border:1px solid var(--color-border);border-radius:var(--radius-control);font:inherit; }
+.dialog ul { margin:var(--space-2) 0;padding-inline-start:var(--space-5); }
+@media (max-width: 600px) { .dialog { padding:var(--space-4);inline-size:calc(100vw - 16px);max-block-size:calc(100dvh - 16px); } }
