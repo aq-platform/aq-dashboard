@@ -61,6 +61,16 @@ function initialControl(waiting: boolean): Record<string, unknown> {
   };
 }
 
+/** A labelled `supervisor.activity` (supervisor-activity-1) read; never terminal content, arguments or message text. */
+export function fixtureActivity(conversationId: string, now: number) {
+  return {
+    api_version: "supervisor-activity-1", scope: { kind: "global_supervisor", conversation_id: conversationId }, server_time_ms: now,
+    session_instance_id: "e0000000-0000-4000-8000-0000000000a3", phase: "running", activity: "working", tool_name: null,
+    observed_at_ms: now - 4000, fresh_until_ms: now + 26000, freshness: "fresh", source: "inferred",
+    recent_actions: [{ command_name: "task.list", at_ms: now - 4000, outcome: "ok" }, { command_name: "message.send", at_ms: now - 65000, outcome: "ok" }],
+  };
+}
+
 /**
  * The default scenario lists the choices and no control, as before (pages that inject a conversation rely on that).
  * `?scenario=supervisor-stopped` adds a global control that has never run; `?scenario=supervisor-waiting` one that is
@@ -86,6 +96,8 @@ export function supervisorHandlers(name: string | null | undefined) {
       receipts.set(String(body.operation_id), receipt);
       return HttpResponse.json(receipt);
     }),
+    // supervisor-activity-1 fixture (labelled, global scope): an inferred, fresh observation with two recent commands.
+    http.get("/api/supervisors/:id/activity", ({ params }) => HttpResponse.json(fixtureActivity(String(params.id), Date.now()))),
     http.get("/api/supervisors/:id/operations/:operation", ({ params }) => receipts.has(String(params.operation)) ? HttpResponse.json(receipts.get(String(params.operation))) : refused(404, "Supervisor not found")),
     // No worker reports interactive support in the fixtures, so nothing can be launched; the choices are listed as the server lists them.
     http.get("/api/manual-agents", () => HttpResponse.json({ launch_profiles: FIXTURE_LAUNCH_PROFILES, sessions: [], workers: [], slots: [], projects: [], server_time_ms: Date.now() })),

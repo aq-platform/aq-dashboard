@@ -31,6 +31,8 @@ export function capabilitiesForResource(resource: string): string[] {
     "worker-nodes": ["workers.read"], "daemon-status": ["status.read"], search: ["search.read"],
     "result-feedback-context": ["results.feedback"],
     "task-create-context": ["tasks.create"], "supervisor-operation": ["supervisor.message.enqueue"],
+    // An incompatible activity read stays in its indicator and never disables the conversation.
+    "supervisor-activity": [],
     "session-source-events": ["session.events.read"], "session-usage": ["session.usage.read"],
     "project-execution-bindings": ["projects.read"],
     swarm: ["swarm.read"], "task-attempt-session": ["sessions.read"], "task-results": ["results.read"], "task-comments": ["tasks.comments.read"],

@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import bootstrap from "../../../contracts/proposed/bootstrap.json";
 import { handlersFor } from "../../mocks/handlers";
+import { fixtureActivity } from "../../mocks/supervisors";
 import { renderApp } from "../../test/renderApp";
 import { supervisorActor, supervisorDiscovery as discovery, supervisorHistory, supervisorId, supervisorMessage, supervisorActionReceipt, supervisorReply } from "../../test/supervisor";
 import { compareSupervisorCursors, type SupervisorMessage } from "../../api/adapters/supervisor";
@@ -294,6 +295,7 @@ test.each(["Codex", "Claude"])("global and project supervisors preserve drafts a
  server.use(http.get('/api/supervisors',()=>HttpResponse.json({supervisors:[global,local],profiles:[codex,claude],server_time_ms:1})),
  http.get(`/api/human/conversations/projects/${project}`,()=>HttpResponse.json({...discovery,conversation:{id:conversation,revision:'1',label:local.label}})),
  http.get(`/api/human/conversations/${conversation}/messages`,()=>HttpResponse.json({...supervisorHistory([]),conversation:{id:conversation,revision:'1',label:local.label}})),
+ http.get(`/api/supervisors/${conversation}/activity`,()=>HttpResponse.json({...fixtureActivity(conversation,Date.now()),activity:'idle',source:'heartbeat',scope:{kind:'project_supervisor',conversation_id:conversation,project_id:project}})),
  http.post("/api/supervisors/:id/control", async ({ request, params }) => {
    const id = String(params.id);
    const body = await request.json() as Record<string, unknown>;
@@ -302,7 +304,9 @@ test.each(["Codex", "Claude"])("global and project supervisors preserve drafts a
  }));
  await ready();await userEvent.type(await composer(),'Global draft');
  await userEvent.selectOptions(await screen.findByRole('combobox',{name:'Supervisor'}),`project:${project}`);
- const input=await screen.findByRole('textbox',{name:'Message the project supervisor'});expect(input).toHaveValue('');await userEvent.type(input,'Project draft');
+ const input=await screen.findByRole('textbox',{name:'Message the project supervisor'});expect(input).toHaveValue('');
+ // The project chat reads its own supervisor's activity (project scope checked by the adapter).
+ expect(await within(await screen.findByRole('region',{name:'Supervisor activity'})).findByText('Idle')).toBeInTheDocument();await userEvent.type(input,'Project draft');
  async function startSupervisor(id: string, count: number) {
    const level = screen.getByRole("combobox", { name: "Supervisor level" });
    await userEvent.selectOptions(level, `${harness} · Standard · ${chosen.model} · medium`);
@@ -363,4 +367,23 @@ test("typing after a confirmed message starts the next message without a separat
  await waitFor(()=>expect(app.posts).toHaveLength(2));
  const first=JSON.parse(app.posts[0]!),second=JSON.parse(app.posts[1]!);expect(second.operation_id).not.toBe(first.operation_id);expect(second.payload.body).toBe('Second request');
  app.unmount();
+});
+
+test("the global chat shows its supervisor's activity, and a refused activity read leaves reading and sending intact", async () => {
+  const activityReads: string[] = [];
+  server.use(http.get("/api/supervisors/:id/activity", ({ params }) => { activityReads.push(String(params.id)); return HttpResponse.json({ error: "forbidden", message: "Forbidden" }, { status: 403 }); }));
+  const app = setup(); await ready();
+  expect(await screen.findByText("Supervisor activity is not available to you.")).toBeInTheDocument();
+  expect(activityReads[0]).toBe(discovery.conversation.id);
+  await send("Still delivered");
+  await waitFor(() => expect(app.posts).toHaveLength(1));
+  expect(await screen.findByText("Still delivered")).toBeInTheDocument();
+  expect(screen.queryByText(/Dashboard update required/)).toBeNull();
+});
+
+test("the global chat renders the fixture activity from the default handlers", async () => {
+  setup(); await ready();
+  const activity = await screen.findByRole("region", { name: "Supervisor activity" });
+  expect(await within(activity).findByText("Probably working (inferred)")).toBeInTheDocument();
+  expect(within(activity).getByText(/phase running/)).toBeInTheDocument();
 });

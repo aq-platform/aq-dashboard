@@ -1,0 +1,7 @@
+{
+  "repository": "aq-server",
+  "commit": "3c74a5820fa0bee31c630d9606188fb5823f7a07",
+  "branch": "aq-server PR #565 (successor of task 54781b0c)",
+  "path": "protocol/dashboard-read/v1 (dashboard-read command supervisor.activity)",
+  "note": "Final contract supervisor-activity-1 as relayed in dashboard task 7a1ae442 (comment e42a450a, 2026-12-09) and verified live on that deployment. GET /api/supervisors/{conversation_id}/activity, grant dashboard.read; the only parameter is the path conversation_id. The example is a labelled shape illustration built from the relayed sample, not a captured response."
+}
