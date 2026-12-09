@@ -377,7 +377,8 @@ test("the global chat shows its supervisor's activity, and a refused activity re
   expect(activityReads[0]).toBe(discovery.conversation.id);
   await send("Still delivered");
   await waitFor(() => expect(app.posts).toHaveLength(1));
-  expect(await screen.findByText("Still delivered")).toBeInTheDocument();
+  // The pending bubble is replaced when history arrives; assert the retained row.
+  await waitFor(() => expect(within(screen.getByRole("list", { name: "Supervisor messages" })).getByText("Still delivered")).toBeInTheDocument());
   expect(screen.queryByText(/Dashboard update required/)).toBeNull();
 });
 
