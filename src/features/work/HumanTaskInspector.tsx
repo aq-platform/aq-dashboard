@@ -105,12 +105,12 @@ function useInspectorReads(project: string, n: GraphNode) {
   return { work, w, comments, history, attempts, ended, hasDraftDescendants };
 }
 
-function InspectorNavigation({ search, parent, projectName, focused, onFocus }: {
-  search: string; parent?: TaskWork["parent"]; projectName: string; focused: boolean; onFocus?: (focused: boolean) => void;
+function InspectorNavigation({ search, backSearch = search, parent, projectName, focused, onFocus }: {
+  search: string; backSearch?: string; parent?: TaskWork["parent"]; projectName: string; focused: boolean; onFocus?: (focused: boolean) => void;
 }) {
   return (
     <div className={styles.headTop}>
-      <BackToTasks search={search} />
+      <BackToTasks search={backSearch} />
       <nav aria-label="Task location" className={styles.crumbs}>
         <span>{projectName}</span>
         {parent && <><ChevronRight size={14} aria-hidden /><Link to={{ pathname: `/work/${encodeURIComponent(parent.id)}`, search }} data-parent-link="">{parent.title ?? `Parent task ${parent.id.slice(0, 8)}`}</Link></>}
@@ -157,8 +157,11 @@ function Estimate({ points }: { points: GraphNode["story_points"] }) {
  * header with identity, status and actions, then foldable sections. Sections read only while open, so the
  * inspector issues a handful of reads at a time.
  */
-export function HumanTaskInspector({ record, search, notice, className, focused = false, onFocus }: {
-  record: GraphEnvelope<GraphNode>; search: string; notice?: ReactNode; className?: string; focused?: boolean; onFocus?: (on: boolean) => void;
+export function HumanTaskInspector({ record, search, backSearch, notice, className, focused = false, onFocus }: {
+  record: GraphEnvelope<GraphNode>; search: string;
+  /** "All tasks" target when it differs from `search` (an all-project list keeps its own filters). */
+  backSearch?: string;
+  notice?: ReactNode; className?: string; focused?: boolean; onFocus?: (on: boolean) => void;
 }) {
   const { bootstrap } = useSession();
   const n = record.data, project = record.project.id, titleId = useId(), root = useRef<HTMLElement>(null);
@@ -175,7 +178,7 @@ export function HumanTaskInspector({ record, search, notice, className, focused 
       {/* Wide layouts pin this whole block. On a phone it lays out as if absent, and only the title bar (title,
           status, one action menu) is pinned, so the sections keep most of the screen (P1-02). */}
       <div className={styles.header} data-inspector-header="">
-        <InspectorNavigation search={search} parent={parent} projectName={record.project.name} focused={focused} onFocus={onFocus} />
+        <InspectorNavigation search={search} backSearch={backSearch} parent={parent} projectName={record.project.name} focused={focused} onFocus={onFocus} />
         <header className={styles.bar} data-inspector-bar="">
           <div className={styles.titleRow}>
             <h2 id={titleId} data-inspector-title="" title={n.title}>{n.title}</h2>
