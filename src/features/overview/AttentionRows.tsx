@@ -2,12 +2,12 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { AttentionView } from "../../api/adapters/inspection";
 import { ATTENTION_SOURCE_LABEL } from "../../api/adapters/overview";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ATTENTION_ICON, Icon } from "../../components/icons";
 import { formatElapsed } from "../../components/time/relative";
 import { subjectPath } from "../../app/subjects";
 import styles from "./Overview.module.css";
-import { dismissible, useDismissAttention, useDismissFailed } from "./useDismissAttention";
+import { AttentionQuestion } from "./AttentionQuestion";
 
 const ACTION_LABEL: Record<AttentionView["kind"], string> = {
   decision: "Review",
@@ -83,20 +83,6 @@ function AttentionAction({ item, name, search, inspect, toggle }: {
   return <span className={styles.meta}>{item.kind === "unsupported" ? "Unsupported item type" : "Inspection unavailable"}</span>;
 }
 
-/** Clears an informational or stale item from Needs you. It never answers, approves or resolves anything. */
-function DismissButton({ item, name }: { item: AttentionView; name: string }) {
-  const { enabled, mutation } = useDismissAttention();
-  const failed = useDismissFailed(item.id);
-  if (!enabled || !dismissible(item)) return null;
-  return <>
-    <button className={styles.dismiss} type="button" aria-label={`Dismiss: ${name}`} title="Dismiss from Needs you" disabled={mutation.isPending}
-      onClick={() => mutation.mutate({ item })}>
-      <Icon icon={X} size={16} />Dismiss
-    </button>
-    {failed && <span className={styles.meta} role="status">Couldn't dismiss. Try again.</span>}
-  </>;
-}
-
 export function AttentionRow({ item, serverTime, search }: AttentionRowProps) {
   const [inspect, setInspect] = useState(false);
   const { secondary, name } = attentionDescription(item, serverTime);
@@ -110,8 +96,8 @@ export function AttentionRow({ item, serverTime, search }: AttentionRowProps) {
       <span className={styles.impact}>{item.impact}</span>
       <div className={styles.rowActions}>
         <AttentionAction item={item} name={name} search={search} inspect={inspect} toggle={() => setInspect(!inspect)} />
-        <DismissButton item={item} name={name} />
       </div>
+      {item.kind === "question" && <AttentionQuestion item={item} />}
       {inspect && <dl className={styles.referenceDetails}><dt>Subject</dt><dd>{item.subject.type} · {item.subject.id}</dd><dt>Revision</dt><dd>{item.subject.revision ?? "Unknown"}</dd><dt>Observation</dt><dd>{item.reason}</dd></dl>}
     </li>
   );

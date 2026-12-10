@@ -23,3 +23,5 @@ The dashboard will add the control only against this published contract, with it
 ## Dashboard behaviour (task fd752dc4)
 
 The dashboard now calls this route, gated on capability `attention.dismiss`. The control shows only on kinds `blocked`, `failed`, `worker_offline` and `internal_work` that carry a subject revision and no decision-style action (never `decision`, `question`, `uncertain_operation` or a review gate). It sends `{ expected_revision: subject.revision }`, removes the item and lowers `needs_you` at once, then re-reads the overview. 404/410 count as already dismissed; 409/422 are not shown as errors (the re-read decides); any other failure restores the row with "Couldn't dismiss. Try again."
+
+**Withdrawn from Needs you (task de3a7eb7, owner decision 2026-12-09).** Needs your attention now holds only owner decisions, answered in place. The server stops sending `blocked`, `failed`, `worker_offline`, `uncertain_operation` and `internal_work`, so the dashboard no longer shows the Dismiss control or calls this route. Items of those kinds from an older server render as plain rows with their link.

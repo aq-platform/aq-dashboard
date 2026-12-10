@@ -120,20 +120,14 @@
 
 .rowActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
-.dismiss {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-block-size: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-.dismiss:disabled { cursor: progress; opacity: 0.6; }
+/* An open owner question answered in place: full row width under the title. */
+.questionBody { grid-column: 1 / -1; display: grid; gap: var(--space-2); min-inline-size: 0; }
+.questionText { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--color-attention); overflow-wrap: anywhere; white-space: pre-wrap; }
+.questionChoices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.questionChoice[data-recommended] { border-color: var(--color-attention); }
+.recommended { font-weight: 600; }
+.questionOther { display: grid; gap: var(--space-1); justify-items: start; }
+.questionInput { inline-size: 100%; font: inherit; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: transparent; color: var(--color-text); }
 
 .action {
   display: inline-flex;
