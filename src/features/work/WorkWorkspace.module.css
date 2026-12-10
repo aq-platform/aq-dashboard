@@ -32,6 +32,8 @@
 /* Panes: list + inspector, or graph-first (≈62 / 38) in graph mode. */
 .panes { display:grid; grid-template-columns:minmax(300px,.8fr) minmax(0,1.2fr); gap:var(--space-3); align-items:start; }
 .mainPane,.inspector { min-inline-size:0; }
+/* All-project List without a selection keeps the list full width. */
+.panes.singlePane { grid-template-columns:minmax(0,1fr); }
 .page[data-view=graph] .panes { grid-template-columns:minmax(0,62fr) minmax(320px,38fr); }
 @media (min-width:1200px) {
   /* A selected task flips the graph split so the inspector keeps its ~60% (spec 0004 §3). */

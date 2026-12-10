@@ -1,4 +1,4 @@
-import { screen, within, waitFor } from "@testing-library/react";
+import { act, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -18,6 +18,28 @@ test("Work uses served project routes and pinned Graph fixtures",async()=>{
 test("task selection preserves scope and opens requirements and acceptance",async()=>{
  const {router}=renderApp(`/work${scope}&view=list`);const list=await screen.findByRole("list",{name:"Tasks"});await userEvent.click(within(list).getByRole("link",{name:new RegExp(task.data.title)}));
  const detail=await screen.findByRole("region",{name:task.data.title});expect(within(detail).getByRole("heading",{name:"Acceptance criteria"})).toBeVisible();expect(router.state.location.search).toContain(task.project.id);expect(within(detail).getByText(task.data.body)).toBeVisible();
+});
+test("project List: selecting one task then another keeps the active filter and list",async()=>{
+ const search=`?${new URLSearchParams(`${scope}&view=list&state=all&q=Fixture`)}`;
+ const {router}=renderApp(`/work${search}`);const list=await screen.findByRole("list",{name:"Tasks"});
+ const count=within(list).getAllByRole("listitem").length;expect(count).toBeGreaterThan(1);
+ await userEvent.click(within(list).getByRole("link",{name:/Fixture: Replay reconciliation/}));
+ await screen.findByRole("region",{name:"Fixture: Replay reconciliation"});
+ expect(router.state.location.search).toBe(search);expect(within(screen.getByRole("list",{name:"Tasks"})).getAllByRole("listitem")).toHaveLength(count);
+ await userEvent.click(within(screen.getByRole("list",{name:"Tasks"})).getByRole("link",{name:/Fixture: Retire legacy lease path/}));
+ await screen.findByRole("region",{name:"Fixture: Retire legacy lease path"});
+ expect(router.state.location.search).toBe(search);expect(within(screen.getByRole("list",{name:"Tasks"})).getAllByRole("listitem")).toHaveLength(count);
+ expect(within(screen.getByRole("group",{name:"Task state"})).getByRole("button",{name:"All history"})).toHaveAttribute("aria-pressed","true");
+ expect(screen.getByRole("searchbox",{name:"Search tasks"})).toHaveValue("Fixture");
+ await act(()=>router.navigate(-1));await screen.findByRole("region",{name:"Fixture: Replay reconciliation"});
+ expect(router.state.location.search).toBe(search);
+});
+test("project List: a deep link to a task outside the filter opens it and keeps the filter",async()=>{
+ const search=`?${new URLSearchParams(`${scope}&view=list&state=canceled`)}`;
+ const {router}=renderApp(`/work/00000000-0000-0000-0000-000000000105${search}`);
+ expect(await screen.findByRole("region",{name:"Fixture: Replay reconciliation"})).toBeVisible();
+ const list=screen.getByRole("list",{name:"Tasks"});await waitFor(()=>expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+ expect(list).toHaveTextContent("Fixture: Retire legacy lease path");expect(router.state.location.search).toBe(search);
 });
 test("task state chips filter loaded tasks and live in the URL",async()=>{
  const {router}=renderApp(`/work${scope}&view=list`);await screen.findByRole("list",{name:"Tasks"});const chip=within(screen.getByRole("group",{name:"Task state"})).getByRole("button",{name:"Canceled"});await userEvent.click(chip);expect(new URLSearchParams(router.state.location.search).get("state")).toBe("canceled");expect(chip).toHaveAttribute("aria-pressed","true");const list=screen.getByRole("list",{name:"Tasks"});await waitFor(()=>expect(within(list).getAllByRole("listitem")).toHaveLength(1));expect(list).toHaveTextContent("Fixture: Retire legacy lease path");expect(screen.getByRole("heading",{name:"1 task loaded"})).toBeVisible();
@@ -85,10 +107,64 @@ test("All projects fetches a bounded page, loads more and uses the row's project
   expect(cursors).toEqual([null, "next-page"]);
   await userEvent.click(link);
   expect(await screen.findByRole("region", { name: task.data.title })).toBeVisible();
-  expect(new URLSearchParams(router.state.location.search).get("scope")).toBe(`project:${task.project.id}`);
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Scope" }), "all");
-  expect(await screen.findByRole("heading", { name: "51 tasks loaded" })).toBeVisible();
-  expect(router.state.location.pathname).toBe("/work");
+  // Selection names the row's project for the detail; the All-projects scope and the loaded list stay.
+  const params = new URLSearchParams(router.state.location.search);
+  expect(params.get("taskProject")).toBe(task.project.id);
+  expect(params.get("scope")).toBeNull();
+  expect(params.get("state")).toBe("all");
+  expect(screen.getByRole("heading", { name: "51 tasks loaded" })).toBeVisible();
+  expect(within(list).getByRole("link", { name: new RegExp(task.data.title) })).toHaveAttribute("aria-current", "page");
+  expect(router.state.location.pathname).toBe(`/work/${task.data.id}`);
+});
+
+test("All projects: selecting one task then another keeps the active filter and list", async () => {
+  enableAllProjects();
+  const project = { id: "00000000-0000-0000-0000-000000000027", name: "Other project", workspace_id: "00000000-0000-0000-0000-000000000028" };
+  const ids = [task.data.id, "00000000-0000-0000-0000-000000001001", "00000000-0000-0000-0000-000000001002"];
+  const reads: string[] = [];
+  server.use(http.get("/api/human/work/tasks", ({ request }) => {
+    reads.push(new URL(request.url).search);
+    return HttpResponse.json({ contract: "human-work-task-list-1", unavailable_projects: 0,
+      items: ids.map((id, i) => ({ id, workspace_id: project.workspace_id, title: `Fixture browse ${i + 1}`, task_state: "draft", updated_at: "2026-11-01T12:00:00Z" })),
+      projects: [project], next_cursor: null });
+  }));
+  const { router } = renderApp("/work?view=list&state=draft&q=Fixture");
+  const list = await screen.findByRole("list", { name: "Tasks" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+  const before = reads.length;
+  const filters = () => { const p = new URLSearchParams(router.state.location.search); return [p.get("q"), p.get("state"), p.get("scope"), p.get("view")]; };
+  await userEvent.click(within(list).getByRole("link", { name: /Fixture browse 2/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/work/${ids[1]}`));
+  expect(filters()).toEqual(["Fixture", "draft", null, "list"]);
+  expect(within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("listitem")).toHaveLength(3);
+  expect(within(list).getByRole("link", { name: /Fixture browse 2/ })).toHaveAttribute("aria-current", "page");
+  await userEvent.click(within(list).getByRole("link", { name: /Fixture browse 3/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/work/${ids[2]}`));
+  expect(filters()).toEqual(["Fixture", "draft", null, "list"]);
+  expect(screen.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("Fixture");
+  expect(within(screen.getByRole("group", { name: "Task state" })).getByRole("button", { name: "Draft" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("listitem")).toHaveLength(3);
+  expect(within(list).getByRole("link", { name: /Fixture browse 3/ })).toHaveAttribute("aria-current", "page");
+  expect(within(list).getByRole("link", { name: /Fixture browse 2/ })).not.toHaveAttribute("aria-current");
+  // The list is not re-read with a narrower filter on selection.
+  expect(reads.slice(before).every(search => new URLSearchParams(search).get("q") === "Fixture")).toBe(true);
+  // Back returns to the previous selection with the same filter.
+  await act(() => router.navigate(-1));
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/work/${ids[1]}`));
+  expect(filters()).toEqual(["Fixture", "draft", null, "list"]);
+  expect(within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("listitem")).toHaveLength(3);
+});
+
+test("All projects: a deep link to a task outside the filter opens it without changing the filter", async () => {
+  enableAllProjects();
+  server.use(http.get("/api/human/work/tasks", () => HttpResponse.json({ contract: "human-work-task-list-1", unavailable_projects: 0,
+    items: [], projects: [], next_cursor: null })));
+  const search = `?view=list&state=canceled&q=Nothing&taskProject=${task.project.id}`;
+  const { router } = renderApp(`/work/${task.data.id}${search}`);
+  expect(await screen.findByRole("region", { name: task.data.title })).toBeVisible();
+  expect(await screen.findByText("No matching tasks across projects.")).toBeVisible();
+  expect(router.state.location.pathname).toBe(`/work/${task.data.id}`);
+  expect(router.state.location.search).toBe(search);
 });
 
 test("Open combines independently paginated active and draft reads; All history is unfiltered", async () => {

@@ -18,8 +18,8 @@ import { GANTT_POLL_MS } from "./gantt/ganttData";
 import { HumanTaskInspector, TaskInspectorUnavailable } from "./HumanTaskInspector";
 import { listStatus, recordMarker } from "./labels";
 import { StatusIcon } from "./StatusIcon";
-import { AllProjectWorkList } from "./AllProjectWorkList";
-import { useSelectionFocus } from "./useSelectionFocus";
+import { AllProjectWorkList, type AllProjectSelection } from "./AllProjectWorkList";
+import { useEscapeFocus, useSelectionFocus } from "./useSelectionFocus";
 import { IncomingWorkspaceRequests } from "./resources/IncomingWorkspaceRequests";
 import { WorkFilters } from "./WorkFilters";
 import { workViewOf } from "./workView";
@@ -52,19 +52,51 @@ function allProjectsWorkspace({ action, id, params, allProjects }: {
     const selected = validGraphId(id) && validGraphId(taskProject) ? id : undefined;
     return <TaskWorkspace key="all" id={selected} detailProject={selected ? taskProject! : undefined} action={action}/>;
   }
+  // A List selection keeps the all-project filters and names the task's project in `taskProject`.
+  if (allProjects && id && validGraphId(id) && validGraphId(taskProject)) {
+    return <AllProjectsList action={action} selected={{ id, project: taskProject! }}/>;
+  }
   if (allProjects && id) {
     const listParams = new URLSearchParams(params);
     for (const name of ["root", "focus", "revision", "taskProject"]) listParams.delete(name);
     listParams.set("view", "list");
     return <Navigate to={{ pathname: "/work", search: listParams.toString() }} replace/>;
   }
+  if (allProjects) return <AllProjectsList action={action}/>;
   return <div className={styles.page} data-view="list">
     <WorkHead action={action}/>
-    {allProjects ? <AllProjectWorkList views={<WorkView/>}/> : <>
-      <Toolbar className={styles.toolbar}><WorkView/></Toolbar>
-      <ProjectChoice kind="task" id={id}/>
-    </>}
+    <Toolbar className={styles.toolbar}><WorkView/></Toolbar>
+    <ProjectChoice kind="task" id={id}/>
   </div>;
+}
+
+/** All-project List: a selected task opens beside the list; its filters and rows stay as the user set them. */
+function AllProjectsList({ action, selected }: { action?: ReactNode; selected?: AllProjectSelection }) {
+  const [params, setParams] = useLatestSearchParams();
+  const phone = useMediaQuery(PHONE_QUERY);
+  const id = selected?.id;
+  const focused = !!id && params.get("focus") === "1";
+  const update = (key: string, value: string) => setParams(p => {
+    const n = new URLSearchParams(p);
+    if (value) n.set(key, value); else n.delete(key);
+    return n;
+  });
+  useEscapeFocus(focused, update);
+  const workspace = useSelectionFocus({ id, graph: false, gantt: false, phone });
+  const search = params.toString() ? `?${params}` : "";
+  const inspector = selected && <TaskDetail key={`${selected.project}:${selected.id}`} project={selected.project} id={selected.id}
+    search={search} backSearch={allProjectsBack(search)} focused={focused} onFocus={on => update("focus", on ? "1" : "")}/>;
+  return <div ref={workspace} className={styles.page} data-view="list" data-detail={!!selected} data-focus={focused || undefined}>
+    <WorkHead action={action}/>
+    <AllProjectWorkList views={<WorkView/>} selected={selected} inspector={inspector}/>
+  </div>;
+}
+
+/** Back from an all-project selection returns to the same all-project list and filters. */
+function allProjectsBack(search: string) {
+  const params = new URLSearchParams(withoutRevision(search));
+  params.delete("taskProject");
+  return params.size ? `?${params}` : "";
 }
 
 function WorkHead({ action, project, children }: { action?: ReactNode; project?: string; children?: ReactNode }) {
@@ -242,11 +274,13 @@ function detailSearch(search: string, project: string) {
   return params.size ? `?${params}` : "";
 }
 
-function TaskDetail({ project, id, search, focused, pollMs, onFocus }: { project: string; id: string; search: string; focused: boolean; pollMs?: number; onFocus(on: boolean): void }) {
+function TaskDetail({ project, id, search, backSearch, focused, pollMs, onFocus }: {
+  project: string; id: string; search: string; backSearch?: string; focused: boolean; pollMs?: number; onFocus(on: boolean): void;
+}) {
   const query = useGraphDetail(project, "task", id, undefined, pollMs);
   // A missing or pending task keeps the "All tasks" exit; aria-busy keeps focus off its placeholder heading (WK-E).
-  if (!query.data) return <TaskInspectorUnavailable className={inspectorStyles.detail} search={withoutRevision(search)} busy={!query.isError}
+  if (!query.data) return <TaskInspectorUnavailable className={inspectorStyles.detail} search={backSearch ?? withoutRevision(search)} busy={!query.isError}
     status={<QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="this record" onRetry={() => void query.refetch()}/>}/>;
   const notice = query.isError ? <p role="status">Latest record unavailable. Showing previously read revision. <ActionButton onClick={() => void query.refetch()}>Refresh record</ActionButton></p> : undefined;
-  return <HumanTaskInspector className={inspectorStyles.detail} record={query.data} search={detailSearch(search, project)} notice={notice} focused={focused} onFocus={onFocus}/>;
+  return <HumanTaskInspector className={inspectorStyles.detail} record={query.data} search={detailSearch(search, project)} backSearch={backSearch} notice={notice} focused={focused} onFocus={onFocus}/>;
 }

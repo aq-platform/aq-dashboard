@@ -107,12 +107,28 @@ export function swarmRunningTasks(view: SwarmView | undefined): RunningRow[] {
   return [...rows.values()];
 }
 
-function RunningRows({ rows, params }: { rows: RunningRow[]; params: URLSearchParams }) {
+/** The row's selection: the task opens in the detail pane; the list's scope, search, state and label stay as they are. */
+export type AllProjectSelection = { id: string; project: string };
+
+export function allProjectTaskLink(params: URLSearchParams, id: string, project: string) {
+  const next = new URLSearchParams(params);
+  for (const name of ["root", "focus", "revision"]) next.delete(name);
+  next.set("taskProject", project);
+  next.set("view", "list");
+  return { pathname: `/work/${encodeURIComponent(id)}`, search: `?${next}` };
+}
+
+function isSelected(selected: AllProjectSelection | undefined, id: string, project: string) {
+  return selected?.id === id && selected.project === project;
+}
+
+function RunningRows({ rows, params, selected }: { rows: RunningRow[]; params: URLSearchParams; selected?: AllProjectSelection }) {
   return (
     <ul className={styles.rows} aria-label="Tasks">
-      {rows.map(({ task, project }) => <li key={task.id}>
+      {rows.map(({ task, project }) => <li key={task.id} data-selected={isSelected(selected, task.id, project.id)}>
         <Link className={styles.row} aria-label={`${task.title}, ${project.label}, ${TASK_STATUS_LABEL.running}`}
-          to={{ pathname: `/work/${task.id}`, search: new URLSearchParams({ ...Object.fromEntries(params), scope: `project:${project.id}` }).toString() }}>
+          aria-current={isSelected(selected, task.id, project.id) ? "page" : undefined}
+          to={allProjectTaskLink(params, task.id, project.id)}>
           <StatusIcon status="running"/>
           <span className={styles.rowTitle} title={task.title}>{task.title}</span>
           <span className={styles.rowProject} title={project.label}>{project.label}</span>
@@ -122,7 +138,7 @@ function RunningRows({ rows, params }: { rows: RunningRow[]; params: URLSearchPa
   );
 }
 
-function RunningList({ q, params }: { q: string; params: URLSearchParams }) {
+function RunningList({ q, params, selected }: { q: string; params: URLSearchParams; selected?: AllProjectSelection }) {
   const { bootstrap } = useSession();
   const enabled = bootstrap.capability("swarm.read").enabled;
   // Shares the swarm view's query (same resource and path), so both count the same agents.
@@ -134,18 +150,19 @@ function RunningList({ q, params }: { q: string; params: URLSearchParams }) {
   return <Panel title={swarm.data ? `${rows.length} ${rows.length === 1 ? "task" : "tasks"} running` : "Running tasks"}
     actions={<ActionButton disabled={swarm.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
     {!swarm.data ? <QueryStatus status={swarm.isError ? "error" : "pending"} error={swarm.error} label="running tasks" onRetry={refresh}/>
-      : rows.length ? <RunningRows rows={rows} params={params}/> : <p>No tasks are running.</p>}
+      : rows.length ? <RunningRows rows={rows} params={params} selected={selected}/> : <p>No tasks are running.</p>}
   </Panel>;
 }
 
-function TaskRows({ visible, params }: { visible: TaskRow[]; params: URLSearchParams }) {
+function TaskRows({ visible, params, selected }: { visible: TaskRow[]; params: URLSearchParams; selected?: AllProjectSelection }) {
   return (
     <ul className={styles.rows} aria-label="Tasks">
       {visible.flatMap(({ task, projects }) => {
         const status = listStatus(task, undefined);
-        return projects.map(project => <li key={`${task.id}:${project.id}`}>
+        return projects.map(project => <li key={`${task.id}:${project.id}`} data-selected={isSelected(selected, task.id, project.id)}>
           <Link className={styles.row} aria-label={`${task.title}, ${project.name}, ${TASK_STATUS_LABEL[status]}`}
-            to={{ pathname: `/work/${task.id}`, search: new URLSearchParams({ ...Object.fromEntries(params), scope: `project:${project.id}` }).toString() }}>
+            aria-current={isSelected(selected, task.id, project.id) ? "page" : undefined}
+            to={allProjectTaskLink(params, task.id, project.id)}>
             <StatusIcon status={status}/>
             <span className={styles.rowTitle} title={task.title}>{task.title}</span>
             <span className={styles.rowProject} title={project.name}>{project.name}</span>
@@ -156,13 +173,13 @@ function TaskRows({ visible, params }: { visible: TaskRow[]; params: URLSearchPa
   );
 }
 
-function ListContents({ visible, unavailable, params }: { visible: TaskRow[]; unavailable: number; params: URLSearchParams }) {
+function ListContents({ visible, unavailable, params, selected }: { visible: TaskRow[]; unavailable: number; params: URLSearchParams; selected?: AllProjectSelection }) {
   return <>
     {unavailable > 0 && <p role="status" className={styles.meta}>
       Task records are unavailable for {unavailable} {unavailable === 1 ? "project" : "projects"}.
     </p>}
     {visible.length === 0 ? <p>{unavailable ? "No matching tasks in available projects." : "No matching tasks across projects."}</p> :
-      <TaskRows visible={visible} params={params} />}
+      <TaskRows visible={visible} params={params} selected={selected} />}
   </>;
 }
 
@@ -170,7 +187,8 @@ function listTitle(count: number) {
   return `${count} ${count === 1 ? "task" : "tasks"} loaded`;
 }
 
-export function AllProjectWorkList({ views }: { views?: ReactNode }) {
+/** With a selection, `inspector` shows the task beside the list; selecting never rewrites the list's filters. */
+export function AllProjectWorkList({ views, selected, inspector }: { views?: ReactNode; selected?: AllProjectSelection; inspector?: ReactNode }) {
   const [params, setParams] = useLatestSearchParams();
   const q = (params.get("q") ?? "").slice(0, 256).trim();
   const state = workStateFilter(params.get("state"));
@@ -189,24 +207,30 @@ export function AllProjectWorkList({ views }: { views?: ReactNode }) {
   const title = ready ? listTitle(visible.length) : "Tasks";
   const projectFor = (workspace: string) => pages.flat().flatMap(page => page.projects).find(project => project.workspace_id === workspace)?.id;
 
+  const list = <div className={styles.mainPane}>
+      {label && <LabelSummary label={label} projectFor={projectFor}/>}
+      {running ? <>
+        {label && <p role="note" className={styles.meta}>Running tasks come from the swarm read; the label filter does not apply to them.</p>}
+        <RunningList q={q} params={params} selected={selected}/>
+      </> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
+        {!ready ? <QueryStatus status={query.isError ? "error" : "pending"}
+          error={query.error} label="tasks" onRetry={refresh}/> : <LabelGate label={label}>
+          <ListContents visible={visible} unavailable={unavailable} params={params} selected={selected} />
+          {query.hasNextPage && <ActionButton className={styles.moreTasks} disabled={query.isFetching}
+            onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? "Loading tasks…" : "Load more tasks"}</ActionButton>}
+        </LabelGate>}
+      </Panel>}
+    </div>;
+
   return <>
     <Toolbar className={styles.toolbar}>
       {views}
       <WorkFilters q={q} state={state} label={label} onChange={update} allProjects/>
     </Toolbar>
-    <div className={styles.mainPane}>
-      {label && <LabelSummary label={label} projectFor={projectFor}/>}
-      {running ? <>
-        {label && <p role="note" className={styles.meta}>Running tasks come from the swarm read; the label filter does not apply to them.</p>}
-        <RunningList q={q} params={params}/>
-      </> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
-        {!ready ? <QueryStatus status={query.isError ? "error" : "pending"}
-          error={query.error} label="tasks" onRetry={refresh}/> : <LabelGate label={label}>
-          <ListContents visible={visible} unavailable={unavailable} params={params} />
-          {query.hasNextPage && <ActionButton className={styles.moreTasks} disabled={query.isFetching}
-            onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? "Loading tasks…" : "Load more tasks"}</ActionButton>}
-        </LabelGate>}
-      </Panel>}
+    {/* One stable wrapper, so selecting a task never remounts the list (scroll and loaded pages stay). */}
+    <div className={inspector ? styles.panes : `${styles.panes} ${styles.singlePane}`}>
+      {list}
+      {inspector && <div className={styles.inspector} data-work-inspector>{inspector}</div>}
     </div>
   </>;
 }
