@@ -1,8 +1,10 @@
 import example from "../../../../contracts/live/human-graph/examples/work.json";
+import observations from "../../../../contracts/pinned/work-hold-observation/fixtures.json";
+import { adaptHoldObservation } from "../taskHoldObservation";
 import { adaptTaskWork } from "../taskReadiness";
 import { taskHoldStatus } from "./taskHoldStatus";
 
-const at = Date.parse(example.observed_at);
+const at = 1796083200000;
 const end = at + 60_000;
 const stopped = { ...example.data.readiness.reasons[0]!, code: "attempt_stopped_not_released" };
 const resultId = "00000000-0000-0000-0000-000000000010";
@@ -14,22 +16,39 @@ function read(observation?: unknown, reasons: unknown[] = [stopped], now = at, r
     ...example.data, hold_observation: observation, readiness: { ...example.data.readiness, reasons },
   } };
   const { data } = adaptTaskWork(raw, example.project.id, example.data.task_id);
-  return taskHoldStatus(data, "finished", at, now, retained)!;
+  const readAt = typeof observation === "object" && observation !== null && "observed_at_ms" in observation
+    && typeof observation.observed_at_ms === "number" ? observation.observed_at_ms : at;
+  return taskHoldStatus(data, "finished", readAt, now, retained)!;
 }
 
 test.each([
-  [{ code: "checks_running", checks: { passed: 8, total: 10 } }, "automatic", "Delivering · 8 of 10 checks passed"],
-  [{ code: "merge_queued", queue_position: 3 }, "automatic", "Delivering · merge queue #3"],
-  [{ code: "branch_missing" }, "blocked", "Delivery blocked · PR branch missing"],
-  [{ code: "owner_approval" }, "waiting", "Awaiting review · owner approval"],
-  [{ code: "task_dependency", dependency_task_id: resultId }, "waiting", "Waiting on a task dependency"],
-  [{ code: "recovery_running" }, "recovery", "Recovering result · attempt running"],
-  [{ code: "recovery_retry_scheduled", retry: { number: 2, limit: 3 }, next_retry_at_ms: end }, "recovery", "Recovering result · retry 2 of 3"],
-  [{ code: "recovery_stalled", next_retry_at_ms: null }, "blocked", "Recovery stalled · no retry scheduled"],
-  [{ code: "result_capture" }, "neutral", "Waiting for result capture"],
-  [{ code: "delivery_pending", successful_result_id: resultId }, "neutral", "Finishing · awaiting delivery"],
+  [observations.checks_progress, "automatic", "Delivering · 8 of 10 checks passed"],
+  [observations.queue_position, "automatic", "Delivering · merge queue #3"],
+  [observations.pr_link, "blocked", "Delivery blocked · PR branch missing"],
+  [observations.decision, "waiting", "Awaiting review · owner approval"],
+  [observations.dependency, "waiting", "Waiting on a task dependency"],
+  [observations.recovery_session, "recovery", "Recovering result · attempt running"],
+  [observations.retry_n_of_m, "recovery", "Recovering result · retry 2 of 3"],
+  [observations.recovery_stalled, "blocked", "Recovery stalled · no retry scheduled"],
+  [observations.result_capture, "neutral", "Waiting for result capture"],
+  [observations.delivery_pending, "neutral", "Finishing · awaiting delivery"],
 ])("%j gets a reason-specific label and tone", (observation, tone, label) => {
   expect(read({ ...base, ...observation }).status).toMatchObject({ tone, label });
+});
+
+test("the pinned #546 fixture keeps its field names, values and nullable schedule", () => {
+  expect(adaptHoldObservation(observations.checks_progress)).toMatchObject({
+    code: "checks_running", freshness: "current", checks: { passed: 8, total: 10 },
+    valid_until_ms: 1796083263000, pr_url: "https://forge.example/aq/repo/pull/42",
+  });
+  expect(adaptHoldObservation(observations.queue_position)).toMatchObject({ queue_position: 3 });
+  expect(adaptHoldObservation(observations.retry_n_of_m)).toMatchObject({ retry: { number: 2, limit: 3 } });
+  expect(adaptHoldObservation(observations.decision)).toMatchObject({
+    decision_id: "00000000-0000-0000-0000-000000000007", decision_kind: "playbook",
+  });
+  expect(adaptHoldObservation(observations.dependency)).toMatchObject({ dependency_task_id: "00000000-0000-0000-0000-000000000008" });
+  expect(adaptHoldObservation(observations.recovery_session)).toMatchObject({ recovery_session_id: "00000000-0000-0000-0000-000000000005" });
+  expect(adaptHoldObservation(observations.recovery_stalled)).toMatchObject({ next_retry_at_ms: null });
 });
 
 test("record capture, recording a result, and confirming delivery is the sole remaining step are distinct", () => {
@@ -64,10 +83,13 @@ test("recovery requires positive evidence of a current attempt, scheduled retry,
 
 test("unknown or conflicting observation fields keep the rest of the work read usable", () => {
   const missing = read({ code: "future_step", freshness: "current", pr_url: "javascript:void(0)" });
-  expect(missing).toMatchObject({ status: { label: "Progress unconfirmed" }, explanation: "AQ has not confirmed the current step." });
+  expect(missing).toMatchObject({ status: { label: "Progress unconfirmed" }, explanation: "AQ reported conflicting status evidence." });
   expect([missing.observedAt, missing.finishedAt, missing.evidence?.pr_url]).toEqual([undefined, undefined, undefined]);
   const checks = read({ ...base, code: "checks_running", checks: { passed: 11, total: 10 } });
   expect(checks.status.tone).toBe("neutral");
   expect(checks.explanation).toBe("AQ reported conflicting status evidence.");
+  expect(read({ ...observations.decision, decision_id: null }).status.tone).toBe("neutral");
+  expect(read({ ...observations.dependency, dependency_task_id: "not-a-uuid" }).status.tone).toBe("neutral");
+  expect(read({ ...observations.queue_position, pr_url: "https://forge.example/aq/repo/pull/42?token=not-allowed" }).status.tone).toBe("neutral");
   expect(read("unavailable").status.tone).toBe("neutral");
 });

@@ -4,7 +4,7 @@ import { adaptGraphEnvelope, adaptGraphParent, validGraphId, type GraphParent } 
 import { boundedList, boundedString, check, openEnumValue, taskRecord, text } from "./taskWorkFields";
 import { taskExecution, type TaskExecution } from "./taskExecution";
 import { adaptTaskRouting, type TaskRouting } from "./taskRouting";
-import { adaptHoldObservation, type HoldObservation } from "./taskHoldObservation";
+import { adaptHoldObservation, type AdaptedHoldObservation } from "./taskHoldObservation";
 import { adaptTaskRecovery, type TaskRecovery } from "./taskRecovery";
 
 /** The role a task runs as (spec 0014 §5.5): the one the task names, or the project's default when it names none. */
@@ -53,7 +53,7 @@ function startupOverLimit(r: Record<string, unknown>): StartupOverLimit | undefi
 export type TaskBlocker = { edge_id: string; id: string; title: string | null; task_state: string | null; satisfied: boolean | null };
 /** `reported` is the server's readiness value as sent: for `unrecognized`, the value to show. */
 export type TaskWork = { state: WorkReadiness; reported: string; role?: TaskRole; reasons: HoldReason[]; execution: TaskExecution | null; blockers: TaskBlocker[]; complete: boolean; parent: GraphParent | null; routing?: TaskRouting;
-  holdObservation?: HoldObservation;
+  holdObservation?: AdaptedHoldObservation;
   recovery?: TaskRecovery;
   /** AQ's default policy completed the task and found no file change (`completed_without_changes`, owner ruling 4b). */
   noChanges?: true };

@@ -1,4 +1,4 @@
-import type { HoldObservation } from "../taskHoldObservation";
+import type { AdaptedHoldObservation } from "../taskHoldObservation";
 import type { HoldReason, TaskBlocker, TaskWork } from "../taskWork";
 import { humanize } from "./common";
 import { holdEvidence, startupNumbers } from "./taskStatusLabels";
@@ -22,11 +22,11 @@ function dependency(blocker?: TaskBlocker): Status {
     tone: "waiting", actor: name ?? "Blocking task" };
 }
 
-function checksLabel(checks: HoldObservation["checks"]) {
+function checksLabel(checks: AdaptedHoldObservation["checks"]) {
   return checks && `${checks.passed} of ${checks.total} checks passed`;
 }
 
-function observationStatus(o: HoldObservation, blocker?: TaskBlocker): Status | undefined {
+function observationStatus(o: AdaptedHoldObservation, blocker?: TaskBlocker): Status | undefined {
   const actor = o.blocker_owner && actors.get(o.blocker_owner) || undefined;
   switch (o.code) {
     case "checks_running": return { label: `Delivering · ${checksLabel(o.checks) ?? "checks running"}`, tone: "automatic", actor };
@@ -107,7 +107,7 @@ function legacyStatus(work: TaskWork, ended: string | null): Status {
   return { label: "Progress unconfirmed", tone: "neutral", reason: reasons[0] };
 }
 
-function inconsistent(o: HoldObservation, work: TaskWork, readAt: number, blocker?: TaskBlocker) {
+function inconsistent(o: AdaptedHoldObservation, work: TaskWork, readAt: number, blocker?: TaskBlocker) {
   const recorded = holdEvidence(work).recorded;
   return o.inconsistent || o.observed_at_ms !== undefined && o.observed_at_ms > readAt
     || o.implementation_finished_at_ms !== undefined && o.implementation_finished_at_ms > readAt

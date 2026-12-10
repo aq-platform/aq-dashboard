@@ -31,6 +31,6 @@ Initial Chromium launch failed due to missing shared libraries. The sandbox refu
 
 ## Open verification
 
-The pinned owner read supplies the legacy reasons, dependencies and check schedules. Live checks, merge queue details, owner approval, recovery activity and recorded success require the proposed server addition. The pinned schema is unchanged and the workspace list provided no server checkout. The screenshot and transition evidence uses deterministic fixtures for the addition. [Owner-read contract proposal](../../../../contracts/proposed/work-hold-observation.md)
+The pinned owner read supplies the legacy reasons, dependencies and check schedules. Live checks, merge queue details, owner approval, recovery activity and recorded success are covered by the pinned aq-server #546 addition. The screenshot and transition evidence uses deterministic fixtures for the addition. [Pinned owner-read contract](../../../../contracts/pinned/work-hold-observation.md)
 
 Remote CI, release manifest generation, a live AQ read and a manual screen-reader session were unavailable or unrun here. Chromium accessibility-tree and axe results cover the automated accessibility checks.

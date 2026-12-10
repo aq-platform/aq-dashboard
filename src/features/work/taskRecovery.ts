@@ -2,7 +2,7 @@ import { isRecord, timestampMs } from "../../api/adapters/contract";
 import { validGraphId } from "../../api/adapters/humanGraph";
 import { openEnumValue, text } from "./taskWorkFields";
 
-/** Optional readiness extension; see contracts/proposed/work-hold-observation.md. */
+/** Optional readiness extension; this remains separate from pinned #546 hold observations. */
 export type TaskRecovery = {
   owner?: string;
   action?: string;

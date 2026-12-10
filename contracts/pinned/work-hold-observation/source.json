@@ -1,0 +1,14 @@
+{
+  "repository": "ElectricJack/aq-server",
+  "commit": "3a2fae0a570b3264df4656e168fdb64581cfdafe",
+  "pull_request": "https://github.com/aq-platform/aq-server/pull/546",
+  "files": {
+    "protocol/human-graph/v1/README.md": "d1f5cb7514cf496cf063d924d270e254ed25366b9b95dea49090e936191977ed",
+    "protocol/human-graph/v1/schema.json": "b4bf73fdc129afa61e883ec9a72625719969e07ca7d5fb74c829cfcaf92013ed",
+    "protocol/human-graph/v1/examples/work-hold-observations.json": "65115111d2f60ef54a2aa765bdbc573181b6fc1b75d99c7c9c5d39cc0d779f8b"
+  },
+  "local_files": {
+    "work-hold-observation.md": "c26a5b13a1acbf89d7c6b4ba887c3239597fa1d603776124a5ca22208c6e89b1",
+    "work-hold-observation/fixtures.json": "5fec431e74dd213e310a36d9617e04fb1ef5ca371fb65ad7e87f4714d09dc693"
+  }
+}
