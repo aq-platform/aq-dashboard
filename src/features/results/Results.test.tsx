@@ -153,8 +153,25 @@ test("Custom… without dates is not an active filter (RA-19)",async()=>{
  fixtures();const {router}=renderApp("/results");await screen.findByText(detail.revision.summary);
  await userEvent.selectOptions(screen.getByRole("combobox",{name:"Time range"}),"custom");
  await userEvent.click(await screen.findByRole("button",{name:"Apply filters"}));
- await waitFor(()=>expect(new URLSearchParams(router.state.location.search).get("range")).toBeNull());
+ await waitFor(()=>expect(new URLSearchParams(router.state.location.search).get("range")).toBe("any"));
  expect(screen.getByRole("button",{name:/More filters/})).not.toHaveTextContent("active");expect(screen.getByRole("combobox",{name:"Time range"})).toHaveValue("any");
+});
+test("the time range defaults to Last 24 hours when the URL names none",async()=>{
+ fixtures();const sinces:(string|null)[]=[];server.use(http.get("/api/v1/results",({request})=>{sinces.push(new URL(request.url).searchParams.get("since_ms"));return HttpResponse.json(feedbackEnvelope({items:[detail],next_cursor:null}));}));
+ const before=Date.now();const {router}=renderApp("/results");await screen.findByText(detail.revision.summary);
+ expect(screen.getByRole("combobox",{name:"Time range"})).toHaveValue("24h");expect(new URLSearchParams(router.state.location.search).get("range")).toBeNull();
+ expect(Math.abs(Number(sinces[0])-(before-864e5))).toBeLessThan(60_000);
+});
+test("an explicit Any time is kept in the URL and survives over the default",async()=>{
+ fixtures();const sinces:(string|null)[]=[];server.use(http.get("/api/v1/results",({request})=>{sinces.push(new URL(request.url).searchParams.get("since_ms"));return HttpResponse.json(feedbackEnvelope({items:[detail],next_cursor:null}));}));
+ const {router}=renderApp("/results");await screen.findByText(detail.revision.summary);
+ await userEvent.selectOptions(screen.getByRole("combobox",{name:"Time range"}),"any");
+ await waitFor(()=>expect(new URLSearchParams(router.state.location.search).get("range")).toBe("any"));
+ await waitFor(()=>expect(sinces.at(-1)).toBeNull());expect(screen.getByRole("combobox",{name:"Time range"})).toHaveValue("any");
+});
+test("a range=7d link keeps its range instead of the default",async()=>{
+ fixtures();renderApp("/results?range=7d");await screen.findByText(detail.revision.summary);
+ expect(screen.getByRole("combobox",{name:"Time range"})).toHaveValue("7d");
 });
 test("a stale range=custom link without dates reads as Any time (RA-19)",async()=>{
  fixtures();renderApp("/results?range=custom");await screen.findByText(detail.revision.summary);
