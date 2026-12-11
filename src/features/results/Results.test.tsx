@@ -38,7 +38,7 @@ test.each(["Primary", "Primary (compact)"])("%s navigation opens the Results fee
  const card = await screen.findByRole("article", { name: `Result ${detail.result.id}` });
  expect(within(card).getByText(detail.revision.summary)).toBeVisible();
  await userEvent.click(within(card).getByRole("button", { name: "Comments 1" }));
- const discussion = await screen.findByRole("dialog", { name: "Result comments" });
+ const discussion = await screen.findByRole("region", { name: "Result comments" });
  expect(await within(discussion).findByText(feedbackComment().body)).toBeVisible();
  await userEvent.click(within(discussion).getByRole("button", { name: "Close comments" }));
  await userEvent.click(screen.getByRole("link", { name: "Back to results" }));
@@ -51,7 +51,7 @@ test("disabled results capability makes no data request",async()=>{
 test("pinned feed renders text safely and keeps source base separate from acceptance",async()=>{
  fixtures();server.use(http.get("/api/v1/results",()=>HttpResponse.json(feedbackEnvelope({items:[{...detail,revision:{...detail.revision,summary:"<script>worker text</script>"}}]}))));renderApp("/results");
  const list=await screen.findByRole("list",{name:"Results feed"});expect(within(list).getByText("<script>worker text</script>")).toBeInTheDocument();expect(list.querySelector("script")).toBeNull();
- expect(within(list).getByRole("link",{name:"Exact revision"})).toHaveAttribute("href",`/results/${detail.result.id}/revisions/${detail.revision.revision}`);expect(list).toHaveTextContent("Acceptance: Unreviewed");expect(within(list).queryByRole("button",{name:"Create feedback task"})).toBeNull();expect(within(list).queryByRole("link",{name:/review result/i})).toBeNull();expect(within(list).getByText("Source base")).toBeInTheDocument();
+ expect(within(list).getByRole("link",{name:"Exact revision"})).toHaveAttribute("href",`/results/${detail.result.id}/revisions/${detail.revision.revision}`);expect(list).toHaveTextContent("Acceptance: Unreviewed");expect(within(list).queryByRole("link",{name:/review result/i})).toBeNull();expect(within(list).getByText("Source base")).toBeInTheDocument();
 });
 test("feed filters use G6 modes; paging is explicit and new arrivals do not replace cards",async()=>{
  fixtures();const urls:URL[]=[];let fresh=false;
@@ -74,10 +74,10 @@ test("results_mobile_review_flow_completes",async()=>{
  fixtures();let comments=[feedbackComment()];let writes=0;let created:Record<string,unknown>|undefined;
  server.use(http.post("/api/v1/feedback-tasks",async({request})=>{created=await request.json() as Record<string,unknown>;return HttpResponse.json(feedbackOperation(String(created.operation_id)));}),http.get("/api/v1/feedback-tasks/:id",({params})=>HttpResponse.json(feedbackEnvelope({operation_id:params.id,task_id:params.id,creation_disposition:"confirmed",link_confirmed:true,result_id:detail.result.id,revision:detail.revision.revision,origin:created},project))));
  server.use(http.get("/api/v1/results/:id/revisions/:revision/comments",()=>HttpResponse.json(feedbackEnvelope({items:comments,next_cursor:null},project))),http.post("/api/v1/results/:id/revisions/:revision/comments",async({request})=>{writes++;const body=await request.json() as {operation_id:string;body:string;anchor:unknown};expect(body).not.toHaveProperty("result_id");expect(body).not.toHaveProperty("revision");comments=[...comments,{...feedbackComment(),id:feedbackId(23),position:"2",body:body.body}];return HttpResponse.json(feedbackOperation(body.operation_id));}));
- renderApp("/results");await screen.findByText(detail.revision.summary);await userEvent.click(await screen.findByRole("button",{name:"Comments 1"}));const sheet=await screen.findByRole("dialog",{name:"Result comments"});
+ renderApp("/results");await screen.findByText(detail.revision.summary);await userEvent.click(await screen.findByRole("button",{name:"Comments 1"}));const sheet=await screen.findByRole("region",{name:"Result comments"});
  await userEvent.type(within(sheet).getByLabelText("Comment"),"Please fix this caption.");await userEvent.click(within(sheet).getByRole("button",{name:"Post comment"}));await within(sheet).findByText("Please fix this caption.");expect(writes).toBe(1);expect(created).toBeUndefined();
  await userEvent.click(within(sheet).getAllByRole("button",{name:"Create feedback task"}).at(-1)!);const draft=await screen.findByRole("dialog",{name:"Create feedback task"});await userEvent.type(within(draft).getByLabelText("Acceptance criteria"),"Caption readable at 320 px.");await userEvent.click(within(draft).getByRole("button",{name:"Create linked task"}));await within(draft).findByText("Feedback task created and linked. Thread remains open.");expect(created).toMatchObject({comment_id:feedbackId(23),revision:detail.revision.revision});await userEvent.click(within(draft).getByRole("button",{name:"Close draft"}));
- await userEvent.click(within(sheet).getByRole("button",{name:"Close comments"}));expect(screen.getByText(/^Acceptance:/)).toBeVisible();expect(screen.queryByRole("dialog",{name:"Result comments"})).toBeNull();
+ await userEvent.click(within(sheet).getByRole("button",{name:"Close comments"}));expect(screen.getByText(/^Acceptance:/)).toBeVisible();expect(screen.queryByRole("region",{name:"Result comments"})).toBeNull();
 });
 test("uncertain feedback retains the original operation and recovers without a second create",async()=>{
  fixtures();let creates=0,recoveries=0;let draft:Record<string,unknown>={};let id="";
@@ -139,12 +139,13 @@ test("follow control uses the server's directly_following (RA-09)",async()=>{
 test("card meta names the result id and the revision separately (RA-11)",async()=>{
  fixtures();renderApp("/results");const card=await screen.findByRole("article",{name:`Result ${detail.result.id}`});
  expect(within(card).getByText(`Result ${detail.result.id.slice(-8)}`)).toHaveAttribute("title",detail.result.id);
- expect(within(card).getByText(`revision ${detail.revision.revision.slice(0,7)}`)).toHaveAttribute("title",detail.revision.revision);
+ expect(within(card).getAllByText(`revision ${detail.revision.revision.slice(0,7)}`).some(node=>node.getAttribute("title")===detail.revision.revision)).toBe(true);
 });
 test("long summaries are clamped with an expand control and wrap after path separators (RA-12)",async()=>{
  const summary=Array.from({length:30},(_,i)=>`target/debug/.fingerprint/notes/${i}.md`).join(", ");
  fixtures();server.use(http.get("/api/v1/results",()=>HttpResponse.json(feedbackEnvelope({items:[{...detail,revision:{...detail.revision,summary}}],next_cursor:null}))));
- renderApp("/results");const heading=await screen.findByRole("heading",{name:summary});
+ renderApp("/results");const heading=await screen.findByText(summary);
+ expect(heading.tagName).toBe("DIV");expect(screen.queryByRole("heading",{name:summary})).toBeNull();
  expect(heading).toHaveAttribute("data-clamped","true");expect(heading.querySelectorAll("wbr").length).toBeGreaterThan(30);
  await userEvent.click(screen.getByRole("button",{name:"Show full summary"}));expect(heading).not.toHaveAttribute("data-clamped");
  expect(screen.getByRole("button",{name:"Show less"})).toHaveAttribute("aria-expanded","true");
@@ -176,7 +177,7 @@ test("RA-05: a refused Task ID filter keeps the toolbar so it can be corrected, 
  expect(await screen.findByRole("alert")).toHaveTextContent("AQ can't read results with these settings. Check the address or filters.");
  expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();expect(screen.getByRole("button",{name:/More filters/})).toBeInTheDocument();expect(screen.getByRole("tablist",{name:"Result feed mode"})).toBeInTheDocument();expect(reads).toBe(1);
 });
-test("RA-10: closing the desktop comments panel returns focus to the card's Comments button",async()=>{
+test("RA-10: closing inline comments returns focus to the card's Comments button",async()=>{
  fixtures();const original=window.matchMedia;window.matchMedia=((query:string)=>({matches:query.includes("1200px"),media:query,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},onchange:null,dispatchEvent:()=>false})) as typeof window.matchMedia;
  try{
   renderApp("/results");const open=await screen.findByRole("button",{name:"Comments 1"});await userEvent.click(open);
@@ -190,4 +191,41 @@ test("a refused (403) follow says AQ refused it and can be revised, not an unkno
  await userEvent.click(screen.getByRole("button",{name:"Apply follow preference"}));
  expect(await screen.findByText("AQ refused this request. Following is not available for this result. Your draft is preserved.")).toBeVisible();
  expect(screen.queryByText(/outcome is unknown/)).toBeNull();expect(screen.getByRole("button",{name:"Revise draft"})).toBeVisible();
+});
+
+test.each([
+ ["success", "Task Completed"], ["failed", "Task Failed"],
+ ["cancelled", "Task Cancelled"], ["expired", "Task Expired"],
+ ["unknown", "Task Result"], [undefined, "Task Result"], [null, "Task Result"],
+ ["future_outcome", "Task Result"],
+])("type title for %s stays separate from summary and acceptance", async (outcome, title) => {
+ fixtures();
+ server.use(http.get("/api/v1/results",()=>HttpResponse.json(feedbackEnvelope({items:[{...detail,revision:{...detail.revision,process_outcome:outcome}}]}))));
+ renderApp("/results");
+ const card=await screen.findByRole("article",{name:`Result ${detail.result.id}`});
+ expect(within(card).getByRole("heading",{level:2,name:title})).toBeVisible();
+ expect(within(card).getByText(detail.revision.summary).tagName).toBe("DIV");
+ expect(card).toHaveTextContent("Acceptance: Unreviewed");
+});
+
+test("discussions belong to their own posts and retain drafts when collapsed", async () => {
+ fixtures();
+ const second={...detail,result:{...detail.result,id:feedbackId(30)},revision:{...detail.revision,report_id:feedbackId(30),submitted_at_ms:1}};
+ server.use(http.get("/api/v1/results",()=>HttpResponse.json(feedbackEnvelope({items:[detail,second]}))),
+  http.get("/api/v1/results/:id/revisions/:revision/comments",({params})=>HttpResponse.json(feedbackEnvelope({items:[{...feedbackComment(),body:`Comment for ${params.id}`}],next_cursor:null},project))));
+ renderApp("/results");
+ for(const item of [detail,second]){
+  const card=await screen.findByRole("article",{name:`Result ${item.result.id}`});
+  const discussion=within(card).getByRole("region",{name:"Result comments"});
+  expect(await within(discussion).findByText(`Comment for ${item.result.id}`)).toBeVisible();
+  expect(card.querySelector("footer")!.compareDocumentPosition(discussion)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ }
+ const first=screen.getByRole("article",{name:`Result ${detail.result.id}`});
+ await userEvent.type(within(first).getByLabelText("Comment"),"Keep this draft");
+ await userEvent.click(within(first).getByRole("button",{name:"Close comments"}));
+ expect(within(first).queryByRole("region",{name:"Result comments"})).toBeNull();
+ await waitFor(()=>expect(within(first).getByRole("button",{name:"Comments 1"})).toHaveFocus());
+ await userEvent.click(within(first).getByRole("button",{name:"Comments 1"}));
+ expect(within(first).getByLabelText("Comment")).toHaveValue("Keep this draft");
+ expect(screen.queryByRole("dialog",{name:"Result comments"})).toBeNull();
 });
