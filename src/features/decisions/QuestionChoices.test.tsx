@@ -180,9 +180,11 @@ test("Results: the linked revision shows the choice buttons beside comments; the
   expect(within(done).getByRole("link", { name: "Open in Decisions" })).toHaveAttribute("href", `/decisions/${ID}?state=closed&kind=question`);
   expect(fake.sent).toHaveLength(1);
   expect(fake.sent[0]!.payload).toMatchObject({ option_id: "publish_new_branch" });
-  // Continued commenting stays available on the same revision.
-  expect(screen.getByRole("textbox", { name: "Comment" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Post comment" })).toBeInTheDocument();
+  // Continued commenting opens inline on the same revision.
+  await userEvent.click(await screen.findByRole("button", { name: "Comments 1" }));
+  const discussion = screen.getByRole("region", { name: "Result comments" });
+  expect(within(discussion).getByRole("textbox", { name: "Comment" })).toBeEnabled();
+  expect(within(discussion).getByRole("button", { name: "Post comment" })).toBeInTheDocument();
 });
 
 test("Results: a linked legacy open question keeps the free-text answer", async () => {

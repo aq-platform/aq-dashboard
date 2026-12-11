@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState} from "react";
+import {useId,useState} from "react";
 import type {UseInfiniteQueryResult,InfiniteData} from "@tanstack/react-query";
 import {ChevronDown,FilePlus2,FileText,Image as ImageIcon,ImagePlus,Video,X} from "lucide-react";
 import type {CommentsPage} from "../../api/wire/resultsFeedback";
@@ -163,17 +163,6 @@ function DiscussionThreads({ detail, query, comments, feedback }: {
   </>;
 }
 
-function useDiscussionDialog(sheet: boolean | undefined, onClose: () => void) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const close = () => { if (sheet) dialog.current?.close(); onClose(); };
-  useEffect(() => {
-    const element = dialog.current;
-    if (sheet) element?.showModal();
-    return () => element?.close();
-  }, [sheet]);
-  return { dialog, close };
-}
-
 function commentCount(query: CommentsQuery, count: number) {
   if (!query.data) return undefined;
   return ` · ${count}${query.hasNextPage ? "+" : ""}`;
@@ -183,18 +172,17 @@ function DiscussionHeader({ detail, count, close }: { detail: ResultDetail; coun
   return <header className={styles.panelHeader}><div><h2>Comments{count}</h2><p className={styles.meta}>Task {shortId(detail.result.task_id)} · <span title={`Exact result revision ${detail.revision.revision}`}>revision {detail.revision.revision.slice(0,7)}</span></p></div><ActionButton className={styles.iconButton} onClick={close} aria-label="Close comments"><X aria-hidden="true" size={18}/></ActionButton></header>;
 }
 
-export function ResultDiscussion({detail,query,sheet,onClose,onFeedback}:{detail:ResultDetail;query:CommentsQuery;sheet?:boolean;onClose():void;onFeedback?(id?:string):void}) {
+export function ResultDiscussion({detail,query,onClose,onFeedback}:{detail:ResultDetail;query:CommentsQuery;onClose():void;onFeedback?(id?:string):void}) {
   const { bootstrap } = useSession();
-  const { dialog, close } = useDiscussionDialog(sheet, onClose);
   const [draft, setDraft] = useState(false);
   const composer = useDiscussionDraft(detail, query);
   const comments = query.data?.pages.flatMap(page => page.items) ?? [];
   const count = commentCount(query, comments.length);
   const feedback = onFeedback ?? (() => setDraft(true));
   const content = <>
-    <DiscussionHeader detail={detail} count={count} close={close} />
+    <DiscussionHeader detail={detail} count={count} close={onClose} />
     <DiscussionThreads detail={detail} query={query} comments={comments} feedback={bootstrap.capability("results.feedback").enabled ? feedback : undefined} />
     <CommentComposer detail={detail} query={query} draft={composer} />
   </>;
- return <>{sheet?<dialog ref={dialog} className={styles.commentsDialog} aria-label="Result comments" onCancel={e=>{e.preventDefault();close();}}>{content}</dialog>:<aside className={styles.discussion} aria-label="Discussion">{content}</aside>}{draft&&<FeedbackDraft detail={detail} comments={comments} onClose={()=>setDraft(false)}/>}</>;
+ return <><section className={styles.discussion} aria-label="Result comments">{content}</section>{draft&&<FeedbackDraft detail={detail} comments={comments} onClose={()=>setDraft(false)}/>}</>;
 }

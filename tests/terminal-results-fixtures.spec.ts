@@ -37,13 +37,13 @@ for (const vp of VIEWPORTS) {
       await page.goto("/results");
       const feed = page.getByRole("list", { name: "Results feed" });
       await expect(feed.getByRole("article", { name: /^Result / })).toHaveCount(3);
-      await expect(feed.getByRole("heading", { level: 2 }).first()).toHaveText(/^Fixture · /);
+      await expect(feed.getByRole("heading", { level: 2 }).first()).toHaveText("Task Completed");
       await noOverflow(page);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/results-feed-${vp.name}.png` });
       await axe(page);
       await feed.getByRole("article", { name: /^Result / }).first().getByRole("button", { name: /^Comments 2/ }).click();
-      // Desktop shows the side comments pane; narrower widths open the comments sheet.
-      const discussion = page.getByRole("complementary", { name: "Discussion" }).or(page.getByRole("dialog", { name: /comments/i })).first();
+      // Discussion stays inside the post at every width.
+      const discussion = page.getByRole("region", { name: "Result comments" });
       await expect(discussion.getByText("Fixture comment: the summary should name")).toBeVisible();
       await expect(discussion.getByText("Fixture comment: the caption wraps")).toBeVisible();
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/results-comments-${vp.name}.png` });
