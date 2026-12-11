@@ -1,6 +1,5 @@
 // G11: tablet behaviour from 0002 §9 at 768 and 1024 (fixture contract).
-// Compact rail with no phone navigation; Supervisor full page by default; Results comments in an
-// overlay; one detail pane for Playbooks and Knowledge; one terminal for Agents.
+// Compact rail with no phone navigation; Supervisor full page by default; Results comments inline; one detail pane for Playbooks and Knowledge; one terminal for Agents.
 import { expect, test } from "@playwright/test";
 import { SURFACES, supervisorFixture } from "./pages";
 
@@ -32,15 +31,15 @@ for (const vp of [{ name: "tablet-1024", width: 1024, height: 768 }, { name: "ta
       await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toHaveCount(0);
     });
 
-    test("results comments open as an overlay that restores focus", async ({ page }) => {
+    test("results comments open inline and restore focus", async ({ page }) => {
       await page.goto(surface("results").path);
       await surface("results").ready(page, kind);
       await expect(page.getByRole("complementary", { name: "Discussion" })).toHaveCount(0);
       const trigger = page.getByRole("list", { name: "Results feed" }).getByRole("button", { name: /^Comments \d/ }).first();
       await trigger.click();
-      const dialog = page.getByRole("dialog", { name: "Result comments" });
+      const dialog = page.getByRole("region", { name: "Result comments" });
       await expect(dialog).toBeVisible();
-      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Close comments" }).click();
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
     });

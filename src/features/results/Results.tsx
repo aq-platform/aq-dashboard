@@ -122,8 +122,8 @@ function resultProject(raw:unknown){const data=(raw as {data?:{result?:{project_
 function serverAnchor(raw:unknown){const time=(raw as {server_time?:unknown}).server_time;return typeof time==="string"?{serverTime:time,receivedAt:performance.now()}:undefined;}
 /** Keep each discussion and its focus return attached to the exact post. */
 function ResultPost({detail,now,projectLabel,onFeedback}:{detail:ResultDetail;now:string|null;projectLabel:string;onFeedback(id?:string):void}){
- const [open,setOpen]=useState(true),comments=useComments(detail),focus=useReturnFocus();
- return <ResultCard detail={detail} now={now} projectLabel={projectLabel} selected={open} openComments={()=>{focus.remember();setOpen(true);}}>
+ const [open,setOpen]=useState(false),comments=useComments(detail),focus=useReturnFocus();
+ return <ResultCard detail={detail} now={now} projectLabel={projectLabel} selected={open} openComments={()=>{focus.remember();setOpen(value=>!value);}}>
   <div id={`result-comments-${detail.result.id}`} hidden={!open}>
    <ResultDiscussion detail={detail} query={comments} onClose={()=>{setOpen(false);focus.restore(document.getElementById(`result-comments-trigger-${detail.result.id}`));}} onFeedback={onFeedback}/>
   </div>

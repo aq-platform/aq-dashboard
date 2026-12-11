@@ -56,13 +56,13 @@ for (const [name, viewport] of [["desktop-1440", { width: 1440, height: 900 }], 
       await expect(done.getByText(/Confirmed by AQ/)).toBeVisible();
       if (EVIDENCE) await page.screenshot({ path: `${EVIDENCE}/results-confirmed-${name}.png`, fullPage: true });
 
-      // Commenting continues on the same revision (desktop side pane; phone comments sheet).
-      if (name === "phone-390") await page.getByRole("button", { name: /^Comments/ }).click();
-      const discussion = name === "phone-390" ? page.getByRole("dialog", { name: "Result comments" }) : page.getByRole("complementary", { name: "Discussion" });
+      // Commenting continues on the same revision (inline at every width).
+      await page.getByRole("button", { name: /^Comments/ }).click();
+      const discussion = page.getByRole("region", { name: "Result comments" });
       await discussion.getByRole("textbox", { name: "Comment" }).fill("Fixture: published on a new branch, thanks.");
       await discussion.getByRole("button", { name: "Post comment" }).click();
       await expect(discussion.getByText("Fixture: published on a new branch, thanks.", { exact: true })).toBeVisible();
-      if (name === "phone-390") await discussion.getByRole("button", { name: "Close comments" }).click();
+      await discussion.getByRole("button", { name: "Close comments" }).click();
 
       await done.getByRole("link", { name: "Open in Decisions" }).click();
       await expect(page).toHaveURL(new RegExp(`/decisions/${CHOICE}\\?.*kind=question`));
