@@ -49,11 +49,14 @@ test("Markdown preview links in a Results summary open a disposable preview at t
       comments: envelope({ items: [], next_cursor: null }, detail.result.project_id),
     });
     await page.goto("/results");
-    const heading = page.getByRole("list", { name: "Results feed" }).getByRole("article").first().getByRole("heading", { level: 2 });
-    expect(await heading.textContent()).toBe(`Fixture · Preview: ${url}. Labelled: Test accounts; plain (${url}).`);
-    const links = heading.getByRole("link");
+    const card = page.getByRole("list", { name: "Results feed" }).getByRole("article").first();
+    await expect(card.getByRole("heading", { level: 2 })).toHaveText("Task Completed");
+    const summaryBlock = card.locator("[id^=result-summary-]");
+    await expect(summaryBlock).toBeVisible();
+    expect(await summaryBlock.textContent()).toBe(`Fixture · Preview: ${url}. Labelled: Test accounts; plain (${url}).`);
+    const links = summaryBlock.getByRole("link");
     await expect(links).toHaveCount(3);
-    for (const link of [links.nth(0), heading.getByRole("link", { name: "Test accounts", exact: true }), links.nth(2)]) {
+    for (const link of [links.nth(0), summaryBlock.getByRole("link", { name: "Test accounts", exact: true }), links.nth(2)]) {
       await expect(link).toHaveAttribute("href", url);
       const opened = page.waitForEvent("popup");
       await link.click();
@@ -88,13 +91,13 @@ for (const width of [1440, 390, 320, 900]) {
       route.fulfill({ contentType: "text/html", body: "<title>Fixture preview</title>Preview opened" }));
     await page.goto("/results");
     const card = page.getByRole("list", { name: "Results feed" }).getByRole("article").first();
-    const heading = card.getByRole("heading", { level: 2 });
-    await expect(heading).toHaveAttribute("data-clamped", "true");
+    const summaryBlock = card.locator("[id^=result-summary-]");
+    await expect(summaryBlock).toHaveAttribute("data-clamped", "true");
     await card.getByRole("button", { name: "Show full summary" }).click();
-    await expect(heading).not.toHaveAttribute("data-clamped");
-    expect(await heading.textContent()).toBe(summary);
+    await expect(summaryBlock).not.toHaveAttribute("data-clamped");
+    expect(await summaryBlock.textContent()).toBe(summary);
     for (const url of [local, hosted]) {
-      const link = heading.getByRole("link", { name: url, exact: true });
+      const link = summaryBlock.getByRole("link", { name: url, exact: true });
       await expect(link).toHaveAttribute("href", url);
       await link.scrollIntoViewIfNeeded();
       await link.focus();
@@ -106,15 +109,14 @@ for (const width of [1440, 390, 320, 900]) {
       await popup.close();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    await heading.scrollIntoViewIfNeeded();
+    await summaryBlock.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`results-preview-${width}-feed.png`) });
     await card.getByRole("button", { name: "Show less" }).click();
-    await expect(heading).toHaveAttribute("data-clamped", "true");
+    await expect(summaryBlock).toHaveAttribute("data-clamped", "true");
 
     await page.goto(`/results/${detail.result.id}/revisions/${detail.revision.revision}`);
     await page.getByRole("button", { name: /^Comments 1/ }).click();
-    const panel = page.getByRole("complementary", { name: "Discussion" })
-      .or(page.getByRole("dialog", { name: "Result comments" }));
+    const panel = page.getByRole("region", { name: "Result comments" });
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("link")).toHaveCount(2);
     expect(await panel.locator("article p").last().textContent()).toBe(body);
