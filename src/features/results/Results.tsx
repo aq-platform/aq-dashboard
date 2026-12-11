@@ -36,11 +36,13 @@ const EMPTY:Record<string,string>={
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,REVISION=/^[0-9a-f]{64}$/;
 /** A result read outside the selected project scope: neutral, never a retryable failure (RA-20). */
 class OutsideScope extends Error{}
+/** The time range when the URL names none (owner request 2026-12-10); "Any time" is then kept as an explicit range=any. */
+const DEFAULT_RANGE="24h";
 /** Filters live in the URL; "Custom…" without a date is no filter at all (RA-19). */
 function feedFilters(params:URLSearchParams){
  const mode=modes.some(([value])=>value===params.get("mode"))?params.get("mode")!:"latest";
  const task=params.get("task")??"",media=params.get("media")??"any",since=params.get("since")??"",until=params.get("until")??"";
- const named=ranges.some(([value])=>value===params.get("range"))?params.get("range")!:since||until?"custom":"any",range=named==="custom"&&!since&&!until?"any":named;
+ const named=ranges.some(([value])=>value===params.get("range"))?params.get("range")!:since||until?"custom":params.has("range")?"any":DEFAULT_RANGE,range=named==="custom"&&!since&&!until?"any":named;
  return {mode,task,media,since,until,range};
 }
 const reading=new Map<string,number>();
@@ -97,7 +99,7 @@ function FeedToolbar({exact,scope,projects,checking,onScope,onCheck,onChange,...
  useEffect(()=>{if(open&&range==="custom")from.current?.focus();},[open,range]);
  // The toolbar outlives filter changes, so follow the URL when it changes elsewhere (Back, links).
  useEffect(()=>{setRange(f.range);},[f.range]);
- function pickRange(value:string){setRange(value);if(value==="custom")setOpen(true);else onChange({range:value==="any"?"":value,since:"",until:""});}
+ function pickRange(value:string){setRange(value);if(value==="custom")setOpen(true);else onChange({range:value,since:"",until:""});}
  // ARIA tabs (RA-07): one tab stop; arrows, Home and End move between modes and select them.
  function tabKeys(e:KeyboardEvent<HTMLDivElement>){
   const at=modes.findIndex(([value])=>value===f.mode),last=modes.length-1;
@@ -112,7 +114,7 @@ function FeedToolbar({exact,scope,projects,checking,onScope,onCheck,onChange,...
    <button type="button" className={`${styles.control} ${styles.more}`} aria-expanded={open} aria-controls="results-more-filters" onClick={()=>{setOpen(!open);if(open)setRange(f.range);}}><Icon icon={SlidersHorizontal} size={18}/><span className={styles.moreLabel}>More filters</span>{active>0&&<span className={styles.count}>{active}<span className="visually-hidden"> active</span></span>}</button>
    <button type="button" className={`${styles.control} ${styles.check}`} title="Check for new results" disabled={checking} onClick={onCheck}><Icon icon={RefreshCw} size={18}/><span className="visually-hidden">Check for new results</span></button></>}
   </div></div>
-  {!exact&&open&&<form id="results-more-filters" className={styles.filters} aria-label="More filters" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),since=String(data.get("since")??""),until=String(data.get("until")??"");const custom=!!(since||until);if(range==="custom"&&!custom)setRange("any");onChange({task:String(data.get("task")??"").trim(),range:custom?"custom":range==="any"||range==="custom"?"":range,since:custom?since:"",until:custom?until:""});setOpen(false);}}>
+  {!exact&&open&&<form id="results-more-filters" className={styles.filters} aria-label="More filters" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),since=String(data.get("since")??""),until=String(data.get("until")??"");const custom=!!(since||until);if(range==="custom"&&!custom)setRange("any");onChange({task:String(data.get("task")??"").trim(),range:custom?"custom":range==="custom"?"any":range,since:custom?since:"",until:custom?until:""});setOpen(false);}}>
    <label>Task ID<input name="task" defaultValue={f.task}/></label><label>Submitted from<input ref={from} type="datetime-local" name="since" defaultValue={f.since}/></label><label>Submitted through<input type="datetime-local" name="until" defaultValue={f.until}/></label><ActionButton type="submit">Apply filters</ActionButton>
   </form>}</>;
 }

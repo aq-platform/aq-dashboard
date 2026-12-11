@@ -65,9 +65,20 @@ for (const vp of VIEWPORTS) {
       await axe(page);
     });
 
-    test("selecting Last 24 hours applies it to the feed request", async ({ page }) => {
+    test("Last 24 hours is the default time range on first load", async ({ page }) => {
+      const before = Date.now();
+      const request = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/v1/results");
       await page.goto("/results");
+      const since = Number(new URL((await request).url()).searchParams.get("since_ms"));
+      expect(Math.abs(since - (before - 864e5))).toBeLessThan(60_000);
+      await expect(page.getByRole("combobox", { name: /time/i })).toHaveValue("24h");
+      await expect(page).not.toHaveURL(/range=/);
+    });
+
+    test("selecting Last 24 hours applies it to the feed request", async ({ page }) => {
+      await page.goto("/results?range=any");
       await expect(page.getByRole("article", { name: /^Result / }).first()).toBeVisible();
+      await expect(page.getByRole("combobox", { name: /time/i })).toHaveValue("any");
       const request = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/v1/results" && new URL(r.url()).searchParams.has("since_ms"));
       const before = Date.now();
       await page.getByRole("combobox", { name: /time/i }).selectOption({ label: "Last 24 hours" });
