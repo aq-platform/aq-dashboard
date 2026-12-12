@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dagre from "@dagrejs/dagre";
 import type { ScopedGraph } from "./scopedContracts";
 import styles from "./ScopedLibrary.module.css";
 
-export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
-  const [selected, setSelected] = useState<string>();
+export function ScopedWorkflow({ graph, initialStep, historical = false }: { graph: ScopedGraph; initialStep?: string; historical?: boolean }) {
+  const [selected, setSelected] = useState(initialStep);
+  const linkedStep = useRef<HTMLButtonElement>(null);
+  useEffect(() => { linkedStep.current?.focus(); }, [initialStep]);
   const layout = useMemo(() => {
     const diagram = new dagre.graphlib.Graph({ multigraph: true });
     diagram.setGraph({ rankdir: "TB", ranksep: 75, nodesep: 60, marginx: 35, marginy: 45 });
@@ -22,11 +24,11 @@ export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
   }, [graph]);
   const step = graph.steps.find(s => s.id === selected);
   return <>
-    <div className={styles.primer}>
+    {historical ? <h3>Saved workflow</h3> : <div className={styles.primer}>
       <p>A run is one saved record with the step it is on.</p>
       <p>It holds a set of named values and at most one pending operation.</p>
       <p>It is saved after every step. Reads are by ID with no version pinning.</p>
-    </div>
+    </div>}
     {graph.steps.length === 0 ? <p>No compiled steps.</p> : <div className={styles.graphScroll} role="region" aria-label="Workflow diagram" tabIndex={0}>
       <div className={styles.graph} style={{ width: layout.graph().width, height: layout.graph().height }}>
         <svg width={layout.graph().width} height={layout.graph().height} aria-hidden="true">
@@ -46,8 +48,8 @@ export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
         </svg>
         {graph.steps.map(node => {
           const position = layout.node(`step:${node.id}`);
-          return <button key={node.id} className={styles.graphNode} style={{ left: position.x - 110, top: position.y - 40 }} aria-label={`${node.kind} ${node.title}`} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}>
-            <small>{node.kind}</small><strong>{node.title}</strong>
+          return <button key={node.id} ref={node.id === initialStep ? linkedStep : undefined} className={styles.graphNode} style={{ left: position.x - 110, top: position.y - 40 }} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}>
+            <small>{node.kind}</small>{" "}<strong>{node.title}</strong>
           </button>;
         })}
       </div>
