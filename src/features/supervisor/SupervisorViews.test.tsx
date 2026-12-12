@@ -54,7 +54,6 @@ test('unavailable pane and absent session remain explicit', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Inbox unavailable.'));
 });
 
-<<<<<<< HEAD
 test.each(fleet.supervisors)('$label old Actions link opens Chat without fetching a pane', selected => {
   vi.mocked(readSupervisorPane).mockClear();
   const scope = selected.project_id ? `project:${selected.project_id}` : 'global';
@@ -72,7 +71,8 @@ test('keyboard navigation moves directly between Terminal and Notes', () => {
   expect(screen.getByRole('tab', { name: 'Notes' })).toHaveAttribute('aria-selected', 'true');
   fireEvent.keyDown(screen.getByRole('tab', { name: 'Notes' }), { key: 'ArrowLeft' });
   expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveFocus();
-=======
+});
+
 test.each(fleet.supervisors)('$label notes render markdown from the selected supervisor', async selected => {
   const body = ['# Plan', '', 'Some **bold**, *emphasis* and `inline code` with a [reference](https://example.com/notes).', '',
     '- first', '- second', '', '1. ordered', '2. next', '', '```ts', 'const note = 1;', '```'].join('\n');
@@ -138,5 +138,4 @@ test('empty notes and unavailable notes retain their existing states', async () 
   show(<SupervisorTabs full><p>Chat</p></SupervisorTabs>);
   fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
   expect(screen.getByText('Supervisor unavailable.')).toBeInTheDocument();
->>>>>>> refs/remotes/central/main
 });
