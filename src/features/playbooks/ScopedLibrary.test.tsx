@@ -3,22 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { handlersFor } from "../../mocks/handlers";
-<<<<<<< HEAD
-import { scopedPlaybookHandlers, resetScopedPlaybooks } from "../../mocks/scopedPlaybooks";
-=======
->>>>>>> refs/remotes/central/main
 import { renderApp } from "../../test/renderApp";
 
 vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: true }));
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-<<<<<<< HEAD
-beforeEach(() => resetScopedPlaybooks());
-afterEach(() => server.resetHandlers());
-=======
 beforeEach(() => server.resetHandlers(...handlersFor("default", { fixtures: true })));
 afterEach(() => server.events.removeAllListeners());
->>>>>>> refs/remotes/central/main
 afterAll(() => server.close());
 
 test("scoped tree nests children, exposes all statuses and supports arrow navigation", async () => {
@@ -69,7 +60,7 @@ test("direct child URL loads the child; header has five linked lists and tabs", 
   screen.getByRole("tab", { name: "Workflow" }).focus();
   await userEvent.keyboard("{ArrowRight}");
   expect(screen.getByRole("tab", { name: "Description" })).toHaveFocus();
-  expect(await screen.findByRole("link", { name: "parent’s description" })).toHaveAttribute("href", "/playbooks?playbook=recovery&tab=description");
+  expect(await screen.findByRole("link", { name: "parent’s description" })).toHaveAttribute("href", "/playbooks?playbook=recovery&playbookTab=description");
   expect(await screen.findByText("Fixture description for Recovery.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   expect(screen.queryByText("Other versions")).not.toBeInTheDocument();

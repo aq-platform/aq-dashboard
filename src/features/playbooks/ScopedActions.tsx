@@ -30,7 +30,7 @@ export function AddPlaybook() {
     try {
       const node = await apiSend<PlaybookNode>("POST", `${base}/`, { name, purpose, scope: project ? { kind: "project", project_id: project } : { kind: "server" } });
       await refresh(); setOpen(false);
-      setSearch(previous => { const next = new URLSearchParams(previous); next.set("playbook", node.id); next.set("tab", "description"); if (project) next.set("scope", `project:${project}`); return next; });
+      setSearch(previous => { const next = new URLSearchParams(previous); next.set("playbook", node.id); next.delete("step"); next.set("playbookTab", "description"); if (project) next.set("scope", `project:${project}`); return next; });
     } catch (e) { setError(isHttpClientError(e) ? e.serverMessage ?? "Playbook could not be added." : "Creation could not be confirmed. Reload the library to check before adding again."); }
     finally { setPending(false); }
   }
@@ -62,7 +62,7 @@ export function DeletePlaybook({ playbook }: { playbook: PlaybookNode }) {
       const response = await fetch(`${base}/${encodeURIComponent(playbook.id)}?${new URLSearchParams({ expected_revision: String(playbook.revision) })}`, { method: "DELETE", credentials: "same-origin", headers: { Accept: "application/json", "X-AQ-Request": "1" } });
       if (!response.ok) throw httpError(response, await response.json().catch(() => undefined));
       setOpen(false);
-      setSearch(previous => { const next = new URLSearchParams(previous); next.delete("playbook"); next.delete("tab"); return next; });
+      setSearch(previous => { const next = new URLSearchParams(previous); next.delete("playbook"); next.delete("playbookTab"); next.delete("step"); return next; });
       await refresh();
     } catch (e) { setAssigned(assignments(e)); setError(isHttpClientError(e) ? e.status === 409 ? "Playbook could not be deleted. Review its assignments or reload the library if it changed." : e.serverMessage ?? "Playbook could not be deleted." : "Deletion could not be confirmed. Reload the library to check its status."); }
     finally { setPending(false); }

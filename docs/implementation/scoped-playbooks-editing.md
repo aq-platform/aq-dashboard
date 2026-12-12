@@ -1,33 +1,38 @@
 # Scoped playbooks D5
 
-Implemented only behind the existing, default-off `VITE_SCOPED_PLAYBOOKS` flag:
+Delivered behind the existing default-off `VITE_SCOPED_PLAYBOOKS` flag, against contract mocks:
 
-- Description Markdown rendering and plain-text editing. Save sends the exact text and the description's read revision, preserves drafts on conflict, and offers explicit reload. Saving does not compile.
-- A saved edit asks whether to Compile or Not now. Compile uses the returned revision; library reads refresh to show compiling or edited and not compiled.
-- Children read their parent's description by the parent ID, read-only, with a parent link.
-- Add asks only for name, scope and purpose, presets the selected project or Server, and opens the created ID's Description tab.
-- Delete confirms before requesting deletion, supports 204, and lists every assignment from a `playbook_assigned` refusal with scoped Settings links.
-- Description drafts use the existing unsaved-warning helper with router blocking and beforeunload. Tabs use URL state so switching tabs, selecting another node, Back and leaving the page all go through the guard.
-- Stateful deterministic contract mocks cover the new routes; no real compile or server mutation was performed.
+- Render Description Markdown and edit it in a plain textarea. Save sends exact Markdown and its read revision, without compiling. A stale save preserves the draft and requires explicit reload.
+- After Save, ask whether to Compile or Not now. Compile sends the saved revision; shared query invalidation refreshes the tree to Compiling. Not now retains Edited and not compiled.
+- Children read their parent's description by parent ID, read-only, with a parent link.
+- Add asks only for name, scope and purpose. It presets Server or the selected project, uses the chosen scope, then opens the created ID's Description tab.
+- Delete confirms first, supports 204, and lists all assignments from a `playbook_assigned` refusal with project/default and role Settings links.
+- Unsaved text uses the existing warning helper, router blocking and beforeunload. Stay preserves the draft; navigation requires explicit discard.
 
-## Checks
+## Integration
 
-Commands run from `/aq/work`:
+Resolved the four startup merge conflicts in ScopedLibrary.tsx, ScopedLibrary.module.css, ScopedLibrary.test.tsx and scopedPlaybooks.ts. Preserved main's Compile and Versions views and its handler factory. Description uses the current shared read hook and `playbookTab` URL parameter. Tab changes create history entries so Back participates in the unsaved-text guard. Add and Delete clear stale step selection. Mock description writes share the factory's playbook/revision state with existing compile/history routes; compile-version descriptions remain separate.
+
+## Checks in this sandbox
 
 ```sh
 pnpm typecheck
 # passed
 pnpm test src/features/playbooks/ScopedEditing.test.tsx src/features/playbooks/ScopedLibrary.test.tsx src/features/playbooks/Playbooks.test.tsx
-# 27 passed, including existing flag-off tests
+# 35 passed, including current Compile/Versions and flag-off regressions
 pnpm test src/features/playbooks/ScopedEditing.test.tsx
-# final D5 run: 8 passed
+# final expanded D5 tests: 9 passed
 VITE_SCOPED_PLAYBOOKS=true VITE_FIXTURE_BUILD=true pnpm exec vite build --mode mock --outDir /tmp/aq-scoped-dist
 # passed; existing chunk-size advisory
 pnpm exec vite preview --host 127.0.0.1 --port 4178 --strictPort --outDir /tmp/aq-scoped-dist
 # served the compiled fixture build for browser checks
 ```
 
-The sandbox had no Chromium libraries or fonts. Browser binaries, Debian packages extracted without system installation, fonts and caches were supplied under `/tmp`. Browser commands used this environment:
+The added chosen-scope test initially failed because its Scope selector matched both shell and dialog; scoped the selector to the dialog and used the available project fixture, then reran successfully. jsdom also emits its existing canvas getContext advisory.
+
+Dependencies, browser downloads, extracted Debian browser libraries, fonts, caches and build outputs reside under `/tmp`. Checks used a temporary `node_modules` symlink to `/tmp/aq-d5-node_modules`, removed before handoff.
+
+Browser environment and command:
 
 ```sh
 export FONTCONFIG_FILE=/tmp/aq-fonts.conf
@@ -35,22 +40,13 @@ export LD_LIBRARY_PATH=/tmp/aq-browser-libs/usr/lib/x86_64-linux-gnu:/tmp/aq-bro
 export VITE_SCOPED_PLAYBOOKS=true
 export PLAYWRIGHT_BROWSERS_PATH=/tmp/aq-playwright
 pnpm exec playwright test tests/scoped-playbooks.spec.ts --grep 'description editing' --output=/tmp/aq-d5-results --workers=2
-# 3 passed: 1440, 390 and 320 pixels; reflow, edit guard, save/compile, delete refusal, add, WCAG A/AA
+# 3 passed: 1440, 390 and 320 pixels, no D5 axe violations or page overflow
 ```
 
-The new D5 axe checks exclude the unchanged D2 tree. The existing workflow checks remain unchanged and still check the tree. The initial whole-file browser run could not launch without shared libraries. After supplying libraries, it reported the pre-existing tree label-content-name-mismatch violations, plus spacing issues in D5 that were fixed before the successful final D5 run. Initial component/type checks also caught a duplicated tab parameter and test/type mistakes, corrected before the passing checks above.
+## Visual subset and limits
 
-For baseline confirmation, copied the read-only `/aq/main` source to `/tmp/aq-baseline`, built it with the same fixture flags into `/tmp/aq-baseline-dist`, and served it on 4179. With the environment above:
+Reference: docs/design/06-playbooks.png, product design section 8 and the existing scoped library composition. Delivered subset: Description editor, compile prompt, Add/Delete dialogs and unsaved-text warning. Existing shared tokens, desktop panes and compact list/detail navigation are retained.
 
-```sh
-PW_PORT=4179 pnpm exec playwright test tests/scoped-playbooks.spec.ts --grep 'scoped workflow' --output=/tmp/aq-baseline-results --workers=2
-# 3 failed with the same label-content-name-mismatch violations in the D2 tree
-cmp /aq/main/src/features/playbooks/ScopedTree.tsx src/features/playbooks/ScopedTree.tsx
-# passed (unchanged)
-```
+The D5 axe checks exclude the existing D2 tree and check editor/dialog reflow and WCAG A/AA at 1440, 390 and 320 pixels. Full-page tree accessibility is outside this increment and was not requalified here. No live server or Settings assignment editor was verified. Settings links carry project scope and role to the existing route. No commit, push or AQ result-client invocation was performed.
 
-## Visual review and limits
-
-Reference: `docs/design/06-playbooks.png`, product design section 8 and the existing scoped library composition. Delivered subset: Description editor, compile prompt, Add and Delete dialogs; existing pane widths, tokens and mobile list/detail navigation retained. Reviewed actual compiled-fixture desktop and phone captures under `/tmp/scoped-description-{1440,390,320}.png`, `/tmp/scoped-add-390.png`, `/tmp/scoped-delete-390.png`, and viewport-only `/tmp/scoped-add-390-viewport.png` and `/tmp/scoped-description-390-viewport.png`. Text and controls reflow; modal controls fit the phone viewport. Reviewer: implementation agent. Captures and build outputs remain outside the worktree.
-
-No live server integration or new Settings assignment editor was verified. Settings links carry the project scope and role to the existing Settings route. Full-page WCAG acceptance remains limited by the baseline D2 tree violations. Compile/Versions history remains the separate ticket's shell. No commit, push or result-client invocation was performed.
+Reviewed actual compiled-preview captures: `/tmp/scoped-description-1440.png`, `/tmp/scoped-description-390.png`, `/tmp/scoped-add-320.png`, `/tmp/scoped-delete-390.png`, plus viewport-only `/tmp/scoped-add-320-viewport.png` and `/tmp/scoped-description-320-viewport.png`. Reviewer: implementation agent. The editor preserves desktop pane proportions; phone controls and modal content wrap within the viewport and remain reachable by scrolling. Full-page captures include fixed-navigation artifacts, so viewport-only captures were checked separately. Captures and browser traces remain outside the retained worktree.

@@ -3,15 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { handlersFor } from "../../mocks/handlers";
-import { resetScopedPlaybooks, scopedPlaybookHandlers } from "../../mocks/scopedPlaybooks";
 import { renderApp } from "../../test/renderApp";
 
 vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: true }));
-const server = setupServer(...scopedPlaybookHandlers, ...handlersFor("default", { fixtures: true }));
+const server = setupServer();
 let writes: { method: string; path: string; body: unknown }[];
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() => {
-  resetScopedPlaybooks(); writes = [];
+  server.resetHandlers(...handlersFor("default", { fixtures: true })); writes = [];
   server.events.on("request:start", async ({ request }) => {
     if (request.method !== "GET" && new URL(request.url).pathname.startsWith("/api/playbooks")) writes.push({ method: request.method, path: new URL(request.url).pathname + new URL(request.url).search, body: request.method === "DELETE" ? null : await request.clone().json() });
   });
@@ -24,7 +23,7 @@ async function editDescription() {
 }
 
 test("Save sends exact Markdown at its read revision without compiling; Not now retains edited status", async () => {
-  const app = renderApp("/playbooks?playbook=recovery&tab=description");
+  const app = renderApp("/playbooks?playbook=recovery&playbookTab=description");
   await editDescription();
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByText("Compile your changes to this playbook?");
@@ -34,11 +33,11 @@ test("Save sends exact Markdown at its read revision without compiling; Not now 
   await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
   await userEvent.click(screen.getByRole("tab", { name: "Description" }));
   expect(await screen.findByText("Exact Markdown.")).toBeInTheDocument();
-  expect(app.router.state.location.search).toContain("tab=description");
+  expect(app.router.state.location.search).toContain("playbookTab=description");
 });
 
 test("Compile is a separate request using the saved revision and shows compiling", async () => {
-  renderApp("/playbooks?playbook=recovery&tab=description");
+  renderApp("/playbooks?playbook=recovery&playbookTab=description");
   await editDescription();
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   const prompt = await screen.findByRole("region", { name: "Compile saved changes" });
@@ -49,7 +48,7 @@ test("Compile is a separate request using the saved revision and shows compiling
 
 test("a stale save preserves the draft and requires explicit reload", async () => {
   server.use(http.put("/api/playbooks/recovery/description", () => HttpResponse.json({ error: "conflict", message: "changed" }, { status: 409 })));
-  renderApp("/playbooks?playbook=recovery&tab=description");
+  renderApp("/playbooks?playbook=recovery&playbookTab=description");
   await editDescription(); await userEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are preserved");
   expect(screen.getByRole("textbox")).toHaveValue("  # Revised\n\nExact Markdown.\n");
@@ -59,17 +58,21 @@ test("a stale save preserves the draft and requires explicit reload", async () =
   expect(writes).toHaveLength(1);
 });
 
-for (const project of [null, "p1"]) test(`Add presets ${project ?? "Server"} scope and opens Description`, async () => {
+test.each([[null, null], ["p1", "p1"], ["p1", "00000000-0000-0000-0000-000000000001"]])("Add presets %s, creates in chosen scope %s and opens Description", async (project, chosen) => {
   const app = renderApp(`/playbooks${project ? "?scope=project:p1" : ""}`);
   await userEvent.click(await screen.findByRole("button", { name: "+ Add playbook" }));
   expect(within(screen.getByRole("dialog", { name: "Add playbook" })).getByLabelText("Scope")).toHaveValue(project ?? "");
+  if (chosen !== project) await userEvent.selectOptions(within(screen.getByRole("dialog", { name: "Add playbook" })).getByLabelText("Scope"), chosen ?? "");
   await userEvent.type(screen.getByLabelText("Name"), "New policy");
   await userEvent.type(screen.getByLabelText("Purpose"), "Handle requests");
   await userEvent.click(screen.getByRole("button", { name: "Add playbook" }));
   await waitFor(() => expect(screen.getByRole("tab", { name: "Description" })).toHaveAttribute("aria-selected", "true"));
   expect(await screen.findByRole("region", { name: "New policy" })).toBeInTheDocument();
-  expect(writes).toEqual([{ method: "POST", path: "/api/playbooks/", body: { name: "New policy", purpose: "Handle requests", scope: project ? { kind: "project", project_id: project } : { kind: "server" } } }]);
-  expect(new URLSearchParams(app.router.state.location.search).get("playbook")).toBeTruthy();
+  expect(writes).toEqual([{ method: "POST", path: "/api/playbooks/", body: { name: "New policy", purpose: "Handle requests", scope: chosen ? { kind: "project", project_id: chosen } : { kind: "server" } } }]);
+  const query = new URLSearchParams(app.router.state.location.search);
+  expect(query.get("playbook")).toBeTruthy();
+  expect(query.get("playbookTab")).toBe("description");
+  if (chosen) expect(query.get("scope")).toBe(`project:${chosen}`);
 });
 
 test("delete refusal lists every assignment, including default, with Settings links", async () => {
@@ -81,7 +84,12 @@ test("delete refusal lists every assignment, including default, with Settings li
   const links = within(list).getAllByRole("link");
   expect(links).toHaveLength(3);
   expect(links[0]).toHaveTextContent("Server default · default");
-  for (const [i, role] of ["default", "developer", "reviewer"].entries()) expect(links[i]).toHaveAttribute("href", expect.stringContaining(`role=${role}`));
+  for (const [i, role] of ["default", "developer", "reviewer"].entries()) {
+    const target = new URL(links[i]!.getAttribute("href")!, "http://localhost");
+    expect(target.pathname).toBe("/settings");
+    expect(target.searchParams.get("role")).toBe(role);
+    expect(target.searchParams.get("scope")).toBe(i === 0 ? "all" : `project:p${i}`);
+  }
   expect(writes).toEqual([{ method: "DELETE", path: "/api/playbooks/recovery?expected_revision=1", body: null }]);
 });
 

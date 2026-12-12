@@ -7,14 +7,15 @@ import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { useUnsavedWarning } from "../settings/unsavedSettingsWarning";
 import { PlaybookDescription } from "./PlaybookDescription";
 import { scopedPlaybooksBase as base, type ScopedPlaybook } from "./scopedContracts";
-import { useRefreshPlaybooks, useScopedRead } from "./scopedReads";
+import { useRefreshPlaybooks } from "./scopedReads";
+import { useScopedRead } from "./scopedData";
 import styles from "./ScopedLibrary.module.css";
 
 type Description = { markdown: string; revision: number };
 export function ScopedDescription({ playbook, parentLink }: { playbook: ScopedPlaybook; parentLink?: string }) {
   const id = playbook.parent_id ?? playbook.id;
   const path = `/${encodeURIComponent(id)}/description`;
-  const query = useScopedRead<Description>("scoped-playbook-description", path, id);
+  const query = useScopedRead<Description>(path);
   const refresh = useRefreshPlaybooks();
   const [edit, setEdit] = useState<Description | null>(null);
   const [saved, setSaved] = useState<Description | null>(null);

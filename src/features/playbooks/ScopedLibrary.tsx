@@ -1,53 +1,25 @@
-<<<<<<< HEAD
-import { type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
-=======
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
->>>>>>> refs/remotes/central/main
 import { useScope } from "../../app/scope";
 import { useProjects } from "../../app/useProjects";
 import { Panel } from "../../components/layout/Workspace";
 import { nextTab } from "../../components/nextTab";
-<<<<<<< HEAD
-import { type PlaybookNode, type ScopedPlaybook, type ScopedGraph } from "./scopedContracts";
-=======
 import type { PlaybookNode, ScopedPlaybook, ScopedGraph, ScopedCompileRecord } from "./scopedContracts";
 import { ScopedReadState, useScopedCompileAction, useScopedRead } from "./scopedData";
 import { ScopedCompile } from "./ScopedCompile";
->>>>>>> refs/remotes/central/main
 import { ScopedTree } from "./ScopedTree";
 import { ScopedVersions } from "./ScopedVersions";
 import { ScopedWorkflow } from "./ScopedWorkflow";
-import { useScopedRead } from "./scopedReads";
 import { ScopedDescription } from "./ScopedDescription";
 import { AddPlaybook, DeletePlaybook } from "./ScopedActions";
 import styles from "./ScopedLibrary.module.css";
 
-<<<<<<< HEAD
-function ReadState({ query, label }: { query: { isError: boolean; error: Error | null; refetch(): Promise<unknown> }; label: string }) {
-  return <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label={label} onRetry={() => void query.refetch()} />;
-}
-=======
->>>>>>> refs/remotes/central/main
 function FactList({ title, items }: { title: string; items: ReactNode[] }) {
   return <div><dt>{title}</dt><dd>{items.length ? <ul>{items.map((item, i) => <li key={i}>{item}</li>)}</ul> : "None"}</dd></div>;
 }
 const tabs = ["Workflow", "Description", "Compile", "Versions"] as const;
 type Tab = typeof tabs[number];
-<<<<<<< HEAD
-function PlaybookDetail({ id, search }: { id: string; search: URLSearchParams }) {
-  const [, setSearch] = useSearchParams();
-  const tab: Tab = tabs.find(name => name.toLowerCase() === search.get("tab")) ?? "Workflow";
-  function setTab(name: Tab) { setSearch(previous => { const next = new URLSearchParams(previous); next.set("tab", name.toLowerCase()); return next; }); }
-  const playbook = useScopedRead<ScopedPlaybook>("scoped-playbook", `/${encodeURIComponent(id)}`, id);
-  const graph = useScopedRead<ScopedGraph>("scoped-playbook-graph", `/${encodeURIComponent(id)}/graph`, id);
-  const data = playbook.data;
-  function link(id: string, tab?: string) { const query = new URLSearchParams(search); query.set("playbook", id); if (tab) query.set("tab", tab); return `?${query}`; }
-  if (!data || playbook.isError) return <ReadState query={playbook} label="playbook" />;
-  return <Panel title={data.name} actions={<DeletePlaybook playbook={data} />}>
-=======
 
 function playbookSelection(search: URLSearchParams, id?: string, step?: string) {
   const next = new URLSearchParams(search);
@@ -78,13 +50,17 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
       if (next === "Workflow") query.delete("playbookTab");
       else query.set("playbookTab", next.toLowerCase());
       return query;
-    }, { replace: true });
+    });
   }
   if (!data || playbook.isError) return <ScopedReadState query={playbook} label="playbook" />;
 
   function content(data: ScopedPlaybook) {
     if (tab === "Workflow") return graph.data && !graph.isError ? <ScopedWorkflow key={step} graph={graph.data} initialStep={step} /> : <ScopedReadState query={graph} label="compiled workflow" />;
-    if (tab === "Description") return <p>Description view is not available yet.{data.parent_id && " This child uses its parent’s description and compiles."}</p>;
+    if (tab === "Description") {
+      const parent = data.parent_id ? playbookSelection(search, data.parent_id) : null;
+      parent?.set("playbookTab", "description");
+      return <ScopedDescription playbook={data} parentLink={parent ? `?${parent}` : undefined} />;
+    }
     if (data.parent_id) return <p>This child uses the compiles of <Link to={link(data.parent_id)}>{nodes.find(node => node.id === data.parent_id)?.name ?? "its parent"}</Link>.</p>;
     if (!compiles.data || compiles.isError) return <ScopedReadState query={compiles} label="compile history" />;
     return <>
@@ -98,8 +74,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
           onRestore={compileId => action.mutate({ kind: "restore", compileId })} />}
     </>;
   }
-  return <Panel title={data.name}>
->>>>>>> refs/remotes/central/main
+  return <Panel title={data.name} actions={<DeletePlaybook playbook={data} />}>
     <header className={styles.header}>
       <p>{data.scope.kind === "server" ? "Server" : `Project: ${data.scope.project_id}`}</p>
       <p>{data.purpose}</p>
@@ -118,11 +93,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
       {tabs.map(name => <button key={name} role="tab" id={`scoped-tab-${name}`} aria-controls={tab === name ? `scoped-panel-${name}` : undefined} aria-selected={tab === name} tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}>{name}</button>)}
     </div>
     <div role="tabpanel" id={`scoped-panel-${tab}`} aria-labelledby={`scoped-tab-${tab}`} className={styles.tabPanel}>
-<<<<<<< HEAD
-      {tab === "Workflow" ? graph.data && !graph.isError ? <ScopedWorkflow key={id} graph={graph.data} /> : <ReadState query={graph} label="compiled workflow" /> : tab === "Description" ? <ScopedDescription playbook={data} parentLink={data.parent_id ? link(data.parent_id, "description") : undefined} /> : <p>{tab} view is not available yet.{data.parent_id && " This child uses its parent’s description and compiles."}</p>}
-=======
       {content(data)}
->>>>>>> refs/remotes/central/main
     </div>
     <details><summary>Commands, events and entry points</summary>
       {data.calls.map(command => <p key={command} id={`command-${encodeURIComponent(command)}`}>Command: {command}</p>)}
@@ -146,12 +117,8 @@ export function ScopedLibrary() {
   const back = playbookSelection(search);
   return <div className={styles.workspace} data-focused={Boolean(selected)}>
     <div className={styles.roster}><Panel title="Playbook library" description="Browse project and server playbooks.">
-<<<<<<< HEAD
       <AddPlaybook />
-      {!nodes || list.isError ? <ReadState query={list} label="playbook library" /> : nodes.length ? <ScopedTree nodes={nodes} project={project} projects={projects.data?.view ?? []} selected={id} onSelect={id => setSearch(previous => { const next = new URLSearchParams(previous); next.set("playbook", id); return next; })} /> : <p>No playbooks in this scope.</p>}
-=======
       {!nodes || list.isError ? <ScopedReadState query={list} label="playbook library" /> : nodes.length ? <ScopedTree nodes={nodes} project={project} projects={projects.data?.view ?? []} selected={id} onSelect={id => setSearch(previous => playbookSelection(previous, id))} /> : <p>No playbooks in this scope.</p>}
->>>>>>> refs/remotes/central/main
     </Panel></div>
     <div className={styles.detail} data-preview={!selected}>
       {selected && <Link className={styles.back} to={`?${back}`}>All playbooks</Link>}

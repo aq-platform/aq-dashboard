@@ -78,7 +78,7 @@ test("keyboard tree and one-project grouping", async ({ page }) => {
 for (const width of [1440, 390, 320]) {
   test(`description editing and dialogs are accessible at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/playbooks?playbook=recovery&tab=description");
+    await page.goto("/playbooks?playbook=recovery&playbookTab=description");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page.getByLabel("Description Markdown").fill("# Updated recovery\n\nSave the requested changes.");
     await expect(page.getByLabel("Description Markdown")).toBeVisible();
