@@ -54,6 +54,7 @@ test('unavailable pane and absent session remain explicit', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Inbox unavailable.'));
 });
 
+<<<<<<< HEAD
 test.each(fleet.supervisors)('$label old Actions link opens Chat without fetching a pane', selected => {
   vi.mocked(readSupervisorPane).mockClear();
   const scope = selected.project_id ? `project:${selected.project_id}` : 'global';
@@ -71,4 +72,71 @@ test('keyboard navigation moves directly between Terminal and Notes', () => {
   expect(screen.getByRole('tab', { name: 'Notes' })).toHaveAttribute('aria-selected', 'true');
   fireEvent.keyDown(screen.getByRole('tab', { name: 'Notes' }), { key: 'ArrowLeft' });
   expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveFocus();
+=======
+test.each(fleet.supervisors)('$label notes render markdown from the selected supervisor', async selected => {
+  const body = ['# Plan', '', 'Some **bold**, *emphasis* and `inline code` with a [reference](https://example.com/notes).', '',
+    '- first', '- second', '', '1. ordered', '2. next', '', '```ts', 'const note = 1;', '```'].join('\n');
+  vi.mocked(readSupervisorPane).mockResolvedValue({ items: [{ title: 'Saved note', body }], next_cursor: null });
+  show(<SupervisorTabs selected={selected} full><p>Chat</p></SupervisorTabs>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  const panel = screen.getByRole('tabpanel', { name: 'Notes' });
+  expect(await within(panel).findByRole('heading', { name: 'Plan' })).toBeInTheDocument();
+  expect(panel.querySelector('strong')?.textContent).toBe('Saved note');
+  expect(within(panel).getByText('bold').tagName).toBe('STRONG');
+  expect(within(panel).getByText('emphasis').tagName).toBe('EM');
+  expect(within(panel).getByText('inline code').tagName).toBe('CODE');
+  expect(panel.querySelector('ul ul')?.children).toHaveLength(2);
+  expect(panel.querySelector('ol')?.children).toHaveLength(2);
+  expect(panel.querySelector('pre code')?.textContent).toBe('const note = 1;\n');
+  expect(within(panel).getByRole('link', { name: 'reference' })).toHaveAttribute('href', 'https://example.com/notes');
+  expect(readSupervisorPane).toHaveBeenCalledWith(selected.id, 'notes', expect.any(AbortSignal), undefined);
+});
+
+test('notes drop raw HTML, images and unsafe link schemes', async () => {
+  const body = ['<script>window.__notesExecuted = true</script>', '<img src=x onerror="window.__notesExecuted = true">',
+    '<iframe src="https://example.com"></iframe>', '', '<b onclick="window.__notesExecuted = true">raw</b>', '',
+    '[script](javascript:alert%281%29) [data](data:text/html,hello) [vb](vbscript:msgbox%281%29)',
+    '[mixed](JaVaScRiPt:alert%281%29) [encoded](javascript&#58;alert%281%29)',
+    '![remote](https://example.com/image.png)', '', '[safe](https://example.com)'].join('\n');
+  vi.mocked(readSupervisorPane).mockResolvedValue({ items: [{ content: body }], next_cursor: null });
+  show(<SupervisorTabs selected={fleet.supervisors[0]} full><p>Chat</p></SupervisorTabs>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  const safe = await screen.findByRole('link', { name: 'safe' });
+  const panel = screen.getByRole('tabpanel', { name: 'Notes' });
+  expect(panel.querySelector('script, img, iframe, b, [onclick], [onerror]')).toBeNull();
+  for (const name of ['script', 'data', 'vb', 'mixed', 'encoded']) {
+    expect(within(panel).getByText(name).closest('a')).toHaveAttribute('href', '');
+  }
+  expect(safe).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(safe).toHaveAttribute('href', 'https://example.com');
+  expect((window as unknown as Record<string, unknown>).__notesExecuted).toBeUndefined();
+});
+
+test('long notes retain all content in the focusable notes pane', async () => {
+  const body = Array.from({ length: 150 }, (_, index) => `Paragraph ${index}: ${'long text '.repeat(20)}`).join('\n\n');
+  vi.mocked(readSupervisorPane).mockResolvedValue({ items: [{ text: body }], next_cursor: null });
+  show(<SupervisorTabs selected={fleet.supervisors[0]} full><p>Chat</p></SupervisorTabs>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  const panel = screen.getByRole('tabpanel', { name: 'Notes' });
+  expect(await within(panel).findByText(/^Paragraph 149:/)).toBeInTheDocument();
+  expect(panel.querySelectorAll('li p')).toHaveLength(150);
+  expect(panel).toHaveAttribute('tabindex', '0');
+});
+
+test('empty notes and unavailable notes retain their existing states', async () => {
+  vi.mocked(readSupervisorPane).mockResolvedValue({ items: [], next_cursor: null });
+  const app = show(<SupervisorTabs selected={fleet.supervisors[0]} full><p>Chat</p></SupervisorTabs>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  expect(await screen.findByText('No notes.')).toBeInTheDocument();
+  app.unmount();
+  vi.mocked(readSupervisorPane).mockRejectedValue(new Error('unavailable'));
+  const failed = show(<SupervisorTabs selected={fleet.supervisors[0]} full><p>Chat</p></SupervisorTabs>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Notes unavailable.');
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  failed.unmount();
+  show(<SupervisorTabs full><p>Chat</p></SupervisorTabs>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+  expect(screen.getByText('Supervisor unavailable.')).toBeInTheDocument();
+>>>>>>> refs/remotes/central/main
 });
