@@ -11,8 +11,8 @@ vi.mock('../../app/session', () => ({ useSession: () => ({ queryContext: { princ
 vi.mock('../../api/supervisorPanes', () => ({ readSupervisorPane: vi.fn() }));
 vi.mock('../agents/InteractiveTerminal', () => ({ InteractiveTerminal: (props: { supervisorId: string; terminalId: string }) => <p>Terminal {props.supervisorId} session {props.terminalId}</p> }));
 const fleet = adaptSupervisors(list);
-function show(children: React.ReactNode) {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider>);
+function show(children: React.ReactNode, entry = '/supervisor') {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter></QueryClientProvider>);
 }
 test('published supervisor list supplies all new columns and routes global and project Chat', () => {
   show(<SupervisorsTable supervisors={fleet.supervisors} />);
@@ -29,12 +29,11 @@ test('older servers show missing observations as unknown, while zero counts rema
   expect(within(rows[1]!).getAllByText('0')).toHaveLength(3);
   expect(within(rows[2]!).getAllByText('—')).toHaveLength(5);
 });
-test('all five tabs select supervisor APIs and Chat keeps its composer mounted', async () => {
+test.each(fleet.supervisors)('$label tabs select supervisor APIs and Chat keeps its composer mounted', async selected => {
   vi.mocked(readSupervisorPane).mockImplementation(async (_id, pane, _signal, cursor) => ({ items: [{ id: 'record', body: `${pane} ${cursor ?? 'first'} record` }], next_cursor: cursor ? null : 'next' }));
-  const selected = fleet.supervisors[0]!;
   show(<SupervisorTabs selected={selected} full><textarea aria-label="Owner chat" defaultValue="Retained draft" /></SupervisorTabs>);
-  expect(screen.getAllByRole('tab')).toHaveLength(5);
-  for (const pane of ['Inbox', 'Actions', 'Notes']) {
+  expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Chat', 'Inbox', 'Terminal', 'Notes']);
+  for (const pane of ['Inbox', 'Notes']) {
     fireEvent.click(screen.getByRole('tab', { name: pane }));
     expect(await screen.findByText(`${pane.toLowerCase()} first record`)).toBeInTheDocument();
     expect(readSupervisorPane).toHaveBeenCalledWith(selected.id, pane.toLowerCase(), expect.any(AbortSignal), undefined);
@@ -53,6 +52,25 @@ test('unavailable pane and absent session remain explicit', async () => {
   expect(screen.getByText('No live supervisor session.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Inbox unavailable.'));
+});
+
+test.each(fleet.supervisors)('$label old Actions link opens Chat without fetching a pane', selected => {
+  vi.mocked(readSupervisorPane).mockClear();
+  const scope = selected.project_id ? `project:${selected.project_id}` : 'global';
+  show(<SupervisorTabs selected={selected} full><p>Default conversation</p></SupervisorTabs>, `/supervisor?supervisor=${encodeURIComponent(scope)}&tab=actions#supervisor-panel-Actions`);
+  expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tabpanel', { name: 'Chat' })).toHaveTextContent('Default conversation');
+  expect(screen.queryByRole('tab', { name: 'Actions' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Actions' })).not.toBeInTheDocument();
+  expect(readSupervisorPane).not.toHaveBeenCalled();
+});
+test('keyboard navigation moves directly between Terminal and Notes', () => {
+  show(<SupervisorTabs selected={{ ...fleet.supervisors[0]!, session_id: null }} full><p>Chat</p></SupervisorTabs>);
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Terminal' }), { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: 'Notes' })).toHaveFocus();
+  expect(screen.getByRole('tab', { name: 'Notes' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Notes' }), { key: 'ArrowLeft' });
+  expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveFocus();
 });
 
 test.each(fleet.supervisors)('$label notes render markdown from the selected supervisor', async selected => {
