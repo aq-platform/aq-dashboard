@@ -1,3 +1,4 @@
+import axe from "axe-core";
 import { createRef } from "react";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { RunValues, valueSteps } from "./RunValues";
 import { adaptScopedGraph } from "../../api/adapters/scopedPlaybookGraph";
 import type { ScopedStep } from "../../api/adapters/scopedPlaybookGraph";
 import { GraphCanvas } from "./WorkflowGraph";
+import { ScopedWorkflow } from "./ScopedWorkflow";
 
 function renderInspector(step: ScopedStep) {
   const onNavigate = vi.fn();
@@ -70,7 +72,7 @@ describe("scoped step inspector", () => {
   it("shows join chain position and navigates to the writer", () => {
     const { onNavigate } = renderInspector(graph.steps.find(step => step.kind === "join")!);
     expect(screen.getByText(/Step 2 of 3 branching on the answer to Publish/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "invoke", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "invoke" }));
     expect(onNavigate).toHaveBeenCalledWith("invoke");
   });
   it("keeps long input and outcome lists complete", () => {
@@ -96,19 +98,34 @@ describe("scoped step inspector", () => {
   it("selects a value and highlights precisely its writer and readers in the graph", () => {
     const adapted = adaptScopedGraph(graph, graph.artifact).graph!;
     const { container } = render(<GraphCanvas graph={adapted} start="invoke" vertical={false} />);
-    fireEvent.click(screen.getByRole("button", { name: "draft", exact: true }));
-    expect(screen.getByRole("button", { name: "draft", exact: true })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "draft" }));
+    expect(screen.getByRole("button", { name: "draft" })).toHaveAttribute("aria-pressed", "true");
     const highlighted = [...container.querySelectorAll('[data-value-related="true"]')].map(card => card.closest("[data-id]")?.getAttribute("data-id")).sort();
     expect(highlighted).toEqual(["call", "invoke", "join"]);
-    fireEvent.click(screen.getByRole("button", { name: "draft", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "draft" }));
     expect(container.querySelectorAll('[data-value-related="true"]')).toHaveLength(0);
+  });
+  it("connects the scoped library graph to the inspector and value selection", () => {
+    const { container } = render(<ScopedWorkflow graph={graph} />);
+    fireEvent.click(screen.getByRole("button", { name: "call Inspect call" }));
+    const inspector = screen.getByRole("complementary", { name: "Step details" });
+    expect(missingDetailKeys(graph.steps.find(step => step.kind === "call")!.detail, inspector)).toEqual([]);
+    expect(inspector.querySelector("details")).toBeNull();
+    expect(within(inspector).getByRole("heading", { name: "Inspect call" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "draft" }));
+    expect([...container.querySelectorAll('[data-value-related="true"]')].map(node => node.getAttribute("data-step-id")).sort()).toEqual(["call", "invoke", "join"]);
+    fireEvent.click(screen.getByRole("button", { name: "draft" }));
+    expect(container.querySelectorAll('[data-value-related="true"]')).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Close step details" }));
+    expect(screen.queryByRole("complementary", { name: "Step details" })).toBeNull();
+    expect(screen.getByRole("button", { name: "call Inspect call" })).toHaveFocus();
   });
   it("includes all writers, reader paths and shapes in the values table", () => {
     const onSelect = vi.fn();
     render(<RunValues values={graph.values} selected={null} onSelect={onSelect} onNavigate={vi.fn()} />);
     const table = screen.getByRole("table");
     for (const value of graph.values) {
-      const row = within(table).getByRole("button", { name: value.name, exact: true }).closest("tr")!;
+      const row = within(table).getByRole("button", { name: value.name }).closest("tr")!;
       for (const leaf of leaves(value)) expect(row.textContent).toContain(leaf);
       expect([...valueSteps(value)]).toEqual([...new Set([...value.written_by, ...value.read_by.map(reader => reader.step_id)])]);
     }
@@ -118,9 +135,6 @@ describe("scoped step inspector", () => {
 // axe runs structural WCAG checks in jsdom. Browser coverage below additionally
 // checks contrast and reflow; jsdom cannot measure either.
 it("has no structural WCAG A/AA violations across all kind renderers and values", async () => {
-  const { createRequire } = await import("node:module");
-  const require = createRequire(import.meta.url);
-  const axe = createRequire(require.resolve("@axe-core/playwright"))("axe-core") as typeof import("axe-core");
   for (const step of graph.steps) {
     const { container, unmount } = render(<main><h1>Playbook fixture</h1><ScopedStepInspector step={step} values={graph.values} chains={graph.chains} headingRef={createRef()} onNavigate={vi.fn()} onClose={vi.fn()} /><RunValues values={graph.values} selected={null} onSelect={vi.fn()} onNavigate={vi.fn()} /></main>);
     const results = await axe.run(container, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }, rules: { "color-contrast": { enabled: false } } });

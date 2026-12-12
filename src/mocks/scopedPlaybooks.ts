@@ -18,9 +18,12 @@ export const scopedFixtures: ScopedPlaybook[] = [
   node("project-child", "Project child", { scope: { kind: "project", project_id: "p1" }, parent_id: "project-policy", differing_cases: 1 }),
   node("second-project", "Second project policy", { scope: { kind: "project", project_id: "p2" } }),
 ];
-function step(id: string, kind: ScopedStep["kind"], title: string, to: string | null): ScopedStep {
-  return { id, kind, title, raw: { id, kind }, exits: [{ label: to ? "no_match" : "completed", when: null, to, ends_run: !to }],
-    error_exit: null, source: { line: 1, text: title }, reference: { summary_markdown: `${title} reference`, url: "" }, detail: kind === "join" ? { members: [], mode: "any", accepted_outcomes: [], deadline_ms: null, remaining: [], bind: null } : { outcome: "completed", output: { text: "receipt", refs: [], names: [] } } };
+function step(id: string, kind: "join" | "return", title: string, to: string | null): ScopedStep {
+  const common = { id, title, raw: { id, kind }, exits: [{ label: to ? "no_match" : "completed", when: to ? "No accepted outcome" : "Step completes", to, ends_run: !to }],
+    error_exit: null, source: { line: 1, text: title }, reference: { summary_markdown: `${title} reference`, url: "" } };
+  return kind === "join"
+    ? { ...common, kind, detail: { members: [], mode: "any", accepted_outcomes: [], deadline_ms: null, remaining: "cancel", bind: null } }
+    : { ...common, kind, detail: { outcome: "completed", output: { text: "receipt", refs: [], names: [] } } };
 }
 export function scopedFixtureGraph(id: string): ScopedGraph {
   const child = id === "review" || id === "project-child";
