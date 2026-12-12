@@ -18,6 +18,10 @@ import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { useMediaQuery } from "../../components/useMediaQuery";
 import { humanize } from "./RunTimeline";
 import { PlaybookDescription } from "./PlaybookDescription";
+import { adaptScopedGraph } from "../../api/adapters/scopedPlaybookGraph";
+import { scopedPlaybooks } from "./scopedPlaybooks";
+import { ScopedStepInspector } from "./ScopedStepInspector";
+import { RunValues, valueSteps } from "./RunValues";
 import { StepInspector } from "./StepInspector";
 import styles from "./WorkflowGraph.module.css";
 
@@ -33,15 +37,15 @@ const kinds = {
 const height = 76;
 const minZoom = 0.08;
 const graphLabels = { "node.a11yDescription.default": "Press Enter or Space to inspect this step." };
-type StepNode = Node<{ step: GraphStep; isStart: boolean; vertical: boolean }, "step">;
+type StepNode = Node<{ step: GraphStep; isStart: boolean; vertical: boolean; valueRelated?: boolean }, "step">;
 type PathEdge = Edge<{ path: string; labelX: number; labelY: number }, "path">;
 
-function StepCard({ data: { step, isStart, vertical } }: NodeProps<StepNode>) {
+function StepCard({ data: { step, isStart, vertical, valueRelated } }: NodeProps<StepNode>) {
   const { label, icon: Icon } = kinds[step.kind];
-  return <div className={styles.card} data-kind={step.kind} data-start={isStart}>
+  return <div className={styles.card} data-kind={step.kind} data-start={isStart} data-value-related={valueRelated}>
     <Handle className={styles.port} type="target" position={vertical ? Position.Top : Position.Left} />
     <span className={styles.kind}><Icon size={14} aria-hidden />{label}{isStart && <span className={styles.start}><Play size={11} aria-hidden />Start</span>}</span>
-    <strong title={step.id}>{humanize(step.id)}</strong>
+    <strong title={step.id}>{step.scoped?.title ?? humanize(step.id)}</strong>
     <Handle className={styles.port} type="source" position={vertical ? Position.Bottom : Position.Right} />
   </div>;
 }
@@ -82,7 +86,7 @@ function transitionLabel(labels: string[]) {
 
 function layout(graph: DefinitionGraph, start: string, vertical: boolean) {
   const width = vertical ? 164 : 174;
-  const order = reachableSteps(graph, start);
+  const order = graph.values ? new Set(graph.steps.keys()) : reachableSteps(graph, start);
   const diagram = new dagre.graphlib.Graph({ multigraph: true });
   diagram.setGraph({ rankdir: vertical ? "TB" : "LR", ranksep: vertical ? 48 : 46, nodesep: 28, edgesep: 20 });
   // Graphlib stores node names as object keys. Prefix IDs to keep names such as "__proto__" ordinary.
@@ -130,8 +134,10 @@ function layout(graph: DefinitionGraph, start: string, vertical: boolean) {
   return { nodes, edges, reachable: order, bounds: { x: 0, y: 0, width: bounds.width!, height: bounds.height! } };
 }
 
-function GraphCanvas({ graph, start, vertical }: { graph: DefinitionGraph; start: string; vertical: boolean }) {
+export function GraphCanvas({ graph, start, vertical }: { graph: DefinitionGraph; start: string; vertical: boolean }) {
   const [stepId, setStep] = useState<string | null>(null);
+  const [valueName, setValueName] = useState<string | null>(null);
+  const related = useMemo(() => valueSteps(graph.values?.find(value => value.name === valueName)), [graph.values, valueName]);
   const flow = useRef<ReactFlowInstance<StepNode, PathEdge>>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const canvasSize = useRef({ width: 0, height: 0 });
@@ -141,8 +147,8 @@ function GraphCanvas({ graph, start, vertical }: { graph: DefinitionGraph; start
   const { nodes, edges, reachable, bounds } = useMemo(() => layout(graph, start, vertical), [graph, start, vertical]);
   const selectedNodes = useMemo(() => nodes.map(node => {
     const selected = node.id === stepId;
-    return { ...node, selected, domAttributes: { "aria-pressed": selected } };
-  }), [nodes, stepId]);
+    return { ...node, selected, data: { ...node.data, valueRelated: related.has(node.id) }, domAttributes: { "aria-pressed": selected } };
+  }), [nodes, stepId, related]);
   const step = stepId === null ? undefined : graph.steps.get(stepId);
   const open = Boolean(step);
   const fit = useCallback(() => {
@@ -192,6 +198,7 @@ function GraphCanvas({ graph, start, vertical }: { graph: DefinitionGraph; start
     }
   }
   return <div className={styles.graphContainer}>
+    <div className={styles.graphWorkspace} data-scoped={Boolean(graph.values)}>
     <div className={styles.graphLayout} data-inspecting={open}>
       <div className={styles.frame} role="region" aria-label="Workflow diagram" aria-describedby={hintId}>
         <div className={styles.toolbar}>
@@ -222,7 +229,9 @@ function GraphCanvas({ graph, start, vertical }: { graph: DefinitionGraph; start
           </ReactFlow>
         </div>
       </div>
-      {step && <StepInspector step={step} kind={kinds[step.kind].label} reachable={reachable} headingRef={heading} onClose={closeStep} onNavigate={goTo} />}
+      {step?.scoped ? <ScopedStepInspector step={step.scoped} values={graph.values ?? []} chains={graph.chains ?? []} onNavigate={goTo} onClose={closeStep} headingRef={heading} /> : step && <StepInspector step={step} kind={kinds[step.kind].label} reachable={reachable} headingRef={heading} onClose={closeStep} onNavigate={goTo} />}
+    </div>
+    {graph.values && <RunValues values={graph.values} selected={valueName} onSelect={setValueName} onNavigate={goTo} />}
     </div>
   </div>;
 }
@@ -262,7 +271,7 @@ function useDefinitionGraph(artifact: string, namespace: Namespace) {
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ project_id: namespace.projectId });
       const raw = await apiGet<unknown>(`/api/playbooks/inspection/definitions/${encodeURIComponent(artifact)}/graph?${params}`, signal);
-      return adaptDefinitionGraph(raw, artifact, namespace);
+      return scopedPlaybooks ? adaptScopedGraph(raw, artifact) : adaptDefinitionGraph(raw, artifact, namespace);
     },
   });
   return { capability, query };

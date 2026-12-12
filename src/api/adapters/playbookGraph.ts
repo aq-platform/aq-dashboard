@@ -1,3 +1,4 @@
+import type { ScopedStep, Value, Chain } from "./scopedPlaybookGraph";
 import { ContractError, isRecord, nullable, sameFields } from "./contract";
 import type { Namespace } from "./playbooks";
 
@@ -8,9 +9,10 @@ export type StepFact = { label: string; value: string };
 export type StepUse = { producer: string; consumer: string; paths: string[]; purpose?: string };
 export type GraphStep = {
   id: string; kind: StepKind; target: string | null; transitions: Transition[]; facts: StepFact[];
+  scoped?: ScopedStep;
   inspection?: { summary?: string; uses: StepUse[] };
 };
-export type DefinitionGraph = { entries: Map<string, string>; steps: Map<string, GraphStep> };
+export type DefinitionGraph = { entries: Map<string, string>; steps: Map<string, GraphStep>; values?: Value[]; chains?: Chain[] };
 export type DefinitionInspection = { graph: DefinitionGraph | null; descriptionMarkdown: string | null };
 
 const stepKinds = new Set<string>(["invoke", "decide", "wait", "for_each", "call", "join", "return"]);
