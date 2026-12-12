@@ -5,6 +5,7 @@ import { useSession } from '../../app/session';
 import { queryKey } from '../../api/queryKeys';
 import { readSupervisorPane, type SupervisorPane, type SupervisorPaneItem } from '../../api/supervisorPanes';
 import type { SupervisorControl } from '../../api/supervisors';
+import { SupervisorMarkdown } from './SupervisorMarkdown';
 import styles from './SupervisorViews.module.css';
 import { SupervisorInboxRow } from './SupervisorInboxRow';
 const InteractiveTerminal = lazy(async () => ({ default: (await import('../agents/InteractiveTerminal')).InteractiveTerminal }));
@@ -18,7 +19,9 @@ function PaneItem({ item, pane }: { item: SupervisorPaneItem; pane: SupervisorPa
   if (pane === 'inbox') return <SupervisorInboxRow item={item} />;
   const title = pane === 'actions' ? text(item, 'command', 'kind', 'action') : text(item, 'subject', 'title');
   const body = text(item, 'body', 'content', 'text', 'summary');
-  return <li>{title && <strong>{title}</strong>}{body && <p>{body}</p>}
+  return <li>{title && <strong>{title}</strong>}{body && (pane === 'notes'
+    ? <div className={styles.noteBody}><SupervisorMarkdown source={body} /></div>
+    : <p>{body}</p>)}
     {text(item, 'decision', 'status') && <p>{text(item, 'decision', 'status')}</p>}
     {typeof item.created_at_ms === 'number' && Number.isSafeInteger(item.created_at_ms) && Math.abs(item.created_at_ms) <= 8640000000000000 && <time dateTime={new Date(item.created_at_ms).toISOString()}>{new Date(item.created_at_ms).toLocaleString()}</time>}
     {!title && !body && <p>Record details unavailable.</p>}
