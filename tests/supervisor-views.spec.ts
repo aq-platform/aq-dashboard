@@ -17,7 +17,7 @@ async function fixture(page: Page) {
       if (url.pathname === '/api/human/conversations/global') return json(discovery);
       if (url.pathname === `/api/human/conversations/${discovery.conversation.id}/messages`) return json({ contract: discovery.contract, conversation: discovery.conversation, runtime: discovery.runtime, direction: 'backward', through_cursor: '0', items: [], has_more: false, next_cursor: null });
       if (/\/api\/supervisors\/[^/]+\/terminal\/connect$/.test(url.pathname)) return json({ generation: 1 });
-      if (/\/api\/supervisors\/[^/]+\/(inbox|actions|notes)$/.test(url.pathname)) return json({ items: [{ id: 'fixture-record', subject: '[Fixture] Supervisor observation', body: '[Fixture] A retained record from the selected supervisor.' }] });
+      if (/\/api\/supervisors\/[^/]+\/(inbox|notes)$/.test(url.pathname)) return json({ items: [{ id: 'fixture-record', subject: '[Fixture] Supervisor observation', body: '[Fixture] A retained record from the selected supervisor.' }] });
       const response = await inner(input, init);
       if (url.pathname !== '/api/v1/bootstrap') return response;
       const body = await response.json();
@@ -42,10 +42,11 @@ for (const width of [1440, 390, 320]) {
     await page.getByRole('link', { name: 'Global supervisor', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Chat', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'Global supervisor', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Actions', exact: true })).toHaveCount(0);
     await page.screenshot({ path: `/tmp/aq-supervisor-chat-${width}.png` });
     const composer = page.getByRole('textbox', { name: 'Message the global supervisor' });
     await composer.fill('[Fixture] Retained owner draft');
-    for (const tab of ['Inbox', 'Actions', 'Notes']) {
+    for (const tab of ['Inbox', 'Notes']) {
       await page.getByRole('tab', { name: tab, exact: true }).click();
       await expect(page.getByText('[Fixture] A retained record from the selected supervisor.')).toBeVisible();
     }

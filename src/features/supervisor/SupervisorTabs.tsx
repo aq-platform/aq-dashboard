@@ -7,14 +7,14 @@ import { readSupervisorPane, type SupervisorPane, type SupervisorPaneItem } from
 import type { SupervisorControl } from '../../api/supervisors';
 import styles from './SupervisorViews.module.css';
 const InteractiveTerminal = lazy(async () => ({ default: (await import('../agents/InteractiveTerminal')).InteractiveTerminal }));
-const tabs = ['Chat', 'Inbox', 'Terminal', 'Actions', 'Notes'] as const;
+const tabs = ['Chat', 'Inbox', 'Terminal', 'Notes'] as const;
 type Tab = typeof tabs[number];
 function text(item: SupervisorPaneItem, ...keys: string[]) {
   for (const key of keys) if (typeof item[key] === 'string') return item[key] as string;
   return undefined;
 }
-function PaneItem({ item, pane }: { item: SupervisorPaneItem; pane: SupervisorPane }) {
-  const title = pane === 'actions' ? text(item, 'command', 'kind', 'action') : text(item, 'subject', 'title');
+function PaneItem({ item }: { item: SupervisorPaneItem }) {
+  const title = text(item, 'subject', 'title');
   const body = text(item, 'body', 'content', 'text', 'summary');
   return <li>{title && <strong>{title}</strong>}{body && <p>{body}</p>}
     {text(item, 'decision', 'status') && <p>{text(item, 'decision', 'status')}</p>}
@@ -28,7 +28,7 @@ function Records({ id, pane }: { id: string; pane: SupervisorPane }) {
   const page = useQuery({ queryKey: queryKey(queryContext, 'supervisor-pane', { id, pane, cursor }),
     queryFn: ({ signal }) => readSupervisorPane(id, pane, signal, cursor), retry: false, refetchInterval: 5000 });
   return <>{page.isPending ? <p role="status">Loading {pane}…</p> : page.isError ? <p role="alert">{pane[0]!.toUpperCase() + pane.slice(1)} unavailable. <button onClick={() => void page.refetch()}>Retry</button></p>
-    : <><ul>{page.data.items.map((item, index) => <PaneItem key={text(item, 'id', 'message_id', 'action_id', 'note_id') ?? index} item={item} pane={pane} />)}</ul>
+    : <><ul>{page.data.items.map((item, index) => <PaneItem key={text(item, 'id', 'message_id', 'note_id') ?? index} item={item} />)}</ul>
       {!page.data.items.length && <p>No {pane}.</p>}
       {cursor && <button onClick={() => setCursor(undefined)}>First page</button>}
       {page.data.next_cursor && <button onClick={() => setCursor(page.data.next_cursor!)}>Next page</button>}</>}
