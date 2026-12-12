@@ -24,7 +24,7 @@ beforeEach(() => {
   mock.get.mockReset().mockImplementation(async (path: string) => {
     if (path === "/api/settings/providers") return { revision: "1", available_revision: "a".repeat(64), providers: ["openai", "google"], available: [{ id: "google", name: "Google", accounts: [], credential_status: "not_configured" }] };
     if (path === "/api/settings/swarm") return structuredClone(saved);
-    if (path === "/api/human/provider-accounts") return { schema_version: 1, contract: "human-provider-accounts-1", source: "startup_configuration", server_time_ms: 0, revision: 1, accounts: [] };
+    if (path === "/api/human/provider-accounts") return { schema_version: 1, contract: "human-provider-accounts-1", source: "startup_configuration", server_time_ms: 1, revision: 1, accounts: [] };
     throw new Error(`Unexpected read: ${path}`);
   });
   mock.send.mockReset().mockImplementation(async (_method: string, path: string, request: UpdateSwarmLimits) => {
