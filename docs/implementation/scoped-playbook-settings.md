@@ -24,5 +24,29 @@ must confirm the event wire names along with the Settings transport.
 Visual reference: Settings uses the shared product design (no selected Settings
 PNG), existing shell/panels/tokens, and responsive form columns. Delivered subset:
 project assignment/delivery controls and global defaults. Desktop/phone visual
-acceptance remains unverified here because this sandbox has no browser. No
+acceptance remains unverified here; no browser review was performed. No
 Playbooks editor or server implementation is included in D4.
+
+Verification against the integrated tree (2026-12-12):
+
+- The retained D4 delivery consists of this document, the Settings API adapter,
+  component/styles/tests, Settings integration, and mock adapter/registration:
+  eight files relative to supplied main `f5019174`. The existing scoped library,
+  description editing, and compile/version handlers remain registered.
+- `pnpm typecheck`: passed (app, node, and test configurations).
+- `VITE_SCOPED_PLAYBOOKS=true pnpm test src/features/settings/ScopedPlaybookSettings.test.tsx`:
+  6 passed, 1 flag-off test skipped. Covers scoped choices, assignment keys,
+  informational event warnings, required-check round trips, scoped navigation,
+  global defaults/limits, draft retention, and save refusal.
+- `pnpm test src/features/settings/ScopedPlaybookSettings.test.tsx src/features/settings/RoutingPolicyEditor.test.tsx`:
+  25 passed, 6 flag-on tests skipped.
+- `pnpm test src/features/playbooks/ScopedLibrary.test.tsx src/features/playbooks/ScopedEditing.test.tsx --maxWorkers=1`:
+  23 passed with the default build flag.
+- `pnpm exec vite build --outDir /tmp/aq-playbooks-build-off` and
+  `VITE_SCOPED_PLAYBOOKS=true pnpm exec vite build --outDir /tmp/aq-playbooks-build-on`:
+  both passed. `node scripts/check-bundle.mjs /tmp/aq-playbooks-build-off` and
+  `node scripts/check-bundle.mjs /tmp/aq-playbooks-build-on`: both passed.
+
+Build artifacts and dependency caches are under `/tmp`. The Git-dependent
+bundle provenance manifest was not generated because this sandbox has no Git
+metadata. Browser/live-server qualification remains outside this mock increment.
