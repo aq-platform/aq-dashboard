@@ -55,7 +55,7 @@ test("direct child URL loads the child; header has five linked lists and tabs", 
     const term = screen.getByText(label, { selector: "dt" });
     expect(within(term.nextElementSibling as HTMLElement).getAllByRole("link").length).toBeGreaterThan(0);
   }
-  expect(screen.getByRole("link", { name: "Recovery · review" })).toHaveAttribute("href", "/playbooks?playbook=recovery");
+  expect(screen.getByRole("link", { name: "Recovery · review" })).toHaveAttribute("href", "/playbooks?playbook=recovery&step=review");
   for (const name of ["Workflow", "Description", "Compile", "Versions"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
   screen.getByRole("tab", { name: "Workflow" }).focus();
   await userEvent.keyboard("{ArrowRight}");

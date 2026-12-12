@@ -61,3 +61,6 @@
 .versions time { color:var(--color-text-secondary); }
 .versions > li > p { margin-block:var(--space-2); }
 .savedVersion > button { margin-block-end:var(--space-3); }
+
+.callTrail { margin-block:var(--space-3);overflow-wrap:anywhere; }
+.callTrail a { display:inline-block;min-block-size:44px;align-content:center;color:var(--color-accent); }

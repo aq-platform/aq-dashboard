@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dagre from "@dagrejs/dagre";
-import type { ScopedGraph } from "./scopedContracts";
+import type { ScopedGraph, ScopedStep } from "./scopedContracts";
 import { ScopedStepInspector } from "./ScopedStepInspector";
 import { RunValues, valueSteps } from "./RunValues";
 import styles from "./ScopedLibrary.module.css";
 
-export function ScopedWorkflow({ graph, initialStep, historical = false }: { graph: ScopedGraph; initialStep?: string; historical?: boolean }) {
+export function ScopedWorkflow({ graph, initialStep, historical = false, onFollowCall }: { graph: ScopedGraph; initialStep?: string; historical?: boolean; onFollowCall?: (step: Extract<ScopedStep, { kind: "call" }>) => void }) {
   const [selected, setSelected] = useState(initialStep);
   const [valueName, setValueName] = useState<string | null>(null);
   const linkedStep = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (selected) heading.current?.focus(); }, [selected]);
-  useEffect(() => { linkedStep.current?.focus(); }, [initialStep]);
+  // Keep the graph node under the pointer between the two clicks of a double-click.
+  useEffect(() => { if (selected) heading.current?.focus({ preventScroll: true }); }, [selected]);
+  useEffect(() => {
+    linkedStep.current?.focus();
+    linkedStep.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [initialStep]);
   const related = valueSteps(graph.values.find(value => value.name === valueName));
   function navigate(id: string) {
     setSelected(id);
@@ -66,7 +70,9 @@ export function ScopedWorkflow({ graph, initialStep, historical = false }: { gra
         </svg>
         {graph.steps.map(node => {
           const position = layout.node(`step:${node.id}`);
-          return <button key={node.id} ref={node.id === initialStep ? linkedStep : undefined} className={styles.graphNode} data-step-id={node.id} data-value-related={related.has(node.id)} style={{ left: position.x - 110, top: position.y - 40 }} aria-label={`${node.kind} ${node.title}`} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}>
+          return <button key={node.id} ref={node.id === initialStep ? linkedStep : undefined} className={styles.graphNode} data-step-id={node.id} data-value-related={related.has(node.id)} style={{ left: position.x - 110, top: position.y - 40 }} aria-label={`${node.kind} ${node.title}`} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}
+            onDoubleClick={() => { if (node.kind === "call") onFollowCall?.(node); }}
+            onKeyDown={event => { if (event.key === "Enter" && node.kind === "call" && onFollowCall) { event.preventDefault(); onFollowCall(node); } }}>
             <small>{node.kind}</small>{" "}<strong>{node.title}</strong>
           </button>;
         })}
@@ -74,7 +80,7 @@ export function ScopedWorkflow({ graph, initialStep, historical = false }: { gra
     </div>}
     {graph.chains.length > 0 && <ul aria-label="Workflow chains">{graph.chains.map((chain, i) => <li key={i}>{chain.label} ({chain.member}): {chain.steps.join(", ")}</li>)}</ul>}
     {step && <section aria-label="Step details" className={styles.stepDetail}>
-      <ScopedStepInspector step={step} values={graph.values} chains={graph.chains} headingRef={heading} onNavigate={navigate} onClose={close} />
+      <ScopedStepInspector step={step} values={graph.values} chains={graph.chains} headingRef={heading} onNavigate={navigate} onClose={close} onFollowCall={onFollowCall} />
     </section>}
     </div>
     <RunValues values={graph.values} selected={valueName} onSelect={setValueName} onNavigate={navigate} />
