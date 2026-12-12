@@ -21,5 +21,14 @@
 .status[data-dropdown] .providerGrid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .status[data-dropdown] .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 767px) {
-  .providerGrid, .status[data-dropdown] .row { grid-template-columns: minmax(0, 1fr); }
+  .status[data-dropdown] .row { grid-template-columns: minmax(0, 1fr); }
+}
+/* Keep the Agents header one provider row tall, including when new providers
+   arrive or the supervisor narrows the canvas. Keyboard focus scrolls each
+   slider into view on phones; the dropdown keeps its roomier stacked rows. */
+.status[data-compact] .providerGrid {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(100%, 300px), 1fr);
+  overflow-x: auto;
 }

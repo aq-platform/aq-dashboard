@@ -14,7 +14,7 @@ import styles from "./ProviderLimits.module.css";
 type Drafts = Record<string, number | null>;
 type Membership = { configuredProviders?: string[]; addedProviders?: string[]; usageProviders: string[] };
 type LimitError = NonNullable<ReturnType<typeof useLimitDrafts>["error"]>;
-type Props = { providers?: string[]; renderProvider?: (provider: string) => ReactNode };
+type Props = { compact?: boolean; providers?: string[]; renderProvider?: (provider: string) => ReactNode };
 export const canonicalProvider = (provider: string) => provider === "codex" ? "openai" : provider === "claude" ? "anthropic" : provider;
 
 function useProviderMembership(): Membership {
@@ -101,15 +101,15 @@ function ReadNotice({ draft }: { draft: DraftState }) {
     {config && config.provider_limits === undefined && <span role="alert">Provider limits are unavailable on this server.</span>}
   </>;
 }
-function Limits({ renderProvider, providers = [] }: Props) {
+function Limits({ compact, renderProvider, providers = [] }: Props) {
   const membership = useProviderMembership();
   const draft = useLimitDrafts();
   const { config, pending } = draft;
   const { addedProviders } = membership;
   const names = new Set([...providers, ...(config ? providerNames(config, membership) : membership.usageProviders)]);
-  return <section className={styles.status} data-dropdown={renderProvider ? "true" : undefined} aria-label={renderProvider ? "Provider agent limits" : "Swarm status"}>
+  return <section className={styles.status} data-compact={compact || undefined} data-dropdown={renderProvider ? "true" : undefined} aria-label={renderProvider ? "Provider agent limits" : "Swarm status"}>
     <ReadNotice draft={draft} />
-    <div className={styles.providerGrid}>
+    <div className={styles.providerGrid} onFocus={compact ? event => event.target.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}>
       {[...names].map(provider => <div key={provider} className={styles.row}>{config?.provider_limits && <ProviderSlider provider={provider} config={config} membership={membership} draft={draft} />}{renderProvider?.(provider)}</div>)}
     </div>
     {addedProviders?.length === 0 && <span>No providers added. Add a provider in Settings to allow new agents.</span>}

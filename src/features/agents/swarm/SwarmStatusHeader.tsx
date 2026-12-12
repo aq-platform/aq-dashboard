@@ -1,5 +1,5 @@
 import { ProviderLimits } from "../../../components/ProviderLimits/ProviderLimits";
 
 export function SwarmStatusHeader() {
-  return <ProviderLimits />;
+  return <ProviderLimits compact />;
 }

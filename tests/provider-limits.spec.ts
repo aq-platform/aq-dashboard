@@ -31,6 +31,11 @@ for (const width of [320, 390, 1440]) {
     const status = page.getByRole("region", { name: "Swarm status" });
     await expect(status).toBeVisible();
     await expect(status.getByRole("slider", { name: "google concurrent agents" })).toBeVisible();
+    // Membership-only providers must not add rows above the fitted swarm tree.
+    const sliderTops = await status.getByRole("slider").evaluateAll(sliders => sliders.map(slider => slider.getBoundingClientRect().top));
+    expect(Math.max(...sliderTops) - Math.min(...sliderTops)).toBeLessThan(1);
+    await status.getByRole("slider", { name: "google concurrent agents" }).focus();
+    await expect(status.getByRole("slider", { name: "google concurrent agents" })).toBeInViewport({ ratio: 1 });
     const summary = page.getByRole("banner").locator("summary");
     await summary.focus();
     await summary.press("Enter");
