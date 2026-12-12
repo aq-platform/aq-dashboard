@@ -5,7 +5,7 @@ import { useScope } from "../../app/scope";
 import { useProjects } from "../../app/useProjects";
 import { Panel } from "../../components/layout/Workspace";
 import { nextTab } from "../../components/nextTab";
-import type { PlaybookNode, ScopedPlaybook, ScopedGraph, ScopedCompileRecord } from "./scopedContracts";
+import type { PlaybookNode, ScopedPlaybook, ScopedGraph, ScopedStep, ScopedCompileRecord } from "./scopedContracts";
 import { ScopedReadState, useScopedCompileAction, useScopedRead } from "./scopedData";
 import { ScopedCompile } from "./ScopedCompile";
 import { ScopedTree } from "./ScopedTree";
@@ -13,6 +13,7 @@ import { ScopedVersions } from "./ScopedVersions";
 import { ScopedWorkflow } from "./ScopedWorkflow";
 import { ScopedDescription } from "./ScopedDescription";
 import { AddPlaybook, DeletePlaybook } from "./ScopedActions";
+import { CallTrail, readCallTrail, withCallTrail } from "./scopedCallTrail";
 import styles from "./ScopedLibrary.module.css";
 
 function FactList({ title, items }: { title: string; items: ReactNode[] }) {
@@ -24,6 +25,7 @@ type Tab = typeof tabs[number];
 function playbookSelection(search: URLSearchParams, id?: string, step?: string) {
   const next = new URLSearchParams(search);
   next.delete("playbookTab");
+  next.delete("callTrail");
   if (id) next.set("playbook", id);
   else next.delete("playbook");
   if (step) next.set("step", step);
@@ -35,6 +37,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
   const [search, setSearch] = useSearchParams();
   const tab = tabs.find(name => search.get("playbookTab") === name.toLowerCase()) ?? "Workflow";
   const step = search.get("step") ?? undefined;
+  const trail = readCallTrail(search);
   const path = `/${encodeURIComponent(id)}`;
   const playbook = useScopedRead<ScopedPlaybook>(path);
   const data = playbook.data;
@@ -42,7 +45,20 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
   const compiles = useScopedRead<{ items: ScopedCompileRecord[] }>(`${path}/compiles`,
     data?.parent_id === null && (tab === "Compile" || tab === "Versions"));
   const action = useScopedCompileAction(path);
-  function link(id: string, step?: string) { return `?${playbookSelection(search, id, step)}`; }
+  function callSelection(target: string, step?: string) {
+    const next = playbookSelection(search, target, step);
+    // Calls may cross project scopes; show the destination in the authorized tree.
+    if (!nodes.some(node => node.id === target)) next.delete("scope");
+    return next;
+  }
+  function link(id: string, step?: string) { return `?${callSelection(id, step)}`; }
+  function followCall(call: Extract<ScopedStep, { kind: "call" }>) {
+    if (!data) return;
+    const caller = withCallTrail(playbookSelection(search, id, call.id), trail);
+    const destination = withCallTrail(callSelection(call.detail.playbook_id), [...trail, { playbook: id, name: data.name, step: call.id, title: call.title }]);
+    setSearch(caller, { replace: true });
+    setSearch(destination);
+  }
   function setTab(next: Tab) {
     if (next === tab) return;
     setSearch(previous => {
@@ -55,7 +71,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
   if (!data || playbook.isError) return <ScopedReadState query={playbook} label="playbook" />;
 
   function content(data: ScopedPlaybook) {
-    if (tab === "Workflow") return graph.data && !graph.isError ? <ScopedWorkflow key={step} graph={graph.data} initialStep={step} /> : <ScopedReadState query={graph} label="compiled workflow" />;
+    if (tab === "Workflow") return graph.data && !graph.isError ? <><CallTrail trail={trail} name={data.name} link={(hop, index, step) => `?${withCallTrail(callSelection(hop.playbook, step), trail.slice(0, index))}`} /><ScopedWorkflow key={`${step}:${search.get("callTrail")}`} graph={graph.data} initialStep={step} onFollowCall={followCall} /></> : <ScopedReadState query={graph} label="compiled workflow" />;
     if (tab === "Description") {
       const parent = data.parent_id ? playbookSelection(search, data.parent_id) : null;
       parent?.set("playbookTab", "description");
@@ -83,7 +99,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
         <FactList title="Reacts to" items={data.reacts_to.map(event => <a href={`#event-${encodeURIComponent(event)}`}>{event}</a>)} />
         <FactList title="Takes" items={Object.entries(data.entries).map(([name, entry]) => <a href={`#entry-${encodeURIComponent(name)}`}>{name}: {JSON.stringify(entry.takes)}</a>)} />
         <FactList title="Ends with" items={Object.entries(data.entries).flatMap(([name, entry]) => Object.entries(entry.ends_with).map(([outcome, shape]) => <a href={`#outcome-${encodeURIComponent(name)}-${encodeURIComponent(outcome)}`}>{name} → {outcome}: {JSON.stringify(shape)}</a>))} />
-        <FactList title="Called by" items={data.called_by.map(caller => <Link to={link(caller.playbook_id)}>{caller.playbook_name} · {caller.step_id}</Link>)} />
+        <FactList title="Called by" items={data.called_by.map(caller => <Link to={link(caller.playbook_id, caller.step_id)}>{caller.playbook_name} · {caller.step_id}</Link>)} />
       </dl>
     </header>
     <div role="tablist" aria-label="Selected playbook" className={styles.tabs} onKeyDown={event => {

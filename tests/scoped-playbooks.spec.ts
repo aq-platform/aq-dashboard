@@ -1,7 +1,49 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { scopedGraphFixture } from "../src/features/playbooks/scopedPlaybookFixtures";
+
+// Explicit contract fixtures avoid the settings API's overlapping mock list route.
+const callPlaybooks = [["recovery", "Recovery"], ["review", "Review child"], ["routing", "Routing"]].map(([id, name]) => ({
+  id, name, scope: { kind: "server" }, purpose: `Fixture: ${name}`, parent_id: id === "review" ? "recovery" : null,
+  revision: 1, status: "compiled", differing_cases: 0, active_artifact: "fixture",
+  calls: [], reacts_to: [], entries: {}, called_by: [],
+}));
 
 test.skip(process.env.VITE_SCOPED_PLAYBOOKS !== "true", "Scoped playbooks build flag is off");
+for (const width of [1440, 390, 320]) for (const kind of ["invoke", "decide", "wait", "call", "join", "for_each", "return"]) {
+  test(`scoped inspector and values: ${kind} at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    // MSW intercepts fixture reads before Playwright's network routes.
+    await page.addInitScript(({ graph, playbooks }) => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.pathname === "/api/playbooks/") return Response.json({ items: playbooks });
+        const playbook = playbooks.find(book => url.pathname === `/api/playbooks/${book.id}`);
+        if (playbook) return Response.json(playbook);
+        if (url.pathname === "/api/playbooks/recovery/graph") return Response.json(graph);
+        return original(input, init);
+      };
+    }, { graph: scopedGraphFixture, playbooks: callPlaybooks });
+    await page.goto("/playbooks?playbook=recovery");
+    const diagram = page.getByRole("region", { name: "Workflow diagram" });
+    const inspector = page.getByRole("complementary", { name: "Step details" });
+    await diagram.getByRole("button", { name: `${kind} ${kind === "invoke" ? "Publish" : `Inspect ${kind}`}`, exact: true }).click();
+    await expect(inspector.getByRole("heading", { name: kind === "invoke" ? "Publish" : `Inspect ${kind}`, exact: true })).toBeVisible();
+    await expect(inspector.locator("details")).toHaveCount(0);
+    const audit = await new AxeBuilder({ page }).include('[aria-label="Step details"]').include('[aria-label="Values in this run"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(audit.violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    if (kind !== "call") return;
+    await page.screenshot({ path: testInfo.outputPath("call.png"), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath("call-viewport.png") });
+    const value = page.getByRole("region", { name: "Values in this run", exact: true }).getByRole("button", { name: "draft", exact: true });
+    await value.press("Enter");
+    await expect(value).toHaveAttribute("aria-pressed", "true");
+    for (const id of ["invoke", "call", "join"]) await expect(diagram.locator(`[data-step-id="${id}"][data-value-related="true"]`)).toHaveCount(1);
+  });
+}
+
 for (const width of [1440, 390, 320]) {
   test(`scoped workflow reflows and meets WCAG A/AA at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -117,5 +159,52 @@ for (const width of [1440, 390, 320]) {
     await expect(page.getByRole("tab", { name: "Description", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { name: "New playbook", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`call navigation follows and restores each hop at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(({ graph, playbooks }) => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.pathname === "/api/playbooks/") return Response.json({ items: playbooks });
+        const playbook = playbooks.find(book => url.pathname === `/api/playbooks/${book.id}`);
+        if (playbook) return Response.json(playbook);
+        const target = url.pathname === "/api/playbooks/recovery/graph" ? "review" : url.pathname === "/api/playbooks/review/graph" ? "routing" : null;
+        if (target) return Response.json({ ...graph, chains: [], steps: graph.steps.filter(step => step.kind === "call").map(step => ({ ...step, title: target === "review" ? "Publish" : "Ship", detail: { ...step.detail, playbook_id: target } })) });
+        return original(input, init);
+      };
+    }, { graph: scopedGraphFixture, playbooks: callPlaybooks });
+    await page.goto("/playbooks?playbook=recovery");
+    await page.getByRole("button", { name: "call Publish" }).dblclick();
+    await expect(page.getByRole("button", { name: "call Ship" })).toBeVisible();
+    await expect(page.getByRole("treeitem", { name: /^Review child,/, includeHidden: true })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("button", { name: "call Ship" }).click();
+    const heading = page.getByRole("heading", { name: "Ship", exact: true });
+    await expect(heading).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Open called playbook" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    const trail = page.getByRole("navigation", { name: "Playbook call trail" });
+    await expect(trail).toHaveText('Recovery > step "Publish" > Review child > step "Ship" > Routing');
+    await page.reload();
+    await expect(trail).toContainText('step "Ship"');
+    await page.goBack();
+    await expect(page.getByRole("button", { name: "call Ship", pressed: true })).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole("button", { name: "call Publish", pressed: true })).toBeFocused();
+    await page.goForward();
+    await page.goForward();
+    await expect(trail).toContainText("Routing");
+    await trail.getByRole("link", { name: 'step "Ship"' }).click();
+    await expect(page.getByRole("button", { name: "call Ship", pressed: true })).toBeInViewport();
+    await page.getByRole("button", { name: "call Ship" }).press("Enter");
+    await expect(trail).toContainText("Routing");
+    expect((await new AxeBuilder({ page }).include('[aria-label="Playbook call trail"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `/tmp/scoped-call-trail-${width}.png`, fullPage: true });
   });
 }

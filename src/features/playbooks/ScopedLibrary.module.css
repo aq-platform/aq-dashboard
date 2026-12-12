@@ -35,6 +35,10 @@
 @media(max-width:1199px) { .workspace { grid-template-columns:minmax(0,1fr); }.workspace[data-focused="true"] .roster,.detail[data-preview="true"] { display:none; }.back { display:inline-flex; } }
 @media(max-width:600px) { .facts { grid-template-columns:minmax(0,1fr); } }
 .stepDetail button { min-block-size:44px;padding:var(--space-2);font:inherit;color:var(--color-text);background:var(--color-raised);border:1px solid var(--color-border);border-radius:var(--radius-control);cursor:pointer; }
+
+.workflowWorkspace,.workflowSteps { min-inline-size:0; }
+.graphNode[data-value-related="true"] { outline:3px solid var(--color-accent);outline-offset:3px; }
+@media(min-width:1400px) { .workflowWorkspace { display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,28%);gap:var(--space-3);align-items:start; } }
 .editor { display:grid;gap:var(--space-3);min-inline-size:0;margin-block-end:var(--space-4); }
 .editor input,.editor select,.editor textarea { box-sizing:border-box;inline-size:100%;min-inline-size:0;padding:var(--space-2);font:inherit;color:var(--color-text);background:var(--color-raised);border:1px solid var(--color-border);border-radius:var(--radius-control); }
 .editor textarea { min-block-size:180px;resize:vertical; }
@@ -57,3 +61,6 @@
 .versions time { color:var(--color-text-secondary); }
 .versions > li > p { margin-block:var(--space-2); }
 .savedVersion > button { margin-block-end:var(--space-3); }
+
+.callTrail { margin-block:var(--space-3);overflow-wrap:anywhere; }
+.callTrail a { display:inline-block;min-block-size:44px;align-content:center;color:var(--color-accent); }
