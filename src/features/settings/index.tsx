@@ -20,17 +20,20 @@ import { ProfileSnapshotNote } from "./ProfileDocuments";
 import { Notifications } from "../notifications/Notifications";
 import { IntelligenceDraftProvider, useIntelligenceDrafts } from "./IntelligenceDrafts";
 import styles from "./Settings.module.css";
+import { scoped_playbooks } from "../../api/scopedPlaybookSettings";
+import { ScopedPlaybookSettings } from "./ScopedPlaybookSettings";
 
 const TABS = [
   { id: "identity", label: "Identity" }, { id: "display", label: "Display" },
   { id: "providers", label: "Providers" }, { id: "roles", label: "Roles" }, { id: "intelligence", label: "Intelligence" }, { id: "execution", label: "Execution" },
   { id: "delivery", label: "Delivery" },
+  ...(scoped_playbooks ? [{ id: "playbooks", label: "Playbooks" } as const] : []),
   { id: "connection", label: "Connection" },
   { id: "projects", label: "Projects" }, { id: "notifications", label: "Notifications" },
 ] as const;
 type Tab = typeof TABS[number]["id"];
 /** Tabs that hold drafts: once opened they stay mounted, so switching tabs does not lose unsaved text. */
-const DRAFT_TABS: readonly Tab[] = ["providers", "roles", "intelligence", "execution", "delivery"];
+const DRAFT_TABS: readonly Tab[] = ["providers", "roles", "intelligence", "execution", "delivery", "playbooks"];
 function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number, select: (tab: Tab) => void) {
   let next: number;
   switch (event.key) {
@@ -59,9 +62,10 @@ const tabContents: Record<Tab, ReactElement> = {
   roles: <><Roles /><ProfileSnapshotNote scope="roles" /></>,
   intelligence: <><h2 className={styles.sectionTitle}>Intelligence</h2>
           <IntelligenceLevels /><SelectionDefaults /><ProfileSnapshotNote scope="intelligence" />
-          <div className={styles.sections}><InternalWorkSettings /><RoutingDocumentDraftProvider><RoutingPolicyEditor /></RoutingDocumentDraftProvider></div></>,
+          <div className={styles.sections}><InternalWorkSettings />{!scoped_playbooks && <RoutingDocumentDraftProvider><RoutingPolicyEditor /></RoutingDocumentDraftProvider>}</div></>,
   execution: <><ExecutionProfiles /><ProfileSnapshotNote scope="execution" /></>,
   delivery: <DeliverySettings />,
+  playbooks: <ScopedPlaybookSettings />,
   identity: <Identity />,
   display: <DisplayPreferences />,
   connection: <FrameworkStatus />,
