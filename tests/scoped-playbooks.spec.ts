@@ -1,7 +1,39 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { scopedGraphFixture } from "../src/features/playbooks/scopedPlaybookFixtures";
 
 test.skip(process.env.VITE_SCOPED_PLAYBOOKS !== "true", "Scoped playbooks build flag is off");
+for (const width of [1440, 390, 320]) for (const kind of ["invoke", "decide", "wait", "call", "join", "for_each", "return"]) {
+  test(`scoped inspector and values: ${kind} at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    // MSW intercepts fixture reads before Playwright's network routes.
+    await page.addInitScript(graph => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.pathname === "/api/playbooks/recovery/graph") return Response.json(graph);
+        return original(input, init);
+      };
+    }, scopedGraphFixture);
+    await page.goto("/playbooks?playbook=recovery");
+    const diagram = page.getByRole("region", { name: "Workflow diagram" });
+    const inspector = page.getByRole("complementary", { name: "Step details" });
+    await diagram.getByRole("button", { name: `${kind} ${kind === "invoke" ? "Publish" : `Inspect ${kind}`}`, exact: true }).press("Enter");
+    await expect(inspector.getByRole("heading", { name: kind === "invoke" ? "Publish" : `Inspect ${kind}`, exact: true })).toBeVisible();
+    await expect(inspector.locator("details")).toHaveCount(0);
+    const audit = await new AxeBuilder({ page }).include('[aria-label="Step details"]').include('[aria-label="Values in this run"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(audit.violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    if (kind !== "call") return;
+    await page.screenshot({ path: testInfo.outputPath("call.png"), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath("call-viewport.png") });
+    const value = page.getByRole("region", { name: "Values in this run", exact: true }).getByRole("button", { name: "draft", exact: true });
+    await value.press("Enter");
+    await expect(value).toHaveAttribute("aria-pressed", "true");
+    for (const id of ["invoke", "call", "join"]) await expect(diagram.locator(`[data-step-id="${id}"][data-value-related="true"]`)).toHaveCount(1);
+  });
+}
+
 for (const width of [1440, 390, 320]) {
   test(`scoped workflow reflows and meets WCAG A/AA at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

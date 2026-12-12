@@ -40,6 +40,8 @@ pnpm typecheck
 pnpm build             # static bundle in dist/, then fails if mock code or fixtures leaked
 ```
 
+The compile-time `scoped_playbooks` opt-in is `VITE_SCOPED_PLAYBOOKS=true` (off when unset). Use `VITE_SCOPED_PLAYBOOKS=true pnpm dev:mock` to inspect the labelled Graph-contract fixtures for all seven step kinds, their full details and run values. Live opt-in builds expect the scoped Graph response from the definition graph endpoint. The default build retains the legacy response and inspector. Run the focused browser checks with `VITE_SCOPED_PLAYBOOKS=true pnpm exec playwright test tests/scoped-playbooks.spec.ts`.
+
 `contracts/proposed/` and `src/api/wire/proposed.ts` retain the broader [API proposal](docs/specs/0003-dashboard-api.md). [Live contracts](contracts/live/README.md), API clients and bootstrap capability checks define the integrations used by the application; proposed types alone do not make a route available. Mock mode shows a persistent on-screen banner. The normal production build excludes mock code and fixtures and checks the output for leaks before writing `dist/dashboard-manifest.json` with asset hashes, compatibility requirements and Git source provenance. Manifest generation requires a Git checkout.
 
 ## Connect a built dashboard to AQ

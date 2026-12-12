@@ -1,3 +1,5 @@
+import { scopedPlaybooks } from "../features/playbooks/scopedPlaybooks";
+import { scopedGraphFixture } from "../features/playbooks/scopedPlaybookFixtures";
 import examples from "../../contracts/live/current-playbook-catalog/examples.json";
 import {fixtureProject} from "./humanGraph";
 import {SERVER_TIME} from "./inspectionData";
@@ -175,6 +177,7 @@ function catalog(kind: "definitions" | "activations", items: unknown[]) {
 }
 
 export function definitionGraph(mode: PlaybookMode, artifact: string) {
+  if (scopedPlaybooks && mode !== "empty") return { ...structuredClone(scopedGraphFixture), artifact };
   return {
         api_version: "playbooks-definition-graph-1", namespace: PLAYBOOK_FIXTURE_NAMESPACE,
         artifact, graph: mode === "empty" ? null : GRAPHS.get(artifact) ?? null,
