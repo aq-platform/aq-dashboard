@@ -1,3 +1,5 @@
+import { scoped_playbooks } from "../api/scopedPlaybookSettings";
+import { scopedPlaybookSettingsHandlers } from "./scopedPlaybookSettings";
 import { http, HttpResponse } from "msw";
 import type { Bootstrap, Coverage, Envelope, ErrorEnvelope, Page, Scope } from "../api/wire/proposed";
 import { overview, search, SERVER_TIME, SESSIONS } from "./inspectionData";
@@ -105,6 +107,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
   };
 
   return [
+    ...(scoped_playbooks ? scopedPlaybookSettingsHandlers() : []),
     ...(fixtures ? performanceHandlers(name) : []),
     ...(workspaceResources ? workspaceResourceHandlers() : []),
     ...supervisorHandlers(name),
