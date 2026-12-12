@@ -81,11 +81,12 @@ export function StepDetailFields(props: Props) {
     case "return": return <Return {...props} step={step} />;
   }
 }
-export function ScopedStepInspector({ step, values, chains, onNavigate, onClose, headingRef }: Props & { onClose: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
+export function ScopedStepInspector({ step, values, chains, onNavigate, onClose, headingRef, onFollowCall }: Props & { onFollowCall?: (step: Extract<ScopedStep, { kind: "call" }>) => void; onClose: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [step.id]);
   return <aside className={styles.stepDetail} aria-label="Step details"><header className={styles.stepHeader}><div><span className={styles.stepKind}>{step.kind}</span><h3 ref={headingRef} tabIndex={-1}>{step.title}</h3></div><ActionButton aria-label="Close step details" onClick={onClose}><X size={16} aria-hidden /></ActionButton></header>
     <div className={styles.stepBody} ref={body}>
+      {step.kind === "call" && onFollowCall && <button type="button" onClick={() => onFollowCall(step)}>Open called playbook</button>}
       <StepDetailFields step={step} values={values} chains={chains} onNavigate={onNavigate} />
       <section className={styles.detailSection}><h4>Ways out</h4><ul>{step.exits.map((exit, i) => <li key={i}><strong>{exit.label}</strong>: {exit.when}; {exit.to === null ? "No target" : <StepLink id={exit.to} onNavigate={onNavigate} />}{exit.ends_run && "; Ends run"}</li>)}<li>Error: {step.error_exit ? <>When the step fails — <StepLink id={step.error_exit.to} onNavigate={onNavigate} /></> : "No error exit configured"}</li></ul></section>
       <section className={styles.detailSection}><h4>From the document</h4>{step.source ? <><p>Line {step.source.line}</p><blockquote className={styles.formula}>{step.source.text}</blockquote></> : <p>No source recorded.</p>}</section>

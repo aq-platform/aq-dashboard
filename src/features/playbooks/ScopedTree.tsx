@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { PlaybookNode } from "./scopedContracts";
 import { compilationStatus } from "./scopedContracts";
 import styles from "./ScopedLibrary.module.css";
@@ -11,6 +11,16 @@ export function ScopedTree({ nodes, project, projects, selected, onSelect }: {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState<string>();
   const refs = useRef(new Map<string, HTMLLIElement>());
+  useEffect(() => {
+    const ancestors = new Set<string>();
+    let node = nodes.find(node => node.id === selected);
+    if (node) ancestors.add(node.scope.kind === "server" ? "group:server" : `group:${node.scope.project_id}`);
+    while (node?.parent_id && !ancestors.has(node.parent_id)) {
+      ancestors.add(node.parent_id);
+      node = nodes.find(candidate => candidate.id === node?.parent_id);
+    }
+    setClosed(previous => [...ancestors].some(id => previous.has(id)) ? new Set([...previous].filter(id => !ancestors.has(id))) : previous);
+  }, [selected, nodes]);
   const children = (parent: string | null, items: PlaybookNode[]): Branch[] => items.filter(n => n.parent_id === parent).map(node => ({
     id: node.id, label: node.name, node, children: children(node.id, items),
   }));
