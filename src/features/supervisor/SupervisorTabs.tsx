@@ -16,12 +16,8 @@ function text(item: SupervisorPaneItem, ...keys: string[]) {
   return undefined;
 }
 function PaneItem({ item, pane }: { item: SupervisorPaneItem; pane: SupervisorPane }) {
-<<<<<<< HEAD
-  const title = text(item, 'subject', 'title');
-=======
   if (pane === 'inbox') return <SupervisorInboxRow item={item} />;
-  const title = pane === 'actions' ? text(item, 'command', 'kind', 'action') : text(item, 'subject', 'title');
->>>>>>> refs/remotes/central/main
+  const title = text(item, 'subject', 'title');
   const body = text(item, 'body', 'content', 'text', 'summary');
   return <li>{title && <strong>{title}</strong>}{body && (pane === 'notes'
     ? <div className={styles.noteBody}><SupervisorMarkdown source={body} /></div>
