@@ -1,3 +1,8 @@
+import type { ReactNode } from "react";
+vi.mock("../ProviderLimits/ProviderLimits", () => ({
+  canonicalProvider: (provider: string) => provider,
+  ProviderLimits: ({ providers, renderProvider }: { providers: string[]; renderProvider: (provider: string) => ReactNode }) => <>{[...new Set(providers)].map(provider => <div key={provider}>{renderProvider(provider)}</div>)}</>,
+}));
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ProviderUsageResult, QuotaWindowView } from "../../api/adapters/providerUsage";

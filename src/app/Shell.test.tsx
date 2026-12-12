@@ -4,12 +4,13 @@ import { vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { envelope, handlersFor } from "../mocks/handlers";
+import { swarmSettingsHandlers } from "../mocks/swarmSettings";
 import { overview } from "../mocks/inspectionData";
 import { renderApp } from "../test/renderApp";
 import { NAV_HIDDEN } from "./destinations";
 import usageFixture from "../../contracts/proposed/provider-usage.json";
 
-const server = setupServer(...handlersFor("default"));
+const server = setupServer(...handlersFor("default"), ...swarmSettingsHandlers());
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -164,7 +165,7 @@ test("shows connection status in the rail footer, not the desktop header", async
   renderApp("/overview");
   const banner = await screen.findByRole("banner");
   expect(within(railNavigation()).getByRole("status")).toHaveTextContent("Connected");
-  expect(within(banner).queryByRole("status")).not.toBeInTheDocument();
+  expect(within(banner).queryByText("Connected")).not.toBeInTheDocument();
 });
 
 test("reports Reconnecting when AQ stops responding after load", async () => {

@@ -15,3 +15,11 @@
   .status:has(~ [data-view]) .provider input { flex: 1; margin: 0; }
   .status:has(~ [data-view]) .burn { display: none; }
 }
+
+.row { min-width: 0; }
+.status[data-dropdown] { width: 100%; margin: 0; padding: 0; border: 0; background: transparent; }
+.status[data-dropdown] .providerGrid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.status[data-dropdown] .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 767px) {
+  .providerGrid, .status[data-dropdown] .row { grid-template-columns: minmax(0, 1fr); }
+}
