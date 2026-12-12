@@ -21,7 +21,7 @@ async function fixture(page: Page) {
         { id: 'fixture-inbox-owner', sender: { kind: 'owner' }, created_at_ms: 1000000, unread: true, subject: '[Fixture] Review rollout', body: '[Fixture] **Full message** with rollout details.', attachments: [{ name: 'rollout.md' }], thread_id: 'fixture-thread', host_delivery: 'queued', agent_receipt: { kind: 'received' } },
         { id: 'fixture-inbox-project', sender: { kind: 'project_supervisor', project_name: 'Archive' }, created_at_ms: 1000000, unread: false, subject: '[Fixture] Project update', body: '[Fixture] Truncated project update.', body_truncated: true },
       ] });
-      if (/\/api\/supervisors\/[^/]+\/(inbox|actions|notes)$/.test(url.pathname)) return json({ items: [{ id: 'fixture-record', subject: '[Fixture] Supervisor observation', body: '[Fixture] A retained record from the selected supervisor.' }] });
+      if (/\/api\/supervisors\/[^/]+\/notes$/.test(url.pathname)) return json({ items: [{ id: 'fixture-record', subject: '[Fixture] Supervisor observation', body: '[Fixture] A retained record from the selected supervisor.' }] });
       const response = await inner(input, init);
       if (url.pathname !== '/api/v1/bootstrap') return response;
       const body = await response.json();
@@ -46,6 +46,7 @@ for (const width of [1440, 390, 320]) {
     await page.getByRole('link', { name: 'Global supervisor', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Chat', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'Global supervisor', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Actions', exact: true })).toHaveCount(0);
     await page.screenshot({ path: `/tmp/aq-supervisor-chat-${width}.png` });
     const composer = page.getByRole('textbox', { name: 'Message the global supervisor' });
     await composer.fill('[Fixture] Retained owner draft');
@@ -66,10 +67,8 @@ for (const width of [1440, 390, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.keyboard.press('Space');
     await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
-    for (const tab of ['Actions', 'Notes']) {
-      await page.getByRole('tab', { name: tab, exact: true }).click();
-      await expect(page.getByText('[Fixture] A retained record from the selected supervisor.')).toBeVisible();
-    }
+    await page.getByRole('tab', { name: 'Notes', exact: true }).click();
+    await expect(page.getByText('[Fixture] A retained record from the selected supervisor.')).toBeVisible();
     await page.screenshot({ path: `/tmp/aq-supervisor-notes-${width}.png` });
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
