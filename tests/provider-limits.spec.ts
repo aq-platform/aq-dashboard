@@ -29,6 +29,7 @@ for (const width of [320, 390, 1440]) {
     });
     await page.goto("/agents/swarm");
     const status = page.getByRole("region", { name: "Swarm status" });
+    await expect(status).toBeVisible();
     await expect(status.getByRole("slider", { name: "google concurrent agents" })).toBeVisible();
     const summary = page.getByRole("banner").locator("summary");
     await summary.focus();
