@@ -74,3 +74,48 @@ test("keyboard tree and one-project grouping", async ({ page }) => {
   await expect(tree.getByRole("treeitem", { name: "Server", exact: true })).toBeVisible();
   await expect(tree.getByText("Second project policy")).toHaveCount(0);
 });
+
+for (const width of [1440, 390, 320]) {
+  test(`description editing and dialogs are accessible at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/playbooks?playbook=recovery&playbookTab=description");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Description Markdown").fill("# Updated recovery\n\nSave the requested changes.");
+    await expect(page.getByLabel("Description Markdown")).toBeVisible();
+    // The existing workflow checks above cover the D2 tree; this increment checks D5.
+    const check = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      expect((await new AxeBuilder({ page }).exclude('[role="tree"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+    };
+    await check();
+    await page.screenshot({ path: `/tmp/scoped-description-${width}.png`, fullPage: true });
+    await page.getByRole("tab", { name: "Workflow", exact: true }).click();
+    const warning = page.getByRole("alertdialog", { name: "Leave with unsaved changes?" });
+    await expect(warning).toBeVisible();
+    await check();
+    await warning.getByRole("button", { name: "Stay", exact: true }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const prompt = page.getByRole("region", { name: "Compile saved changes" });
+    await expect(prompt).toBeVisible();
+    await check();
+    await prompt.getByRole("button", { name: "Compile", exact: true }).click();
+    await expect(prompt).toHaveCount(0);
+    await page.getByRole("button", { name: "Delete playbook" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Playbook assignments" }).getByRole("link")).toHaveCount(3);
+    await check();
+    await page.screenshot({ path: `/tmp/scoped-delete-${width}.png`, fullPage: true });
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    if (width < 1200) await page.getByRole("link", { name: "All playbooks" }).click();
+    await page.getByRole("button", { name: "+ Add playbook", exact: true }).click();
+    const add = page.getByRole("dialog", { name: "Add playbook" });
+    await add.getByLabel("Name", { exact: true }).fill("New playbook");
+    await add.getByLabel("Purpose").fill("Handle requests");
+    await check();
+    await page.screenshot({ path: `/tmp/scoped-add-${width}.png`, fullPage: true });
+    await add.getByRole("button", { name: "Add playbook", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Description", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "New playbook", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  });
+}

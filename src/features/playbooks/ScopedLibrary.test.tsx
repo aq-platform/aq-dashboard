@@ -60,7 +60,9 @@ test("direct child URL loads the child; header has five linked lists and tabs", 
   screen.getByRole("tab", { name: "Workflow" }).focus();
   await userEvent.keyboard("{ArrowRight}");
   expect(screen.getByRole("tab", { name: "Description" })).toHaveFocus();
-  expect(screen.getByRole("tabpanel", { name: "Description" })).toHaveTextContent("not available yet");
+  expect(await screen.findByRole("link", { name: "parent’s description" })).toHaveAttribute("href", "/playbooks?playbook=recovery&playbookTab=description");
+  expect(await screen.findByText("Fixture description for Recovery.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   expect(screen.queryByText("Other versions")).not.toBeInTheDocument();
 });
 
