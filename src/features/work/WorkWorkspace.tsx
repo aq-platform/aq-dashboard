@@ -234,13 +234,15 @@ function TaskWorkspace(props: WorkSpaceProps) {
   const phone = useMediaQuery(PHONE_QUERY);
   const workspace = useSelectionFocus({ id, graph, gantt, phone });
   return <div ref={workspace} className={styles.page} data-detail={!!id} data-view={gantt ? "gantt" : graph ? "graph" : "list"} data-focus={focused || undefined}>
-    <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
+    <div className={styles.header} data-work-header>
+      <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
+      <Toolbar className={styles.toolbar}>
+        <WorkView/>
+        <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
+        {graph && <div className={styles.graphActions} data-work-graph-actions/>}
+      </Toolbar>
+    </div>
     {project && !id && <IncomingWorkspaceRequests target={project} />}
-    <Toolbar className={styles.toolbar}>
-      <WorkView/>
-      <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
-      {graph && <div className={styles.graphActions} data-work-graph-actions/>}
-    </Toolbar>
     <div className={styles.panes}>
       <div className={styles.mainPane}>
         <MainPane model={model} phone={phone} />
