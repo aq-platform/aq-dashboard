@@ -56,7 +56,7 @@ const recoveryCompiles = [
   compile("recovery-original", "saved", 0, { artifact: "recovery-original", by: { kind: "agent", name: "Fixture agent" } }),
 ];
 
-const descriptions: Record<string, string> = {
+const versionDescriptions: Record<string, string> = {
   "recovery-original": "Review the recovery result before returning the receipt.",
   "recovery-current": "Join recovery attempts and return the receipt.",
   "recovery-review": "Review the updated receipt before recording the result.",
@@ -78,6 +78,8 @@ export function createScopedPlaybookHandlers() {
     ["routing", [compile("routing-in-progress", "running", 1)]],
     ["failed", [compile("failed-attempt", "failed", 1, { message: "The compiler stopped before saving a workflow." })]],
   ]);
+  const descriptions = new Map([...playbooks.values()].filter(p => !p.parent_id).map(p => [p.id, { markdown: `# ${p.name}\n\nFixture description for ${p.name}.`, revision: p.revision }]));
+  const conflict = () => HttpResponse.json({ error: "conflict", message: "Playbook changed; reload before saving." }, { status: 409 });
   const missing = () => new HttpResponse(null, { status: 404 });
 
   function updatePlaybook(id: string, patch: Partial<ScopedPlaybook>) {
@@ -92,6 +94,35 @@ export function createScopedPlaybookHandlers() {
   }
 
   return [
+    http.post(`${base}/`, async ({ request }) => {
+      const body = await request.json() as Pick<ScopedPlaybook, "name" | "scope" | "purpose">;
+      const created = node(crypto.randomUUID(), body.name, { scope: body.scope, purpose: body.purpose, status: "never_compiled", active_artifact: null, calls: [], reacts_to: [], entries: {} });
+      playbooks.set(created.id, created); descriptions.set(created.id, { markdown: "", revision: created.revision });
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.get(`${base}/:id/description`, ({ params }) => {
+      const description = descriptions.get(String(params.id));
+      return description ? HttpResponse.json(description) : missing();
+    }),
+    http.put(`${base}/:id/description`, async ({ params, request }) => {
+      const playbook = [...playbooks.values()].find(p => p.id === params.id && !p.parent_id);
+      if (!playbook) return missing();
+      const body = await request.json() as { markdown: string; expected_revision: number };
+      if (body.expected_revision !== playbook.revision) return conflict();
+      const revision = playbook.revision + 1;
+      updatePlaybook(playbook.id, { revision, status: "edited" });
+      descriptions.set(playbook.id, { markdown: body.markdown, revision });
+      return HttpResponse.json({ revision });
+    }),
+    http.delete(`${base}/:id`, ({ params, request }) => {
+      const playbook = playbooks.get(String(params.id));
+      if (!playbook) return missing();
+      if (Number(new URL(request.url).searchParams.get("expected_revision")) !== playbook.revision) return conflict();
+      if (playbook.id === "recovery") return HttpResponse.json({ code: "playbook_assigned", assigned: [{ project_id: null, role: "default" }, { project_id: "p1", role: "developer" }, { project_id: "p2", role: "reviewer" }] }, { status: 409 });
+      for (const item of playbooks.values()) if (item.id === playbook.id || item.parent_id === playbook.id) playbooks.delete(item.id);
+      descriptions.delete(playbook.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.get(`${base}/`, ({ request }) => {
       const project = new URL(request.url).searchParams.get("project_id");
       return HttpResponse.json({ items: [...playbooks.values()].filter(n => !project || n.scope.kind === "server" || n.scope.project_id === project).map(({ calls: _calls, reacts_to: _reacts, entries: _entries, called_by: _called, ...node }) => node) });
@@ -115,7 +146,7 @@ export function createScopedPlaybookHandlers() {
     }),
     http.get(`${base}/:id/compiles/:cid/description`, ({ params }) => {
       const record = compiles.get(String(params.id))?.find(item => item.id === params.cid && item.status === "saved");
-      return record ? HttpResponse.json({ markdown: descriptions[record.id] ?? "" }) : missing();
+      return record ? HttpResponse.json({ markdown: versionDescriptions[record.id] ?? "" }) : missing();
     }),
     http.post(`${base}/:id/compiles/:cid/answer`, async ({ params, request }) => {
       const id = String(params.id);

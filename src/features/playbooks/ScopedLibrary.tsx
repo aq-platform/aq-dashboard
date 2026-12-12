@@ -11,6 +11,8 @@ import { ScopedCompile } from "./ScopedCompile";
 import { ScopedTree } from "./ScopedTree";
 import { ScopedVersions } from "./ScopedVersions";
 import { ScopedWorkflow } from "./ScopedWorkflow";
+import { ScopedDescription } from "./ScopedDescription";
+import { AddPlaybook, DeletePlaybook } from "./ScopedActions";
 import styles from "./ScopedLibrary.module.css";
 
 function FactList({ title, items }: { title: string; items: ReactNode[] }) {
@@ -48,13 +50,17 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
       if (next === "Workflow") query.delete("playbookTab");
       else query.set("playbookTab", next.toLowerCase());
       return query;
-    }, { replace: true });
+    });
   }
   if (!data || playbook.isError) return <ScopedReadState query={playbook} label="playbook" />;
 
   function content(data: ScopedPlaybook) {
     if (tab === "Workflow") return graph.data && !graph.isError ? <ScopedWorkflow key={step} graph={graph.data} initialStep={step} /> : <ScopedReadState query={graph} label="compiled workflow" />;
-    if (tab === "Description") return <p>Description view is not available yet.{data.parent_id && " This child uses its parent’s description and compiles."}</p>;
+    if (tab === "Description") {
+      const parent = data.parent_id ? playbookSelection(search, data.parent_id) : null;
+      parent?.set("playbookTab", "description");
+      return <ScopedDescription playbook={data} parentLink={parent ? `?${parent}` : undefined} />;
+    }
     if (data.parent_id) return <p>This child uses the compiles of <Link to={link(data.parent_id)}>{nodes.find(node => node.id === data.parent_id)?.name ?? "its parent"}</Link>.</p>;
     if (!compiles.data || compiles.isError) return <ScopedReadState query={compiles} label="compile history" />;
     return <>
@@ -68,7 +74,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
           onRestore={compileId => action.mutate({ kind: "restore", compileId })} />}
     </>;
   }
-  return <Panel title={data.name}>
+  return <Panel title={data.name} actions={<DeletePlaybook playbook={data} />}>
     <header className={styles.header}>
       <p>{data.scope.kind === "server" ? "Server" : `Project: ${data.scope.project_id}`}</p>
       <p>{data.purpose}</p>
@@ -111,6 +117,7 @@ export function ScopedLibrary() {
   const back = playbookSelection(search);
   return <div className={styles.workspace} data-focused={Boolean(selected)}>
     <div className={styles.roster}><Panel title="Playbook library" description="Browse project and server playbooks.">
+      <AddPlaybook />
       {!nodes || list.isError ? <ScopedReadState query={list} label="playbook library" /> : nodes.length ? <ScopedTree nodes={nodes} project={project} projects={projects.data?.view ?? []} selected={id} onSelect={id => setSearch(previous => playbookSelection(previous, id))} /> : <p>No playbooks in this scope.</p>}
     </Panel></div>
     <div className={styles.detail} data-preview={!selected}>
