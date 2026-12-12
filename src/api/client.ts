@@ -146,6 +146,13 @@ export function apiSend<T>(
   return request<T>(method, path, body, signal);
 }
 
+/** For mutations whose success response has no required payload. */
+export async function apiSendVoid(method: Exclude<Method, "GET">, path: string, body?: unknown): Promise<void> {
+  const response = await fetchApi(method, path, body);
+  if (!response.ok) throw httpError(response, await jsonBody(response));
+  void response.body?.cancel();
+}
+
 /** Authorization and compatibility failures must never retain private stale reads. */
 export function isProtectedReadFailure(error: unknown): error is Error {
   return error instanceof ContractError || (error instanceof ApiError &&

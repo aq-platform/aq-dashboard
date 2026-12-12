@@ -1,4 +1,4 @@
-/** Scoped playbooks contract (0023). Reads use the playbook ID, without a version pin. */
+/** Scoped playbooks contract (0023). */
 export const scopedPlaybooks = import.meta.env.VITE_SCOPED_PLAYBOOKS === "true";
 export const scopedPlaybooksBase = "/api/playbooks";
 export type Shape = unknown;
@@ -13,6 +13,19 @@ export type ScopedPlaybook = PlaybookNode & {
   entries: Record<string, { manual: boolean; takes: Shape; ends_with: Record<string, Shape> }>;
   called_by: { playbook_id: string; playbook_name: string; step_id: string }[];
 };
+export type CompileDifference = {
+  case: string; situation: string; playbook_id: string; step_id: string;
+  what: "call_input" | "outcome" | "missing_call" | "extra_call";
+  field: string | null; expected: unknown; actual: unknown;
+};
+export type ScopedCompileRecord = {
+  id: string; status: "running" | "saved" | "needs_answer" | "refused" | "unable" | "failed";
+  created_at_ms: number; finished_at_ms: number | null;
+  by: { kind: "owner" | "supervisor" | "agent"; name: string };
+  artifact: string | null; active: boolean; abilities_changed: boolean;
+  message: string | null; differences: CompileDifference[];
+};
+export type CompileAnswer = "keep" | "intended";
 export type ScopedStep = {
   id: string; kind: "invoke" | "decide" | "wait" | "call" | "join" | "for_each" | "return";
   title: string; raw: unknown;
