@@ -7,6 +7,7 @@ import { readSupervisorPane, type SupervisorPane, type SupervisorPaneItem } from
 import type { SupervisorControl } from '../../api/supervisors';
 import { SupervisorMarkdown } from './SupervisorMarkdown';
 import styles from './SupervisorViews.module.css';
+import { SupervisorInboxRow } from './SupervisorInboxRow';
 const InteractiveTerminal = lazy(async () => ({ default: (await import('../agents/InteractiveTerminal')).InteractiveTerminal }));
 const tabs = ['Chat', 'Inbox', 'Terminal', 'Notes'] as const;
 type Tab = typeof tabs[number];
@@ -15,7 +16,12 @@ function text(item: SupervisorPaneItem, ...keys: string[]) {
   return undefined;
 }
 function PaneItem({ item, pane }: { item: SupervisorPaneItem; pane: SupervisorPane }) {
+<<<<<<< HEAD
   const title = text(item, 'subject', 'title');
+=======
+  if (pane === 'inbox') return <SupervisorInboxRow item={item} />;
+  const title = pane === 'actions' ? text(item, 'command', 'kind', 'action') : text(item, 'subject', 'title');
+>>>>>>> refs/remotes/central/main
   const body = text(item, 'body', 'content', 'text', 'summary');
   return <li>{title && <strong>{title}</strong>}{body && (pane === 'notes'
     ? <div className={styles.noteBody}><SupervisorMarkdown source={body} /></div>
