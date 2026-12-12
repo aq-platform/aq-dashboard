@@ -94,17 +94,71 @@ test.each([401, 403])("held %s headers clear prior catalog even with bootstrap50
   expect(screen.queryByRole("region", { name: "Definition contract-fixture" })).toBeNull(); expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull(); expect(historical).toBe(0); expect(cancelled).toBe(true);
 });
 
-test("exact409 invalidates its currently painted roster until a fresh epoch", async () => {
-  capability(); let lists = 0; const first = catalogDefinition(), added = catalogDefinition(`sha256:${"b".repeat(64)}`); added.record.metadata.name = "fresh-definition";
+test("an exact 409 reloads the list and retries the selection with the fresh stamp", async () => {
+  capability();
+  const first = catalogDefinition(), added = catalogDefinition(`sha256:${"b".repeat(64)}`);
+  added.record.metadata.name = "fresh-definition";
+  const requests: URLSearchParams[] = [];
+  let releaseReload!: () => void;
+  const reload = new Promise<void>(resolve => { releaseReload = resolve; });
+  server.use(http.get("/api/playbooks/inspection/catalog/definitions", async ({ request }) => {
+    const query = new URL(request.url).searchParams;
+    requests.push(query);
+    if (requests.length === 1) return HttpResponse.json(definitionCatalog([first]));
+    if (query.get("metadata_revision") === "5") return HttpResponse.json({ code: "playbook_identity_conflict" }, { status: 409 });
+    if (!query.has("exact")) await reload;
+    return HttpResponse.json({ ...definitionCatalog(query.has("exact") ? [first] : [first, added]), metadata_revision: "6" });
+  }));
+  const { router } = renderApp("/playbooks?view=definitions");
+  const list = await screen.findByRole("list", { name: "Current playbook definitions" });
+  await userEvent.click(within(list).getByRole("button", { name: /^Contract fixture/ }));
+  try {
+    await waitFor(() => expect(requests).toHaveLength(3));
+    expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    releaseReload();
+  }
+  await screen.findByRole("region", { name: "Definition contract-fixture" });
+  expect(screen.getByRole("list", { name: "Current playbook definitions" })).toHaveTextContent("Fresh definition");
+  expect(router.state.location.search).toContain(encodeURIComponent(first.key));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(requests.map(query => [query.get("exact"), query.get("metadata_revision")])).toEqual([
+    [null, null], [first.key, "5"], [null, null], [first.key, "6"],
+  ]);
+});
+
+test("a second exact 409 stops automatic reloads and offers Try again", async () => {
+  capability();
+  let lists = 0;
+  const exactRevisions: (string | null)[] = [];
+  const first = catalogDefinition();
   server.use(http.get("/api/playbooks/inspection/catalog/definitions", ({ request }) => {
     const query = new URL(request.url).searchParams;
-    if (query.has("exact")) return query.get("metadata_revision") === "5" ? HttpResponse.json({}, { status: 409 }) : HttpResponse.json({ ...definitionCatalog([first]), metadata_revision: "6" });
-    lists++; return HttpResponse.json(lists === 1 ? definitionCatalog([first]) : { ...definitionCatalog([first, added]), metadata_revision: "6" });
+    if (query.has("exact")) {
+      exactRevisions.push(query.get("metadata_revision"));
+      return HttpResponse.json({ code: "playbook_identity_conflict" }, { status: 409 });
+    }
+    lists++;
+    const revision = String(4 + lists);
+    return HttpResponse.json({ ...definitionCatalog([first]), metadata_revision: revision, state_revision: revision });
   }));
-  renderApp(`/playbooks?view=definitions&definition=${encodeURIComponent(first.key)}`); await screen.findByRole("alert"); expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
+  renderApp(`/playbooks?view=definitions&definition=${encodeURIComponent(first.key)}`);
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("Couldn't load current playbook definitions.");
+  expect(within(error).getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
   // Clearing selection through the tab must not resurrect a known stale roster.
-  await userEvent.click(screen.getByRole("tab", { name: "Library" })); expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Try again" })); const list = await screen.findByRole("list", { name: "Current playbook definitions" }); expect(within(list).getByText("Fresh definition")).toBeInTheDocument(); expect(lists).toBe(2);
+  await userEvent.click(screen.getByRole("tab", { name: "Library" }));
+  expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
+  expect(lists).toBe(2);
+  expect(exactRevisions).toEqual(["5", "6"]);
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  const list = await screen.findByRole("list", { name: "Current playbook definitions" });
+  await userEvent.click(within(list).getByRole("button", { name: /^Contract fixture/ }));
+  await screen.findByRole("alert");
+  expect(lists).toBe(4);
+  expect(exactRevisions).toEqual(["5", "6", "7", "8"]);
 });
 test("late exact409 from a replaced stamp cannot hide a freshly read roster", async () => {
   capability(); let release!: () => void, firstExact = false, lists = 0; const gate = new Promise<void>(resolve => { release = resolve; });
