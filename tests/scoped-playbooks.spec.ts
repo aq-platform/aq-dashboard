@@ -63,6 +63,29 @@ for (const width of [1440, 390, 320]) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`compile feedback and saved versions reflow and meet WCAG A/AA at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/playbooks?playbook=recovery&playbookTab=compile");
+    const compile = page.getByRole("tabpanel", { name: "Compile" });
+    await expect(compile.getByRole("article")).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const axe = (panel: string) => new AxeBuilder({ page }).include(panel).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect((await axe("#scoped-panel-Compile")).violations).toEqual([]);
+    await compile.getByRole("heading", { name: "Differences" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `/tmp/scoped-compile-${width}.png` });
+
+    await page.getByRole("tab", { name: "Versions" }).click();
+    const original = page.getByRole("listitem").filter({ hasText: "Fixture agent" });
+    await original.getByRole("button", { name: /View version/ }).click();
+    await expect(original.getByRole("button", { name: "return Return original receipt" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect((await axe("#scoped-panel-Versions")).violations).toEqual([]);
+    await original.getByRole("button", { name: "Restore this version" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `/tmp/scoped-versions-${width}.png` });
+  });
+}
+
 test("keyboard tree and one-project grouping", async ({ page }) => {
   await page.goto("/playbooks?scope=project:p1");
   const tree = page.getByRole("tree", { name: "Scoped playbooks" });

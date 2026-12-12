@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
@@ -21,7 +21,7 @@ import { useMediaQuery } from "../../components/useMediaQuery";
 import styles from "./Playbooks.module.css";
 
 class ExactCatalogConflict extends ApiError {
-  constructor(readonly stamp: CatalogStamp) { super("http", "Catalog changed during exact read", { status: 409 }); }
+  constructor(readonly stamp: CatalogStamp, readonly selection: string) { super("http", "Catalog changed during exact read", { status: 409 }); }
 }
 
 type CatalogRead = { kind: CatalogKind; project: string | null; request: CatalogRequest };
@@ -30,8 +30,8 @@ async function readExactCatalog({ kind, project, request }: CatalogRead, signal:
     return adaptCatalog(await playbookCatalogJson(kind, project, request, signal), kind, project, request);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 409) throw error;
-    if (!request.stamp) throw error;
-    const conflict = new ExactCatalogConflict(request.stamp);
+    if (!request.stamp || !request.exact) throw error;
+    const conflict = new ExactCatalogConflict(request.stamp, request.exact);
     if (!signal.aborted) refused.current = conflict;
     throw conflict;
   }
@@ -78,7 +78,16 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
   }, [capability.enabled, queryClient]);
   const now = useObservedNow(stamp?.observedAt, pages.dataUpdatedAt);
   const knownConflict = stamp && refused.current && sameCatalog(stamp, refused.current.stamp) ? refused.current : null;
-  function refresh() { refused.current = null; setEpoch(value => value + 1); }
+  const refresh = useCallback(() => { refused.current = null; setEpoch(value => value + 1); }, []);
+  const reloadedSelection = useRef<string | null>(null);
+  const recovering = readable && knownConflict?.selection === selected && reloadedSelection.current !== selected;
+  useLayoutEffect(() => {
+    if (reloadedSelection.current !== selected) reloadedSelection.current = null;
+    if (!recovering) return;
+    // The next epoch starts at the first page. The selected detail then uses its new stamp.
+    reloadedSelection.current = selected;
+    refresh();
+  }, [recovering, refresh, selected]);
   const row = detail.data?.items[0], heading = useRef<HTMLHeadingElement>(null), previous = useRef<string | null>(null), buttons = useRef(new Map<string, HTMLButtonElement>()), rosterSummary = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (row && !detail.isError) heading.current?.focus(); else if (!selected && previous.current) (buttons.current.get(previous.current) ?? rosterSummary.current)?.focus(); previous.current = selected; }, [selected, row, detail.isError]);
   function select(key: string | null) { setParams(old => { const next = new URLSearchParams(old); if (key) next.set(parameter, key); else next.delete(parameter); return next; }); }
@@ -111,7 +120,7 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
   if (playbookScopeUnavailable(project, pages.error)) return <PlaybookScopeUnavailable title={title} />;
   if (!pages.data || pages.isError || invalid || knownConflict) return <Panel title={title}>
     {selected && back(refresh)}
-    <QueryStatus status={pages.isError || invalid || knownConflict ? "error" : "pending"} error={invalid ?? knownConflict ?? pages.error} label={`current playbook ${kind}`} onRetry={refresh} />
+    <QueryStatus status={!recovering && (pages.isError || invalid || knownConflict) ? "error" : "pending"} error={invalid ?? knownConflict ?? pages.error} label={`current playbook ${kind}`} onRetry={refresh} />
   </Panel>;
   return <div className={kind === "definitions" ? `${styles.workspace} ${styles.libraryWorkspace}` : styles.workspace} data-focused={Boolean(selected)}>
     {selected && back()}

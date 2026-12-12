@@ -5,6 +5,7 @@ import { ScopedStepInspector } from "./ScopedStepInspector";
 import { RunValues, valueSteps } from "./RunValues";
 import styles from "./ScopedLibrary.module.css";
 
+<<<<<<< HEAD
 export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
   const [selected, setSelected] = useState<string>();
   const [valueName, setValueName] = useState<string | null>(null);
@@ -20,6 +21,12 @@ export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
     diagramRef.current?.querySelector<HTMLElement>(`[data-step-id="${CSS.escape(selected ?? "")}"]`)?.focus();
     setSelected(undefined);
   }
+=======
+export function ScopedWorkflow({ graph, initialStep, historical = false }: { graph: ScopedGraph; initialStep?: string; historical?: boolean }) {
+  const [selected, setSelected] = useState(initialStep);
+  const linkedStep = useRef<HTMLButtonElement>(null);
+  useEffect(() => { linkedStep.current?.focus(); }, [initialStep]);
+>>>>>>> refs/remotes/central/main
   const layout = useMemo(() => {
     const diagram = new dagre.graphlib.Graph({ multigraph: true });
     diagram.setGraph({ rankdir: "TB", ranksep: 75, nodesep: 60, marginx: 35, marginy: 45 });
@@ -37,14 +44,19 @@ export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
   }, [graph]);
   const step = graph.steps.find(s => s.id === selected);
   return <>
-    <div className={styles.primer}>
+    {historical ? <h3>Saved workflow</h3> : <div className={styles.primer}>
       <p>A run is one saved record with the step it is on.</p>
       <p>It holds a set of named values and at most one pending operation.</p>
       <p>It is saved after every step. Reads are by ID with no version pinning.</p>
+<<<<<<< HEAD
     </div>
     <div className={styles.workflowWorkspace}>
     <div className={styles.workflowSteps}>
     {graph.steps.length === 0 ? <p>No compiled steps.</p> : <div ref={diagramRef} className={styles.graphScroll} role="region" aria-label="Workflow diagram" tabIndex={0}>
+=======
+    </div>}
+    {graph.steps.length === 0 ? <p>No compiled steps.</p> : <div className={styles.graphScroll} role="region" aria-label="Workflow diagram" tabIndex={0}>
+>>>>>>> refs/remotes/central/main
       <div className={styles.graph} style={{ width: layout.graph().width, height: layout.graph().height }}>
         <svg width={layout.graph().width} height={layout.graph().height} aria-hidden="true">
           {graph.chains.map((chain, index) => {
@@ -63,8 +75,13 @@ export function ScopedWorkflow({ graph }: { graph: ScopedGraph }) {
         </svg>
         {graph.steps.map(node => {
           const position = layout.node(`step:${node.id}`);
+<<<<<<< HEAD
           return <button key={node.id} className={styles.graphNode} data-step-id={node.id} data-value-related={related.has(node.id)} style={{ left: position.x - 110, top: position.y - 40 }} aria-label={`${node.kind} ${node.title}`} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}>
             <small>{node.kind}</small><strong>{node.title}</strong>
+=======
+          return <button key={node.id} ref={node.id === initialStep ? linkedStep : undefined} className={styles.graphNode} style={{ left: position.x - 110, top: position.y - 40 }} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}>
+            <small>{node.kind}</small>{" "}<strong>{node.title}</strong>
+>>>>>>> refs/remotes/central/main
           </button>;
         })}
       </div>
