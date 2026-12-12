@@ -1,6 +1,10 @@
+<<<<<<< HEAD
 import { scoped_playbooks } from "../api/scopedPlaybookSettings";
 import { scopedPlaybookSettingsHandlers } from "./scopedPlaybookSettings";
 import { scopedPlaybookHandlers } from "./scopedPlaybooks";
+=======
+import { createScopedPlaybookHandlers } from "./scopedPlaybooks";
+>>>>>>> refs/remotes/central/main
 import { http, HttpResponse } from "msw";
 import type { Bootstrap, Coverage, Envelope, ErrorEnvelope, Page, Scope } from "../api/wire/proposed";
 import { overview, search, SERVER_TIME, SESSIONS } from "./inspectionData";
@@ -123,7 +127,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
     ...(fixtures ? [...routingDocumentHandlers(name), ...roleSettingsHandlers(), ...internalWorkHandlers(), ...swarmSettingsHandlers(name)] : []),
     ...swarmActionHandlers(),
     ...enrollmentHandlers(),
-    ...(fixtures ? [...scopedPlaybookHandlers, ...playbookHandlers(playbookMode(name)), ...playbookActionHandlers()] : []),
+    ...(fixtures ? [...createScopedPlaybookHandlers(), ...playbookHandlers(playbookMode(name)), ...playbookActionHandlers()] : []),
     http.get("/api/v1/projects", () => HttpResponse.json(envelope({items:[{id:fixtureProject.id,label:fixtureProject.name}],next_cursor:null,has_more:false,snapshot_id:"fixture-projects",total:{value:1,accuracy:"exact"}}))),
     http.get("/api/projects", () => HttpResponse.json({ items: [], next_cursor: null })),
     // One project's binding, as far as the dashboard reads it. As aq-server 09ee5e98, a stored binding always names its default role and level.

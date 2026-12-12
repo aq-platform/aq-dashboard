@@ -3,20 +3,20 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { handlersFor } from "../../mocks/handlers";
-import { scopedPlaybookHandlers } from "../../mocks/scopedPlaybooks";
 import { renderApp } from "../../test/renderApp";
 
 vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: true }));
-const server = setupServer(...scopedPlaybookHandlers, ...handlersFor("default", { fixtures: true }));
+const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => server.resetHandlers());
+beforeEach(() => server.resetHandlers(...handlersFor("default", { fixtures: true })));
+afterEach(() => server.events.removeAllListeners());
 afterAll(() => server.close());
 
 test("scoped tree nests children, exposes all statuses and supports arrow navigation", async () => {
   renderApp("/playbooks");
   const tree = await screen.findByRole("tree", { name: "Scoped playbooks" });
   expect(within(tree).getAllByRole("treeitem").filter(el => el.parentElement === tree).map(el => el.getAttribute("aria-label"))).toEqual(["Server", "p1", "p2"]);
-  const recovery = within(tree).getByRole("treeitem", { name: "Recovery, Compiled" });
+  const recovery = within(tree).getByRole("treeitem", { name: "Recovery, Needs an answer" });
   const child = within(recovery).getByRole("treeitem", { name: "Review child, Needs an answer, 2 differing cases" });
   for (const status of ["Compiling", "Edited and not compiled", "Failed", "Not compiled"]) expect(within(tree).getByText(status)).toBeInTheDocument();
   act(() => recovery.focus());
@@ -46,7 +46,6 @@ test("selecting a child reads its own graph by ID; Back restores the parent", as
   await act(() => router.navigate(-1));
   expect(await screen.findByRole("button", { name: "join First join" })).toBeInTheDocument();
   expect(router.state.location.search).toBe("?playbook=recovery");
-  server.events.removeAllListeners();
 });
 
 test("direct child URL loads the child; header has five linked lists and tabs", async () => {
@@ -93,4 +92,115 @@ test("empty and failed library reads have explicit states", async () => {
   server.use(http.get("/api/playbooks/", () => new HttpResponse(null, { status: 503 })));
   await act(() => app.queryClient.invalidateQueries());
   expect(await screen.findByRole("alert")).toBeInTheDocument();
+});
+
+async function openCompile(id = "recovery") {
+  const app = renderApp(`/playbooks?playbook=${id}`);
+  await userEvent.click(await screen.findByRole("tab", { name: "Compile" }));
+  return { ...app, panel: within(screen.getByRole("tabpanel", { name: "Compile" })) };
+}
+
+test("compile feedback compares both child differences and opens the selected workflow step", async () => {
+  const { panel, router } = await openCompile();
+  expect(await panel.findByText("Abilities changed")).toBeInTheDocument();
+  expect(panel.getByText(/Fixture supervisor/)).toBeInTheDocument();
+  const [first, second] = panel.getAllByRole("article").map(card => within(card));
+  expect(first!.getByText("Review a retained source")).toBeInTheDocument();
+  expect(first!.getByText("A source receipt is available.")).toBeInTheDocument();
+  expect(first!.getByText(/Call input changed/)).toBeInTheDocument();
+  expect(first!.getByText("Expected").nextElementSibling).toHaveTextContent('"receipt": "original"');
+  expect(first!.getByText("Actual").nextElementSibling).toHaveTextContent('"receipt": "updated"');
+  expect(second!.getByText("Review without a receipt")).toBeInTheDocument();
+  expect(second!.getByText("The source receipt is missing.")).toBeInTheDocument();
+  expect(second!.getByText("Outcome changed")).toBeInTheDocument();
+  expect(second!.getByText("Expected").nextElementSibling).toHaveTextContent('"needs_review"');
+  expect(second!.getByText("Actual").nextElementSibling).toHaveTextContent('"completed"');
+  expect(await panel.findAllByRole("link", { name: "Review child · child-only" })).toHaveLength(2);
+  await userEvent.click(second!.getByRole("link", { name: "Review child · child-only" }));
+  expect(router.state.location.search).toBe("?playbook=review&step=child-only");
+  expect(await screen.findByRole("tab", { name: "Workflow" })).toHaveAttribute("aria-selected", "true");
+  const step = await screen.findByRole("button", { name: "return Child result", pressed: true });
+  expect(step).toHaveFocus();
+  expect(screen.getByRole("region", { name: "Step details" })).toHaveTextContent("child-only");
+  await act(() => router.navigate(-1));
+  expect(await screen.findByRole("tabpanel", { name: "Compile" })).toBeInTheDocument();
+});
+
+test.each([
+  ["Keep the old behaviour", "keep", "The previous behaviour was kept."],
+  ["This change is intended", "intended", "Saved"],
+])("%s sends a single answer and refreshes feedback and tree status", async (label, answer, status) => {
+  const posted: unknown[] = [];
+  server.use(http.post("/api/playbooks/recovery/compiles/recovery-review/answer", async ({ request }) => {
+    posted.push(await request.clone().json());
+  }));
+  const { panel } = await openCompile();
+  await userEvent.click(await panel.findByRole("button", { name: label }));
+  expect(await panel.findByText(status)).toBeInTheDocument();
+  expect(posted).toEqual([{ answer }]);
+  expect(panel.queryByRole("article")).not.toBeInTheDocument();
+  expect(await screen.findByRole("treeitem", { name: "Review child, Compiled, 0 differing cases" })).toBeInTheDocument();
+});
+
+test("compile again sends the playbook revision and reports a running attempt", async () => {
+  const posted: unknown[] = [];
+  server.use(http.post("/api/playbooks/recovery/compiles", async ({ request }) => {
+    posted.push(await request.clone().json());
+  }));
+  const { panel } = await openCompile();
+  const again = await panel.findByRole("button", { name: "Compile again" });
+  await userEvent.click(again);
+  expect(await panel.findByText("Compiling")).toBeInTheDocument();
+  expect(again).toBeDisabled();
+  expect(posted).toEqual([{ expected_revision: 1 }]);
+});
+
+test("versions shows all attempts, reads the saved description and graph, and confirms restore", async () => {
+  const confirmation = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const posts: string[] = [];
+  server.events.on("request:start", ({ request }) => { if (request.method === "POST") posts.push(new URL(request.url).pathname); });
+  try {
+    renderApp("/playbooks?playbook=recovery");
+    await userEvent.click(await screen.findByRole("tab", { name: "Versions" }));
+    const history = await screen.findByRole("list", { name: "Compile history" });
+    const rows = within(history).getAllByRole("listitem");
+    expect(rows).toHaveLength(5);
+    const times = rows.map(row => row.querySelector("time")!.dateTime);
+    expect(times).toEqual([...times].sort().reverse());
+    expect(rows[0]).toHaveTextContent("Needs an answer");
+    expect(rows[1]).toHaveTextContent("Active version");
+    expect(rows[2]).toHaveTextContent("The proposed changes were declined.");
+    expect(rows[3]).toHaveTextContent("The description did not provide enough detail to compile.");
+    const older = within(rows[4]!);
+    expect(older.getByText(/Fixture agent/)).toBeInTheDocument();
+    await userEvent.click(older.getByRole("button", { name: /View version/ }));
+    expect(await older.findByText("Review the recovery result before returning the receipt.")).toBeInTheDocument();
+    expect(await older.findByRole("button", { name: "return Return original receipt" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "join First join" })).not.toBeInTheDocument();
+    const restore = older.getByRole("button", { name: "Restore this version" });
+    await userEvent.click(restore);
+    expect(confirmation).toHaveBeenCalledTimes(1);
+    expect(posts).toEqual([]);
+    await userEvent.click(restore);
+    expect(await older.findByText("Active version")).toBeInTheDocument();
+    expect(confirmation).toHaveBeenCalledTimes(2);
+    expect(posts).toEqual(["/api/playbooks/recovery/compiles/recovery-original/restore"]);
+    await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
+    expect(await screen.findByRole("button", { name: "return Return original receipt" })).toBeInTheDocument();
+  } finally {
+    confirmation.mockRestore();
+  }
+});
+
+test.each([
+  ["refused", "Compile refused", "The proposed changes were declined."],
+  ["unable", "Could not compile", "The description did not provide enough detail to compile."],
+  ["failed", "Compile failed", "The compiler stopped before saving a workflow."],
+])("shows the %s compile's message as text", async (status, label, message) => {
+  server.use(http.get("/api/playbooks/recovery/compiles", () => HttpResponse.json({ items: [{
+    id: "outcome", status, by: { kind: "owner", name: "Fixture owner" }, message, differences: [], abilities_changed: false,
+  }] })));
+  const { panel } = await openCompile();
+  expect(await panel.findByText(message)).toBeInTheDocument();
+  expect(panel.getByText(label)).toBeInTheDocument();
 });
