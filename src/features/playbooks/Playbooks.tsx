@@ -1,3 +1,5 @@
+import { scopedPlaybooks } from "./scopedContracts";
+import { ScopedLibrary } from "./ScopedLibrary";
 import { usePlaybookPage, url, MAX_PAGES, RUN_STATES, RANGES, DEFAULT_STATE, DEFAULT_RANGE, type Page } from "./usePlaybookPage";
 import { TABS } from "./usePlaybookNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -56,7 +58,7 @@ function PlaybookToolbar({ page }: { page: Page }) {
     <div className={styles.tabs} role="tablist" aria-label="Playbook views" onKeyDown={tabKey}>
       {TABS.map(([id, label]) => <button key={id} id={`playbooks-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={tab === id ? `playbooks-panel-${id}` : undefined} tabIndex={tab === id ? 0 : -1} ref={element => { if (element) tabRefs.current.set(id, element); else tabRefs.current.delete(id); }} onClick={() => selectTab(id)}>{label}</button>)}
     </div>
-    {tab === "library" && catalogEnabled && !deployment && <Link className={styles.toolbarLink} to={{ pathname: "/playbooks", search: viewSearch("deployment") }}>
+    {tab === "library" && !scopedPlaybooks && catalogEnabled && !deployment && <Link className={styles.toolbarLink} to={{ pathname: "/playbooks", search: viewSearch("deployment") }}>
       <Icon icon={Settings2} size={16} />Deployments
     </Link>}
     {showRuns && <RunFilters page={page} />}
@@ -124,7 +126,7 @@ function StartRequests({ page }: { page: Page }) {
 }
 
 function PageContent({ page }: { page: Page }) {
-  if (page.tab === "library") return <LibraryPanel page={page} />;
+  if (page.tab === "library") return scopedPlaybooks ? <ScopedLibrary /> : <LibraryPanel page={page} />;
   if (page.scopeUnavailable) return <PlaybookScopeUnavailable title={page.showRuns ? "Recent runs" : "Start requests"} />;
   return page.showRuns ? <RunWorkspace page={page} /> : <StartRequests page={page} />;
 }
