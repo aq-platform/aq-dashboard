@@ -1,9 +1,9 @@
 {
   "repository": "aq-server",
-  "commit": "eb523372faa8d82c0905f3f4c44ad7a02df6d3b7",
+  "commit": "1f95246c949898119b34552a9922d98d31dc3362",
   "path": "protocol/human-supervisor-conversation/v1/schema.json",
-  "sha256": "f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28",
-  "note": "Long-running supervisor cutover (aq-server P12, aq-server PR #378; the wire contract and schema are unchanged from p12-takeover 194f8d58, where the captures were made). Supervisor items are supervisor.post posts: no dispatch, attachments always present, author generation 0 (migrated turn replies keep their original generation). Every item's host_delivery is not_attempted. Available runtime binds the persistent session {session_id, instance_id, phase: starting|running|restarting}; idle/central_service_ready and unavailable are unchanged; receipts keep the unavailable snapshot. The dashboard reads only the post-cutover shapes; the schema's historical oneOf binding and optional dispatch are deliberately not accepted.",
+  "sha256": "773c7819ad034b15b48f0682dfb03750f453a010dd115ab116b51782bd3372d4",
+  "note": "Deployed contract reported by operator 562 at 19:36 UTC (merge 6986de70ea90a07ddd8f1e91f9ea767b6cae11e0). Optional task_references on owner and supervisor history items provide ordered, nonoverlapping half-open UTF-16 body spans, typed project/task UUIDs and plain-text titles. The dashboard retains the post-cutover runtime and message validation described in the captures; historical dispatch is not accepted.",
   "fixture_note": "mixed-history.fixture.json is a dashboard-authored, visibly labelled deterministic fixture in the post-cutover shape: owner message, a backfilled per-turn reply (old central actor/session, generation 3, one action_receipt attachment), owner message, a new supervisor.post (session-controller actor, generation 0, empty attachments). It is not a live reply.",
   "f2_fixture": {
     "repository": "aq-server",
@@ -12,7 +12,7 @@
     "sha256": "1a500b4b6dd36be565307e55e4ff59bd56c54801c806a51df99a9abe6020a32a",
     "note": "fixture pinned at the earlier commit; unchanged"
   },
-  "branch": "aq-server PR #378 (p12 cutover)",
+  "branch": "aq-server PR #763 (task references)",
   "examples": [
     "attachment-error.example.json",
     "attachment-upload.example.json",
@@ -24,6 +24,6 @@
     "history.example.json",
     "receipt.example.json"
   ],
-  "attachment_examples_note": "discovery, attachment-upload, attachment-error, create, history and receipt examples match protocol/human-supervisor-conversation/v1 at the pinned commit. history-attachments.example.json is the server example adapted to the post-cutover reader: dispatch removed and the owner host_delivery set to not_attempted (the server example still shows the retired reply shape).",
+  "attachment_examples_note": "discovery, attachment-upload, attachment-error, create, history and receipt examples match protocol/human-supervisor-conversation/v1 at the previous eb523372 pin (not refreshed by this task). history-attachments.example.json is the server example adapted to the post-cutover reader: dispatch removed and the owner host_delivery set to not_attempted (the server example still shows the retired reply shape).",
   "capture_note": "discovery-running.capture.json and history-posts.capture.json are actual router responses printed by a probe test added to a scratch checkout of p12-takeover 194f8d58 (it_dashboard supervisor_turns::inbox, disposable postgres:17-bookworm): a running session, an owner message, a supervisor.post and an owner follow-up with one context ref. The server validated the history against schema.json."
 }
