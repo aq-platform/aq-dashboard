@@ -1,4 +1,4 @@
-import {useEffect,useRef,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import {Link} from "react-router";
 import {ChevronDown,LayoutGrid,Search} from "lucide-react";
 import {Icon} from "../components/icons";
@@ -41,10 +41,12 @@ function ConnectionStatus({ state, className }: { state: ConnectionState; classN
 }
 
 function UsageDetails({ usage }: { usage: ReturnType<typeof useProviderUsage> }) {
+  const [open, setOpen] = useState(false);
   const usageDetails = useRef<HTMLDetailsElement>(null);
   const usageSummary = useRef<HTMLElement>(null);
   const closeUsage = () => {
     if (usageDetails.current) usageDetails.current.open = false;
+    setOpen(false);
     usageSummary.current?.focus();
   };
   // SO-12: the usage popover closes on an outside click, like the other overlays.
@@ -52,7 +54,10 @@ function UsageDetails({ usage }: { usage: ReturnType<typeof useProviderUsage> })
     const close = (event: PointerEvent) => {
       const details = usageDetails.current;
       if (!details?.open) return;
-      if (event.target instanceof Node && !details.contains(event.target)) details.open = false;
+      if (event.target instanceof Node && !details.contains(event.target)) {
+        details.open = false;
+        setOpen(false);
+      }
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -61,6 +66,7 @@ function UsageDetails({ usage }: { usage: ReturnType<typeof useProviderUsage> })
     <details
       ref={usageDetails}
       className={styles.compactUsage}
+      onToggle={event => setOpen(event.currentTarget.open)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -73,7 +79,7 @@ function UsageDetails({ usage }: { usage: ReturnType<typeof useProviderUsage> })
         <ProviderUsageSummary state={usage.state} />
         <Icon icon={ChevronDown} size={16} className={styles.usageChevron} />
       </summary>
-      <div className={styles.usageReason}>
+      <div className={styles.usageReason} hidden={!open}>
         <ProviderUsageStrip state={usage.state} />
         <button type="button" className={styles.button} onClick={closeUsage}>
           Close usage details

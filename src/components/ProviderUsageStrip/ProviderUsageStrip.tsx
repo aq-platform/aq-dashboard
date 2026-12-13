@@ -1,3 +1,4 @@
+import { ProviderLimits, canonicalProvider } from "../ProviderLimits/ProviderLimits";
 import { useId, useState } from "react";
 import type {
   ProviderUsageResult,
@@ -127,27 +128,26 @@ function ConfiguredAccounts({ state }: { state: ConfiguredUsage }) {
       </>;
 }
 
-function StripContent({ state }: { state: ProviderUsageState }) {
+function UsageNotice({ state }: { state: Exclude<ProviderUsageState, { status: "ready" | "configured" }> }) {
   switch (state.status) {
-    case "configured":
-      return <ConfiguredAccounts state={state} />;
-    case "configuration-error":
-      return <span className={styles.notice}>Provider configuration unavailable</span>;
-    case "loading":
-      return <span className={styles.notice}>Loading usage…</span>;
-    case "error":
-      return <span className={styles.notice}>Usage unavailable: AQ did not return provider usage</span>;
-    case "disabled":
-      return <span className={styles.notice}>Usage unavailable: {state.reason}</span>;
-    case "ready":
-      return state.data.providers.length === 0 ? (
-          <span className={styles.notice}>No provider accounts reported</span>
-        ) : (
-          state.data.providers.map((p) => (
-            <ProviderEntry key={`${p.providerId}:${p.accountRef}`} provider={p} serverTime={state.data.serverTime} />
-          ))
-        );
+    case "configuration-error": return <span className={styles.notice}>Provider configuration unavailable</span>;
+    case "loading": return <span className={styles.notice}>Loading usage…</span>;
+    case "error": return <span className={styles.notice}>Usage unavailable: AQ did not return provider usage</span>;
+    case "disabled": return <span className={styles.notice}>Usage unavailable: {state.reason}</span>;
   }
+}
+
+function ProviderQuota({ provider, state }: { provider: string; state: ProviderUsageState }) {
+  if (state.status === "ready") {
+    const accounts = state.data.providers.filter(account => canonicalProvider(account.providerId) === provider);
+    if (!accounts.length) return null;
+    return <div className={styles.accounts}>{accounts.map(account => <ProviderEntry key={`${account.providerId}:${account.accountRef}`} provider={account} serverTime={state.data.serverTime} />)}</div>;
+  }
+  if (state.status === "configured") {
+    const accounts = state.data.accounts.filter(account => account.provider === provider);
+    return accounts.length ? <div className={styles.accounts}><ConfiguredAccounts state={{ ...state, data: { ...state.data, accounts } }} /></div> : null;
+  }
+  return null;
 }
 
 /** Account-scoped provider quota. Unknown is never rendered as zero. */
@@ -155,7 +155,13 @@ export function ProviderUsageStrip({ state }: { state: ProviderUsageState }) {
   const partial = state.status === "ready" && state.data.coverage.state !== "complete";
   return (
     <section className={styles.strip} aria-label="Provider usage (account-wide)">
-      <StripContent state={state} />
+      {state.status !== "ready" && state.status !== "configured" && <UsageNotice state={state} />}
+      <ProviderLimits
+        providers={state.status === "ready" ? state.data.providers.map(p => canonicalProvider(p.providerId)) : state.status === "configured" ? state.data.accounts.map(a => a.provider) : []}
+        renderProvider={provider => <ProviderQuota provider={provider} state={state} />}
+      />
+      {state.status === "ready" && !state.data.providers.length && <span className={styles.notice}>No provider accounts reported</span>}
+      {state.status === "configured" && !state.data.accounts.length && <span className={styles.notice}>No providers configured</span>}
       {partial && <span className={styles.notice}>Some provider accounts are not reported</span>}
     </section>
   );

@@ -581,6 +581,7 @@
 }
 .usageReason { position: absolute; inset-block-start: calc(100% + var(--space-1)); inset-inline-end: var(--gutter-desktop); z-index: 10; display: grid; gap: var(--space-3); inline-size: min(36rem, calc(100% - 2 * var(--gutter-desktop))); max-block-size: min(70dvh, 32rem); overflow: auto; min-inline-size: 0; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-raised); box-shadow: var(--shadow-overlay); overflow-wrap: anywhere; white-space: normal; }
 .usageReason .button { justify-self: start; color: var(--color-text); font: inherit; cursor: pointer; }
+.usageReason[hidden] { display: none; }
 .usageReason button { min-block-size: var(--touch-target); }
 /* Window details stay in this bounded panel rather than opening a clipped second overlay. */
 .usageReason ul { position: static; min-inline-size: 0; max-inline-size: 100%; }
