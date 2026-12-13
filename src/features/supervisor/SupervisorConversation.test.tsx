@@ -236,11 +236,14 @@ test("supervisor_dock_send_shows_pending_then_reply", async () => {
 });
 
 
-test("supervisor replies in history render as Markdown while human messages stay literal text", async () => {
-  setup({ history: [supervisorMessage(1), supervisorMessage(2, "**not bold**"), supervisorReply(2, 1, "## Status\n\n- item one\n\n| A | B |\n| - | - |\n| 1 | 2 |")] }); await ready();
-  expect(await screen.findByRole("heading", { name: "Status" })).toBeInTheDocument();
-  expect(screen.getByRole("table")).toBeInTheDocument(); expect(screen.getByText("item one")).toBeInTheDocument();
-  expect(screen.getByText("**not bold**")).toBeInTheDocument();
+test("unenriched owner and supervisor history render literal text without interpreting Markdown destinations", async () => {
+  const body = "## Status\n\n[task](/work/message-supplied) **literal** <b>HTML</b>";
+  setup({ history: [supervisorMessage(1), supervisorMessage(2, body), supervisorReply(2, 1, body)] }); await ready();
+  const list = screen.getByRole("list", { name: "Supervisor messages" });
+  expect(within(list).getAllByText(body, { normalizer: text => text })).toHaveLength(2);
+  expect(within(list).queryByRole("heading")).toBeNull();
+  expect(within(list).queryByRole("link")).toBeNull();
+  expect(list.querySelector("b, strong")).toBeNull();
 });
 
 test("unavailable supervisor preserves the draft and refuses action sends", async () => {
@@ -388,3 +391,64 @@ test("the global chat renders the fixture activity from the default handlers", a
   expect(await within(activity).findByText("Probably working (inferred)")).toBeInTheDocument();
   expect(within(activity).getByText(/phase running/)).toBeInTheDocument();
 });
+
+for (const scope of ["global", "project"] as const) {
+  const project = supervisorId(30), targetProject = supervisorId(31), task = "abcdef12-3456-4789-8000-000000000001";
+  const conversation = scope === "global" ? discovery.conversation : { id: supervisorId(32), revision: "1", label: "Project supervisor" };
+  function referenceSetup(items: SupervisorMessage[]) {
+    const scoped = items.map(item => ({ ...item, thread_id: conversation.id, conversation_id: conversation.id }));
+    const app = setup({ path: scope === "global" ? "/supervisor" : `/supervisor?supervisor=project:${project}`, history: scoped });
+    if (scope === "project") server.use(
+      http.get(`/api/human/conversations/projects/${project}`, () => HttpResponse.json({ ...discovery, conversation })),
+      http.get(`/api/human/conversations/${conversation.id}/messages`, () => HttpResponse.json(supervisorHistory(scoped, { conversation, through_cursor: "2" }))),
+    );
+    return app;
+  }
+
+  test(`${scope} chat renders server task references for both authors, preserves hostile unmatched text and navigates across projects`, async () => {
+    const tokens = [task.toUpperCase(), "#abcdef12", "task:abcdef12", "aq:abcdef12", `task:${targetProject}/abcdef12`];
+    const prefix = '😀 <img src=x onerror="alert(1)">\n[hostile](/work/evil?scope=project:evil) https://example.com/evil\n';
+    const suffix = '\nUnknown #ffffffff ambiguous #00000000 <script>alert(1)</script>';
+    const body = prefix + tokens.join(" 😀 ") + suffix;
+    const titles = ["Resolved task 😀", "", "   ", '<img src=x onerror="alert(1)"> [title](javascript:alert(1))', "Cross-project task"];
+    const refs = tokens.map((token, i) => ({ start: body.indexOf(token), end: body.indexOf(token) + token.length, project_id: targetProject, task_id: task, title: titles[i]! }));
+    const items = [supervisorMessage(1, body), supervisorReply(1, 1, body)].map(item => ({ ...item, task_references: refs }));
+    const app = referenceSetup(items);
+    const list = await screen.findByRole("list", { name: "Supervisor messages" });
+    await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(10));
+    for (const item of items) {
+      const row = list.querySelector(`[data-message-id="${item.message_id}"]`)!;
+      const links = within(row as HTMLElement).getAllByRole("link");
+      expect(links.map(link => link.textContent)).toEqual([titles[0], tokens[1], tokens[2], titles[3], titles[4]]);
+      for (const link of links) expect(link).toHaveAttribute("href", `/work/${task}?scope=project%3A${targetProject}`);
+      const renderedBody = links[0]!.parentElement!;
+      expect(renderedBody.textContent).toBe(prefix + links.map(link => link.textContent).join(" 😀 ") + suffix);
+      expect(renderedBody.querySelector("img, script, strong")).toBeNull();
+    }
+    await userEvent.click(within(list).getAllByRole("link", { name: "Cross-project task" })[0]!);
+    await waitFor(() => expect(app.router.state.location.pathname).toBe(`/work/${task}`));
+    expect(new URLSearchParams(app.router.state.location.search).get("scope")).toBe(`project:${targetProject}`);
+    expect(app.posts).toHaveLength(0);
+    app.unmount();
+  });
+
+  test(`${scope} chat leaves missing enrichment and unknown or ambiguous references as exact text for both authors`, async () => {
+    const body = `😀 ${task} #abcdef12 unknown #ffffffff ambiguous #00000000\n[spoof](/work/${task}) <b>literal</b>`;
+    const app = referenceSetup([supervisorMessage(1, body), { ...supervisorReply(1, 1, body), task_references: [] }]);
+    const list = await screen.findByRole("list", { name: "Supervisor messages" });
+    await waitFor(() => expect(within(list).getAllByText(body, { normalizer: text => text })).toHaveLength(2));
+    expect(within(list).queryByRole("link")).toBeNull();
+    expect(list.querySelector("b")).toBeNull();
+    app.unmount();
+  });
+
+  test(`${scope} chat refuses malformed spans instead of linking the wrong text`, async () => {
+    const item = { ...supervisorReply(1, 1, `😀 ${task}`), task_references: [{ start: 1, end: 10, project_id: targetProject, task_id: task, title: "Invalid link" }] };
+    const app = referenceSetup([supervisorMessage(1), item]);
+    expect(await screen.findByRole("heading", { name: "Dashboard update required" })).toBeInTheDocument();
+    const list = screen.queryByRole("list", { name: "Supervisor messages" });
+    expect(list?.querySelector("a") ?? null).toBeNull();
+    expect(screen.queryByRole("link", { name: "Invalid link" })).toBeNull();
+    app.unmount();
+  });
+}

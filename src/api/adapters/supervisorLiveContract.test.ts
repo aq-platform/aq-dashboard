@@ -73,9 +73,9 @@ test("consumes the published attachment history: A.R reply with proposed draft a
 test("the pinned schema.json matches the digest recorded in source.json", () => {
   const dir = "contracts/live/supervisor-conversation/";
   const source = JSON.parse(readFileSync(`${dir}source.json`, "utf8")) as { commit: string; sha256: string };
-  expect(source.commit).toBe("eb523372faa8d82c0905f3f4c44ad7a02df6d3b7");
+  expect(source.commit).toBe("1f95246c949898119b34552a9922d98d31dc3362");
   expect(createHash("sha256").update(readFileSync(`${dir}schema.json`)).digest("hex")).toBe(source.sha256);
-  expect(source.sha256).toBe("f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28");
+  expect(source.sha256).toBe("773c7819ad034b15b48f0682dfb03750f453a010dd115ab116b51782bd3372d4");
 });
 
 test("consumes the published attachment discovery capability, upload receipt and structured refusal", () => {
