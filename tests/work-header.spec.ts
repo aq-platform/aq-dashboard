@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const scope = "scope=project:00000000-0000-0000-0000-000000000001";
 
-for (const width of [1440, 1024, 390, 320]) {
+for (const width of [1440, 1200, 1199, 1024, 768, 390, 320]) {
   test(`Work header keeps its controls and fits at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/work?${scope}`);
@@ -27,6 +27,11 @@ for (const width of [1440, 1024, 390, 320]) {
     }
     await header.getByRole("button", { name: "List", exact: true }).click();
     await expect(page.getByRole("list", { name: "Tasks" })).toBeVisible();
+    await expect(header.getByRole("group", { name: "Task state", exact: true })).toBeVisible();
+    await expect(header.getByRole("searchbox", { name: "Search tasks" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Label progress", exact: true })).toBeVisible();
+    await expect(header.getByRole("button", { name: "Create task", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
