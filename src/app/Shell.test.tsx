@@ -4,12 +4,13 @@ import { vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { envelope, handlersFor } from "../mocks/handlers";
+import { swarmSettingsHandlers } from "../mocks/swarmSettings";
 import { overview } from "../mocks/inspectionData";
 import { renderApp } from "../test/renderApp";
 import { NAV_HIDDEN } from "./destinations";
 import usageFixture from "../../contracts/proposed/provider-usage.json";
 
-const server = setupServer(...handlersFor("default"));
+const server = setupServer(...handlersFor("default"), ...swarmSettingsHandlers());
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -22,6 +23,12 @@ const decisionsTest = test.skipIf(NAV_HIDDEN.has("decisions"));
 
 async function rail() {
   return screen.findByRole("navigation", { name: "Primary" });
+}
+
+async function openUsage() {
+  const banner = await screen.findByRole("banner");
+  await userEvent.click(banner.querySelector("summary")!);
+  return within(banner).findByRole("region", { name: "Provider usage (account-wide)" });
 }
 
 test("redirects / to the Overview page", async () => {
@@ -102,9 +109,25 @@ test("an unknown path shows a neutral not-found view", async () => {
 
 test("shows provider usage from AQ in the top area", async () => {
   renderApp("/overview");
-  const strip = await screen.findByRole("region", { name: /provider usage/i });
+  const strip = await openUsage();
   expect(await within(strip).findByText("42% used")).toBeInTheDocument();
   expect(within(strip).getByText("85% used")).toBeInTheDocument();
+});
+
+test("closed usage hides provider controls and read errors until opened", async () => {
+  server.use(http.get("/api/settings/swarm", () => HttpResponse.json({}, { status: 503 })));
+  renderApp("/work");
+  const banner = await screen.findByRole("banner");
+  // Wait for the mounted dropdown's read to fail, independently of visibility.
+  await within(banner).findByText("Provider limits unavailable.");
+  expect(within(banner).queryByRole("alert")).toBeNull();
+  expect(within(banner).queryByRole("region", { name: "Provider usage (account-wide)" })).toBeNull();
+  const summary = banner.querySelector("summary")!;
+  await userEvent.click(summary);
+  expect(await within(banner).findByRole("alert")).toHaveTextContent("Provider limits unavailable.");
+  await userEvent.keyboard("{Escape}");
+  expect(within(banner).queryByRole("alert")).toBeNull();
+  expect(summary).toHaveFocus();
 });
 
 test("a disabled quota capability shows the reason and never requests usage", async () => {
@@ -117,7 +140,7 @@ test("a disabled quota capability shows the reason and never requests usage", as
     }),
   );
   renderApp("/overview");
-  const strip = await screen.findByRole("region", { name: /provider usage/i });
+  const strip = await openUsage();
   expect(await within(strip).findByText(/No qualified provider quota source/)).toBeInTheDocument();
   expect(requested).toBe(false);
 });
@@ -125,7 +148,7 @@ test("a disabled quota capability shows the reason and never requests usage", as
 test("a failed usage read says unavailable, never 0%", async () => {
   useScenario("failed");
   renderApp("/overview");
-  const strip = await screen.findByRole("region", { name: /provider usage/i });
+  const strip = await openUsage();
   expect(await within(strip).findByText(/usage unavailable/i)).toBeInTheDocument();
   expect(strip).not.toHaveTextContent(/%/);
 });
@@ -164,7 +187,7 @@ test("shows connection status in the rail footer, not the desktop header", async
   renderApp("/overview");
   const banner = await screen.findByRole("banner");
   expect(within(railNavigation()).getByRole("status")).toHaveTextContent("Connected");
-  expect(within(banner).queryByRole("status")).not.toBeInTheDocument();
+  expect(within(banner).queryByText("Connected")).not.toBeInTheDocument();
 });
 
 test("reports Reconnecting when AQ stops responding after load", async () => {
@@ -286,7 +309,7 @@ test("Escape inside the More menu closes it and returns focus to More", async ()
 
 test("keeps the last usage but marks it stale when a refresh fails", async () => {
   const { queryClient } = renderApp("/overview");
-  const strip = await screen.findByRole("region", { name: /provider usage/i });
+  const strip = await openUsage();
   await within(strip).findByText("42% used");
   useScenario("failed");
   await queryClient.refetchQueries();
