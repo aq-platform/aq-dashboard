@@ -124,3 +124,26 @@
   .page[data-view=gantt][data-detail=true] .mainPane,
   .page[data-view=gantt][data-detail=true] .search { display:none; }
 }
+
+/* Work keeps its own compact header; the shared shell and page actions retain their behavior. */
+.header { display:grid; gap:var(--space-2); min-inline-size:0; }
+.header .toolbar { gap:var(--space-2); }
+.page[data-view=gantt] .mainPane > section { padding:var(--space-3); }
+.page[data-view=gantt] .mainPane > section > div:first-child { margin-block-end:var(--space-2); }
+.page[data-view=gantt] .mainPane > section > div:first-child h2 { font-size:var(--font-size-body); }
+@media (min-width:1200px) {
+  .header { grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
+  .header > [data-page-header] { display:contents; }
+  .header > [data-page-header] > :first-child { grid-column:1; grid-row:1; }
+  .header > [data-page-header] > :last-child:not(:first-child) { grid-column:3; grid-row:1; }
+  .header .toolbar { grid-column:2; grid-row:1; }
+  .header .search { flex-basis:160px; }
+  /* State filters need a separate line; their existing horizontal navigation stays intact. */
+  .page:not([data-view=gantt]) .header { grid-template-columns:minmax(0,1fr) auto; }
+  .page:not([data-view=gantt]) .header > [data-page-header] > :last-child:not(:first-child) { grid-column:2; }
+  .page:not([data-view=gantt]) .header .toolbar { grid-column:1 / -1; grid-row:2; }
+}
+@media (max-width:767px) {
+  /* View and label controls share a row; search remains a full-width touch target below. */
+  .page[data-view=gantt] .header .search { order:1; flex-basis:100%; max-inline-size:none; }
+}
