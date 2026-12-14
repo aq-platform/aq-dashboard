@@ -283,12 +283,13 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
           const descriptionId = incoming || outgoing ? `${uid}-connections-${task.key}` : undefined;
           const details = [
             task.storyPoints === null ? "Unestimated" : `${task.storyPoints} story ${task.storyPoints === 1 ? "point" : "points"}`,
+            task.searchMatch === false && "Related task",
             incoming && `${incoming} ${incoming === 1 ? "prerequisite" : "prerequisites"}`,
             outgoing && `${outgoing} ${outgoing === 1 ? "dependent" : "dependents"}`,
           ].filter(Boolean).map(text => ` · ${text}`).join("");
           return <Link key={task.key} aria-describedby={descriptionId} to={linkTo(task)} preventScrollReset draggable={false} className={styles.task} aria-current={task.key === selection?.key ? "page" : undefined}
             title={`${task.title} · ${label}${details}`} data-status={task.status} data-root={task.start === 0 || undefined} data-unestimated={task.storyPoints === null || undefined}
-            data-connected={connected.has(task.key) || undefined} data-task-id={task.id}
+            data-connected={connected.has(task.key) || undefined} data-task-id={task.id} data-search-match={task.searchMatch}
             onMouseEnter={() => setActive(task.key)} onMouseLeave={() => setActive(undefined)} onFocus={() => setActive(task.key)} onBlur={() => setActive(undefined)}>
             <span className={styles.taskLabel} data-gantt-label>
               <StatusIcon status={task.status} decorative size={14} />
