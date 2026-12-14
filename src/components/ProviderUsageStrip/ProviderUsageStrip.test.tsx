@@ -282,7 +282,7 @@ test("discloses each server pool with both remaining balances and reset timing, 
   expect(pools[1]).toHaveTextContent("Server pool B");
   expect(pools[1]).toHaveTextContent("Five-hour · 0% remaining");
   expect(pools[1]).toHaveTextContent("Weekly · 100% remaining");
-  expect(pools[1]).toHaveTextContent("reset unknown");
+  expect(pools[1]).not.toHaveTextContent("reset unknown");
   expect(list).not.toHaveTextContent("% used");
   expect(region()).toHaveTextContent("42% used");
   expect(region()).toHaveTextContent("85% used");
@@ -323,4 +323,66 @@ test("pool balances become unavailable as server time passes their freshness dea
   const list = screen.getByRole("list", { name: "Google team quota pools" });
   expect(within(list).getAllByText(/Usage unavailable/)).toHaveLength(4);
   expect(list).not.toHaveTextContent("% remaining");
+});
+
+test.each(["unknown", "unlimited", "absent"])("local Ollama is unmetered even with a stale %s quota window", id => {
+  const result = data(id === "absent" ? [] : [win({
+    id, state: id === "unknown" ? "unknown" : "known", usedPercent: id === "unknown" ? null : 0,
+    label: id === "unknown" ? "Unavailable" : "Unlimited", resetsAt: null, freshness: "stale",
+  })], id === "absent" ? null : id);
+  Object.assign(result.providers[0]!, { providerId: "ollama", accountRef: "local-ollama", accountLabel: "local-ollama" });
+  const state = { status: "ready" as const, data: result };
+  const { container, rerender } = render(<ProviderUsageSummary state={state}/>);
+  expect(container).toHaveTextContent("local-ollama");
+  expect(container).toHaveTextContent("0% used");
+  expect(container).toHaveTextContent("Unlimited · 100% available");
+  expect(container).not.toHaveTextContent(/stale|unavailable|reset|updated|ago/i);
+  rerender(<ProviderUsageStrip state={state}/>);
+  expect(region()).toHaveTextContent("0% used");
+  expect(region()).toHaveTextContent("Unlimited · 100% available");
+  expect(region()).not.toHaveTextContent(/stale|unavailable|reset|updated|ago/i);
+});
+
+test.each([["ollama","remote"], ["openai","local-ollama"]])("a matching label alone does not grant unlimited quota to %s/%s", (providerId, accountRef) => {
+  const result = data([win({ state: "unknown", usedPercent: null })]);
+  Object.assign(result.providers[0]!, { providerId, accountRef, accountLabel: "local-ollama" });
+  const { container } = render(<ProviderUsageSummary state={{ status: "ready", data: result }}/>);
+  expect(container).toHaveTextContent("Usage unavailable");
+  expect(container).not.toHaveTextContent(/0% used|Unlimited/);
+});
+
+test("the unlimited account does not set the shared freshness of metered accounts", () => {
+  const result = data([win()]);
+  result.providers.push({ ...result.providers[0]!, providerId: "ollama", accountRef: "local-ollama",
+    accountLabel: "local-ollama", windows: [win({ freshness: "stale" })] });
+  const { container } = render(<ProviderUsageSummary state={{ status: "ready", data: result }}/>);
+  expect(container).toHaveTextContent("Updated 2s ago");
+  expect(container).toHaveTextContent("Unlimited · 100% available");
+  expect(container).toHaveTextContent("42% used");
+});
+
+test("startup account fallback keeps disabled and stale configuration visible alongside unlimited quota", () => {
+  const state = { status: "configured" as const, stale: true, data: {
+    schema_version: 1 as const, contract: "human-provider-accounts-1" as const, source: "startup_configuration" as const, server_time_ms: 123, revision: 1,
+    accounts: [{ provider: "ollama", account_reference: "local-ollama", enabled: false, provisionable: false, credential_profiles: 1 }],
+  } };
+  const { container, rerender } = render(<ProviderUsageSummary state={state}/>);
+  expect(container).toHaveTextContent("Unlimited · 100% available");
+  rerender(<ProviderUsageStrip state={state}/>);
+  expect(region()).toHaveTextContent("Disabled");
+  expect(region()).toHaveTextContent("Configuration refresh unavailable");
+  expect(region()).toHaveTextContent("0% used");
+  expect(region()).not.toHaveTextContent("Quota unavailable");
+});
+
+test("Antigravity summary names measured balances and never shows expired pools as available", () => {
+  const result = poolData();
+  result.providers = [result.providers[2]!];
+  const { container, rerender } = render(<ProviderUsageSummary state={{ status: "ready", data: result }}/>);
+  const pools = screen.getByText("2 quota pools");
+  expect(pools.title).toContain("Server pool A · 5h 72% · week 18% remaining");
+  expect(pools.title).toContain("Server pool B · 5h 0% · week 100% remaining");
+  rerender(<ProviderUsageSummary state={{ status: "ready", data: atServerTime(result, "2026-11-01T12:00:00Z") }}/>);
+  expect(container).toHaveTextContent("Usage unavailable");
+  expect(container).not.toHaveTextContent(/%|quota pools/);
 });

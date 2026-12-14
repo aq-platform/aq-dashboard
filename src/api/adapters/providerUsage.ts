@@ -44,6 +44,12 @@ export type AntigravityPoolView = {
   weekly: AntigravityWindowView;
 };
 
+/** The local account is unmetered even on servers that still return an unknown
+ * quota window. Other Ollama accounts and similarly named providers can be metered. */
+export function hasUnlimitedQuota(providerId: string, accountRef: string): boolean {
+  return providerId === "ollama" && accountRef === "local-ollama";
+}
+
 export type ProviderUsageView = {
   providerId: string;
   accountRef: string;

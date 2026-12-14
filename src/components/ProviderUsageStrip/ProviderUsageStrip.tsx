@@ -1,5 +1,6 @@
 import { ProviderLimits, canonicalProvider } from "../ProviderLimits/ProviderLimits";
 import { useId, useState } from "react";
+import { hasUnlimitedQuota } from "../../api/adapters/providerUsage";
 import type {
   AntigravityWindowView,
   ProviderUsageResult,
@@ -37,11 +38,26 @@ export function ProviderUsageSummary({ state }: { state: ProviderUsageState }) {
 
 type ConfiguredUsage = Extract<ProviderUsageState, { status: "configured" }>;
 
+function UnlimitedQuota() {
+  return <>
+    <span className={styles.figure}><span className={styles.percent}>0% used</span></span>
+    <span className={styles.meta}>Unlimited · 100% available</span>
+  </>;
+}
+
 function ConfiguredSummary({ state }: { state: ConfiguredUsage }) {
-  if (state.data.accounts.length === 0) return <>No providers configured</>;
-    return <span className={styles.summary}>{state.data.accounts.slice(0, 2).map(account => <span className={styles.summaryEntry} key={JSON.stringify([account.provider, account.account_reference])} title={`${configuredAccountLabel(account)}: ${configuredAccountStatus(account)}; quota unavailable; startup configuration only`}>
-      <span className={styles.summaryName}>{configuredProviderLabel(account)}</span><span className={styles.summaryStatus} data-stale={state.stale || undefined}>{configuredAccountStatus(account)} · quota unavailable</span>
-    </span>)}{state.data.accounts.length > 2 && <span>+{state.data.accounts.length - 2}</span>}</span>;
+  const accounts = state.data.accounts;
+  if (accounts.length === 0) return <>No providers configured</>;
+  const visible = accounts.filter((account, index) => index < 2 || hasUnlimitedQuota(account.provider, account.account_reference));
+  return <span className={styles.summary}>{visible.map(account => {
+    const unlimited = hasUnlimitedQuota(account.provider, account.account_reference);
+    const status = configuredAccountStatus(account);
+    return <span className={styles.summaryEntry} key={JSON.stringify([account.provider, account.account_reference])}
+      title={`${configuredAccountLabel(account)} · ${status} · startup configuration only`}>
+      <span className={styles.summaryName}>{unlimited ? account.account_reference : configuredProviderLabel(account)}</span>
+      {unlimited ? <UnlimitedQuota/> : <span className={styles.summaryStatus} data-stale={state.stale || undefined}>{status} · quota unavailable</span>}
+    </span>;
+  })}{accounts.length > visible.length && <span>+{accounts.length - visible.length}</span>}</span>;
 }
 
 function preferredWindow(provider: ProviderUsageView) {
@@ -53,7 +69,7 @@ function missingWindow(provider: ProviderUsageView) {
 }
 
 function oldestFreshWindow(rows: { primary?: QuotaWindowView }[]) {
-  const shared = rows.every(row => row.primary?.freshness === "fresh");
+  const shared = rows.length > 0 && rows.every(row => row.primary?.freshness === "fresh");
   const oldest = shared
     ? rows.map(row => row.primary!.observedAt).reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a))
     : null;
@@ -62,26 +78,44 @@ function oldestFreshWindow(rows: { primary?: QuotaWindowView }[]) {
 
 function ReadySummary({ data }: { data: ProviderUsageResult }) {
   const { serverTime } = data;
-  const rows = data.providers.map(provider => ({ provider, primary: preferredWindow(provider) }));
-  const { shared, oldest } = oldestFreshWindow(rows);
+  const rows = data.providers.map(provider => ({
+    provider, primary: preferredWindow(provider), unlimited: hasUnlimitedQuota(provider.providerId, provider.accountRef),
+  }));
+  const { shared, oldest } = oldestFreshWindow(rows.filter(row => !row.unlimited));
   return <span className={styles.summary} data-shared-freshness={shared || undefined}>
-    {rows.map(({ provider, primary }) => <span key={`${provider.providerId}:${provider.accountRef}`} className={styles.summaryEntry}>
+    {rows.map(({ provider, primary, unlimited }) => <span key={`${provider.providerId}:${provider.accountRef}`} className={styles.summaryEntry}>
       <span className={styles.summaryName} title={`Provider: ${provider.providerId}`}>{provider.accountLabel}</span>
-      {primary
+      {unlimited ? <UnlimitedQuota/> : primary
         ? <WindowSummary win={primary} serverTime={serverTime} variant="strip" name={provider.accountLabel} />
-        : <span className={styles.summaryStatus}>{provider.antigravityQuotaPools?.length ? `${provider.antigravityQuotaPools.length} quota pools` : missingWindow(provider)}</span>}
+        : <PoolSummary provider={provider}/>}
     </span>)}
     {oldest && <span className={styles.sharedFreshness} title={`Oldest provider observation: ${oldest}`}>Updated {formatAge(serverTime, oldest)}</span>}
   </span>;
 }
 
+function balance(win: AntigravityWindowView) {
+  return win.freshness === "fresh" && win.remainingPercent !== null ? formatPercent(win.remainingPercent) : null;
+}
+
+function PoolSummary({ provider }: { provider: ProviderUsageView }) {
+  const pools = provider.antigravityQuotaPools ?? [];
+  const measured = pools.flatMap(pool => {
+    const five = balance(pool.fiveHour), week = balance(pool.weekly);
+    const windows = [five && `5h ${five}`, week && `week ${week}`].filter(Boolean);
+    return windows.length ? [`${pool.label} · ${windows.join(" · ")} remaining`] : [];
+  });
+  return <span className={styles.summaryStatus} title={measured.join("\n") || undefined}>
+    {measured.length ? `${pools.length} quota ${pools.length === 1 ? "pool" : "pools"}` : missingWindow(provider)}
+  </span>;
+}
+
 function PoolWindow({ label, win, serverTime }: { label: string; win: AntigravityWindowView; serverTime: string }) {
-  const available = win.freshness === "fresh" && win.remainingPercent !== null;
+  const remaining = balance(win);
   return <div className={styles.window}>
-    <span>{label} · {available ? `${formatPercent(win.remainingPercent!)} remaining` : "Usage unavailable"}</span>
+    <span>{label} · {remaining ? `${remaining} remaining` : "Usage unavailable"}</span>
     <span className={styles.meta}>
-      {win.resetsAt ? <>resets <time dateTime={win.resetsAt} title={win.resetsAt}>{formatUntil(serverTime, win.resetsAt)}</time></> : "reset unknown"}
-      {" · "}{win.observedAt
+      {win.resetsAt && <>resets <time dateTime={win.resetsAt} title={win.resetsAt}>{formatUntil(serverTime, win.resetsAt)}</time> · </>}
+      {win.observedAt
         ? <FreshnessLabel serverTime={serverTime} observedAt={win.observedAt} stale={win.freshness === "stale"} />
         : "Observation unavailable"}
     </span>
@@ -101,6 +135,12 @@ function QuotaPools({ provider, serverTime }: { provider: ProviderUsageView; ser
 function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; serverTime: string }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
+  if (hasUnlimitedQuota(provider.providerId, provider.accountRef)) {
+    return <div className={styles.entry}>
+      <span className={styles.name}>{provider.accountLabel} <span className={styles.providerId}>({provider.providerId})</span></span>
+      <div className={styles.window} data-testid="quota-primary"><UnlimitedQuota/></div>
+    </div>;
+  }
   const primary = preferredWindow(provider);
   const many = provider.windows.length > (primary ? 1 : 0);
 
@@ -129,7 +169,7 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
         <span className={styles.unknown}>{missingWindow(provider)}</span>
       )}
       {!!provider.antigravityQuotaPools?.length && <QuotaPools provider={provider} serverTime={serverTime} />}
-      <Resets credits={provider.resetCredits} serverTime={serverTime} />
+      {(!provider.antigravityQuotaPools?.length || provider.resetCredits?.observedAt) && <Resets credits={provider.resetCredits} serverTime={serverTime} />}
       {many && open && (
         <ul id={listId} className={styles.windows} aria-label={`${provider.accountLabel} usage windows`}>
           {provider.windows.map((w) => (
@@ -148,7 +188,7 @@ function ConfiguredAccounts({ state }: { state: ConfiguredUsage }) {
         {state.data.accounts.map(account => <div className={styles.entry} key={JSON.stringify([account.provider, account.account_reference])}>
           <span className={styles.name}>{configuredAccountLabel(account)}</span>
           <span className={styles.meta}>{configuredAccountStatus(account)}</span>
-          <span className={styles.unknown}>Quota unavailable</span>
+          {hasUnlimitedQuota(account.provider, account.account_reference) ? <UnlimitedQuota/> : <span className={styles.unknown}>Quota unavailable</span>}
         </div>)}
         <span className={styles.notice}>Startup configuration only; authentication and model readiness are not checked.{state.stale && " Configuration refresh unavailable."}</span>
       </>;

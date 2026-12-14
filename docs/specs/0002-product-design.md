@@ -56,6 +56,8 @@ The persistent top area contains scope, provider quota, search and connection/fr
 
 Each provider entry shows provider/account label, **percent used**, actual window name, reset time and observation freshness. Never invert remaining percentage into used without a defined source field. Unknown is “Usage unavailable,” never zero. A stale value retains its timestamp and stale label. Multiple windows disclose their individual percentages and reset times; do not invent a combined percentage. The preferred window comes from server policy, not a hard-coded assumption that “primary” means weekly. Distinguish quota, provider availability, session token/cost accounting and worker capacity.
 
+The local Ollama account (`ollama`, `local-ollama`) has unlimited quota. Display 0% used and 100% available without a reset, observation age or estimated burn rate. Worker availability, concurrency limits and measured session usage remain independent. Antigravity pools show each group's reported remaining percentage per window with an observation age and a reset only when supplied.
+
 All projects means all projects the current principal may see, with server-derived aggregate counts. Changing scope updates applicable queries and URL state. Global supervisor identity does not change. Counts must state when partial, filtered or estimated. Search returns bounded, scoped results grouped by task, session, result, playbook and knowledge; keyboard and touch share the same search dialog.
 
 Routes:
