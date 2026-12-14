@@ -52,3 +52,5 @@ export async function readProjectState(projectId: string) {
 export function projectRefusal(error: unknown): error is ApiError {
   return error instanceof ApiError && [400, 401, 403, 404, 409, 413, 422].includes(error.status ?? 0);
 }
+
+export const PROJECT_QUERIES = new Set(["manual-agents", "human-graph-gantt", "project-default-role", "project-registration-options", "task-create-context", "worker-launch-projects", "projects", "overview", "human-graph-list", "all-project-work", "selected-project-control", "project-execution-bindings"]);
