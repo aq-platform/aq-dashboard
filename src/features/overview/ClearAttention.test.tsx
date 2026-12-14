@@ -36,7 +36,7 @@ async function serve(initial: AttentionItem[], enabled = true, conflict?: string
     }),
   );
   renderApp("/overview");
-  return { sent, panel: await screen.findByRole("region", { name: "Needs your attention" }) };
+  return { sent, append: (item: AttentionItem) => rows.push(item), panel: await screen.findByRole("region", { name: "Needs your attention" }) };
 }
 
 test("clearing a question refreshes the count and the last clear hides the panel", async () => {
@@ -67,4 +67,13 @@ test("bulk clearing skips protected and unversioned rows and refreshes after a c
 test("a principal lacking attention.dismiss cannot clear even a marked row", async () => {
   const { panel } = await serve([reminder("one"), reminder("two")], false);
   expect(within(panel).queryByRole("button", { name: /clear/i })).toBeNull();
+});
+
+test("clear all targets only the displayed revisions, even when a new question arrives", async () => {
+  const { panel, sent, append } = await serve([reminder("one"), reminder("two")]);
+  append(reminder("new"));
+  await userEvent.click(within(panel).getByRole("button", { name: "Clear all (2)" }));
+  expect(await within(panel).findByText("new")).toBeVisible();
+  expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+  expect(sent).toEqual(["one", "two"].map(id => [reminder(id).id, { expected_revision: "3" }, "1"]));
 });
