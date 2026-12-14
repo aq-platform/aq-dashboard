@@ -259,3 +259,68 @@ test("a stale usable grant describes the observation instead of claiming current
   expect(region()).toHaveTextContent("Usable when observed");
   expect(region()).not.toHaveTextContent("Usable now");
 });
+
+import poolFixture from "../../../contracts/pinned/provider-usage/multiple-pools.json";
+import type { ProviderUsageEnvelope } from "../../api/wire/overview";
+import { adaptProviderUsage, atServerTime } from "../../api/adapters/providerUsage";
+
+function poolData() {
+  return adaptProviderUsage(structuredClone(poolFixture) as ProviderUsageEnvelope);
+}
+
+test("discloses each server pool with both remaining balances and reset timing, alongside existing providers", () => {
+  render(<ProviderUsageStrip state={{ status: "ready", data: poolData() }} />);
+  const list = screen.getByRole("list", { name: "Google team quota pools" });
+  const pools = within(list).getAllByRole("listitem");
+  expect(pools).toHaveLength(2);
+  expect(pools[0]).toHaveTextContent("Server pool A");
+  expect(pools[0]).toHaveTextContent("Five-hour · 72% remaining");
+  expect(pools[0]).toHaveTextContent("Weekly · 18% remaining");
+  expect(pools[0]).toHaveTextContent("resets in 2h");
+  expect(pools[0]).toHaveTextContent("resets in 2d");
+  expect(pools[0]!.querySelector("time")).toHaveAttribute("datetime", "2026-10-31T14:00:00.000Z");
+  expect(pools[1]).toHaveTextContent("Server pool B");
+  expect(pools[1]).toHaveTextContent("Five-hour · 0% remaining");
+  expect(pools[1]).toHaveTextContent("Weekly · 100% remaining");
+  expect(pools[1]).toHaveTextContent("reset unknown");
+  expect(list).not.toHaveTextContent("% used");
+  expect(region()).toHaveTextContent("42% used");
+  expect(region()).toHaveTextContent("85% used");
+});
+
+test("summary describes populated pools even with empty legacy windows", () => {
+  render(<ProviderUsageSummary state={{ status: "ready", data: poolData() }} />);
+  expect(screen.getByText("2 quota pools")).toBeInTheDocument();
+  expect(screen.queryByText("Usage unavailable")).toBeNull();
+});
+
+test.each([undefined, []])("empty or omitted pools preserve the existing unavailable state: %j", pools => {
+  const result = poolData();
+  result.providers = [result.providers[2]!];
+  result.providers[0]!.antigravityQuotaPools = pools;
+  render(<ProviderUsageStrip state={{ status: "ready", data: result }} />);
+  expect(screen.queryByRole("list")).toBeNull();
+  expect(region()).toHaveTextContent("Usage unavailable");
+  expect(region()).not.toHaveTextContent("% remaining");
+});
+
+test("missing and expired observations render unavailable without inventing a zero balance", () => {
+  const env = structuredClone(poolFixture) as ProviderUsageEnvelope;
+  const pool = env.data[2]!.antigravity_quota_pools![0]!;
+  pool.five_hour = {};
+  pool.weekly.observation!.fresh_until = "2026-10-31T11:59:59.000Z";
+  env.data[2]!.antigravity_quota_pools = [pool];
+  render(<ProviderUsageStrip state={{ status: "ready", data: adaptProviderUsage(env) }} />);
+  const list = screen.getByRole("list", { name: "Google team quota pools" });
+  expect(within(list).getAllByText(/Usage unavailable/)).toHaveLength(2);
+  expect(list).toHaveTextContent("Observation unavailable");
+  expect(list).toHaveTextContent("Stale, observed");
+  expect(list).not.toHaveTextContent("% remaining");
+});
+
+test("pool balances become unavailable as server time passes their freshness deadline", () => {
+  render(<ProviderUsageStrip state={{ status: "ready", data: atServerTime(poolData(), "2026-10-31T12:01:01.000Z") }} />);
+  const list = screen.getByRole("list", { name: "Google team quota pools" });
+  expect(within(list).getAllByText(/Usage unavailable/)).toHaveLength(4);
+  expect(list).not.toHaveTextContent("% remaining");
+});

@@ -23,6 +23,10 @@ export function markStale(data: ProviderUsageResult): ProviderUsageResult {
     ...data,
     providers: data.providers.map((p) => ({
       ...p,
+      antigravityQuotaPools: p.antigravityQuotaPools?.map(pool => ({ ...pool,
+        fiveHour: { ...pool.fiveHour, freshness: "stale" as const },
+        weekly: { ...pool.weekly, freshness: "stale" as const },
+      })),
       resetCredits: p.resetCredits && { ...p.resetCredits, freshness: "stale" as const },
       windows: p.windows.map((w) => ({ ...w, freshness: "stale" as const })),
     })),

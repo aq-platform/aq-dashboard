@@ -239,3 +239,73 @@ test("invalid expiry does not claim a grant is usable or alter the authoritative
   expect(result.providers[0]?.resetCredits).toMatchObject({ availableCount: 3, grants: [{ expiresAt: null, usableNow: null }, { expiresAt: null, usableNow: true }, { expiresAt: null, usableNow: null }, { expiresAt: null, usableNow: null }] });
   expect(result.providers[0]?.windows[0]?.usedPercent).toBe(42);
 });
+
+// Dedicated pin keeps unrelated dashboard-read consumers on their existing revision.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import poolSource from "../../../contracts/pinned/provider-usage/source.json";
+import poolFixture from "../../../contracts/pinned/provider-usage/multiple-pools.json";
+import type { ProviderUsageEnvelope } from "../wire/overview";
+
+function poolEnvelope(): ProviderUsageEnvelope {
+  return structuredClone(poolFixture) as ProviderUsageEnvelope;
+}
+
+test("pins provider usage to the deployed dashboard-read schema and digest", () => {
+  expect(poolSource.commit).toBe("4f84a79b3e9269f6514775702aa23fc0ecff4d97");
+  const bytes = readFileSync("contracts/pinned/provider-usage/schema.json");
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe("d1300aa76996b32fddfe507382adb4c26c22953d4546665b0c2b39bb89efcb61");
+  expect(poolSource.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+  const schema = JSON.parse(bytes.toString());
+  expect(schema.$defs.ProviderUsage.required).not.toContain("antigravity_quota_pools");
+  expect(schema.$defs.AntigravityQuotaWindow.required ?? []).toEqual([]);
+});
+
+test("decodes the server pool catalog and both remaining windows alongside legacy providers", () => {
+  const result = adaptProviderUsage(poolEnvelope());
+  expect(result.providers[0]?.windows[0]).toMatchObject({ usedPercent: 42 });
+  expect(result.providers[1]?.windows[0]).toMatchObject({ usedPercent: 85 });
+  const google = result.providers[2]!;
+  expect(google.windows).toEqual([]);
+  expect(google.antigravityQuotaPools).toMatchObject([
+    { id: "server-pool-a", label: "Server pool A", fiveHour: { remainingPercent: 72, freshness: "fresh" }, weekly: { remainingPercent: 18 } },
+    { id: "server-pool-b", label: "Server pool B", fiveHour: { remainingPercent: 0 }, weekly: { remainingPercent: 100, resetsAt: null } },
+  ]);
+});
+
+test.each([undefined, []])("preserves omitted or empty pool enrichment: %j", pools => {
+  const env = poolEnvelope();
+  env.data[2]!.antigravity_quota_pools = pools;
+  const result = adaptProviderUsage(env);
+  expect(result.providers[2]?.antigravityQuotaPools).toEqual(pools);
+  expect(result.providers[0]?.windows[0]?.usedPercent).toBe(42);
+});
+
+test.each([undefined, null])("missing and nullable pool observations cannot supply a balance: %j", observation => {
+  const env = poolEnvelope();
+  const pool = env.data[2]!.antigravity_quota_pools![0]!;
+  pool.five_hour = { remaining_percent: 72, observation };
+  pool.weekly = {};
+  const result = adaptProviderUsage(env).providers[2]!.antigravityQuotaPools![0]!;
+  expect(result.fiveHour).toMatchObject({ remainingPercent: null, observedAt: null, resetsAt: null });
+  expect(result.weekly).toMatchObject({ remainingPercent: null, observedAt: null });
+});
+
+test("expires pool observations between polls without applying the legacy grace", () => {
+  const env = poolEnvelope();
+  const pool = env.data[2]!.antigravity_quota_pools![0]!;
+  pool.weekly = { remaining_percent: null, resets_at: null, observation: null };
+  pool.five_hour.observation!.fresh_until = "2026-10-31T12:00:01.000Z";
+  const initial = adaptProviderUsage(env);
+  const later = atServerTime(initial, "2026-10-31T12:00:02.000Z");
+  expect(initial.providers[2]!.antigravityQuotaPools![0]!.fiveHour.freshness).toBe("fresh");
+  expect(later.providers[2]!.antigravityQuotaPools![0]!.fiveHour.freshness).toBe("stale");
+  expect(later.providers[2]!.antigravityQuotaPools![0]!.weekly.remainingPercent).toBeNull();
+  expect(later.providers[0]!.windows[0]!.freshness).toBe("fresh");
+});
+
+test.each([null, undefined, -1, 101])("unavailable or invalid pool balance stays unavailable: %j", remaining => {
+  const env = poolEnvelope();
+  env.data[2]!.antigravity_quota_pools![0]!.five_hour.remaining_percent = remaining;
+  expect(adaptProviderUsage(env).providers[2]!.antigravityQuotaPools![0]!.fiveHour.remainingPercent).toBeNull();
+});
