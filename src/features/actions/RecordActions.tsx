@@ -1,3 +1,4 @@
+import { CROSS_DEPENDENCIES } from "../../api/crossProjectDependencies";
 import { StoryPointsField } from "../work/StoryPointsField";
 import { storyPointsProblem } from "../../api/adapters/storyPoints";
 import { useEffect, useId, useRef, useState } from "react";
@@ -159,17 +160,17 @@ function executionReason(k:ActionKind,state:string|null|undefined,execution?:Tas
   if(k==="task.retry"&&state&&state!=="active")return "AQ retries attempts of active tasks only";
   // Retry replaces the task's last attempt (B4); with none recorded AQ always refuses it (WD-11).
   if(k==="task.retry"&&execution?.attempts===0)return "This task has never had an agent attempt to retry";
-  if(k==="task.dependency.remove"&&execution?.complete&&execution.blockers===0)return "This task has no recorded blockers";
+  if(k==="task.dependency.remove"&&execution?.complete&&execution.blockers===0)return "This task has no recorded blockers in this project";
   // AQ fixes a task's role once any attempt of it was granted (aq-server spec 0014 §5.5).
   if(k==="task.role.set"&&execution?.started)return "The role is fixed once an attempt has started";
   return undefined;
 }
 /** `kinds` narrows the offered actions (for example to those a compact header can show); it never adds kinds. */
-export function RecordActions(props:{record:ActionContext;author?:boolean;pinned?:string;kinds?:ActionKind[];variant?:Variant;execution?:TaskExecutionFacts;hasDraftDescendants?:boolean}) {
+export function RecordActions(props:{record:ActionContext;author?:boolean;pinned?:string;kinds?:ActionKind[];variant?:Variant;execution?:TaskExecutionFacts;hasDraftDescendants?:boolean;onCrossDependencies?:()=>void}) {
   const {queryContext}=useSession();
   return <Actions key={`${queryContext.principalId}:${queryContext.authorizationRevision}:${props.record.project.id}:${props.author?"author":props.record.data?.id}`} {...props}/>;
 }
-function Actions({record,author=false,pinned,kinds:only,variant="default",execution,hasDraftDescendants}:{record:ActionContext;author?:boolean;pinned?:string;kinds?:ActionKind[];variant?:Variant;execution?:TaskExecutionFacts;hasDraftDescendants?:boolean}) {
+function Actions({record,author=false,pinned,kinds:only,variant="default",execution,hasDraftDescendants,onCrossDependencies}:{record:ActionContext;author?:boolean;pinned?:string;kinds?:ActionKind[];variant?:Variant;execution?:TaskExecutionFacts;hasDraftDescendants?:boolean;onCrossDependencies?:()=>void}) {
   const {bootstrap,queryContext,reportAccessDenied,reportIncompatible}=useSession();const cache=useQueryClient(), navigate=useNavigate();
   const canSetStoryPoints=bootstrap.capability("tasks.story_points").enabled;
   const canPrefer = bootstrap.capability(TASK_ROUTE_PREFERENCES).enabled;
@@ -210,7 +211,7 @@ function Actions({record,author=false,pinned,kinds:only,variant="default",execut
       if(operation?.request_digest&&operation.operation_id===next.operation_id&&operation.request_digest!==next.request_digest)throw new ContractError("Operation identity changed");
       setOperation(next);setUnknown(false);setError(null);
       if(next.disposition==="confirmed"&&value.kind==="task.delete"){setOpen(false);void navigate({pathname:"/work",search:scopeSearch({kind:"project",project_id:record.project.id})});}
-      if(next.disposition==="confirmed")await cache.invalidateQueries({predicate:q=>q.queryKey[0]==="aq"&&q.queryKey[1]===queryContext.principalId&&["human-graph-list","human-graph-gantt","all-project-work","human-graph-detail","human-graph-neighborhood","human-graph-task-work","human-graph-task-history","human-graph-task-summary","overview-task-contributions","task-routes"].includes(String(q.queryKey[4]))});
+      if(next.disposition==="confirmed")await cache.invalidateQueries({predicate:q=>q.queryKey[0]==="aq"&&q.queryKey[1]===queryContext.principalId&&[CROSS_DEPENDENCIES,"human-graph-list","human-graph-gantt","all-project-work","human-graph-detail","human-graph-neighborhood","human-graph-task-work","human-graph-task-history","human-graph-task-summary","overview-task-contributions","task-routes"].includes(String(q.queryKey[4]))});
     }catch(reason){if(!current.current)return;
       if(reason instanceof ApiError&&reason.status===401){setAccessLost(true);setDraft(draftFor({project:record.project},true));setOperation(null);reportAccessDenied(reason);setError("Access changed. Reload access before checking the operation.");}
       // A 403 refuses this one request (SO-03, ISSUE-003): the dialog and its draft stay; a resubmission gets a new operation identity.
@@ -311,7 +312,7 @@ function Actions({record,author=false,pinned,kinds:only,variant="default",execut
   const restorePreview=!restoreValid?"Enter an earlier content revision.":restoreTarget.isError?`Revision ${restoreRevision} could not be read. The server checks it when you submit.`:!target?`Reading revision ${restoreRevision}…`:
     `Revision ${restoreRevision}: “${target.title}” · ${target.deleted?"Deleted":target.retired?"Retired — choose an earlier revision":"Active"}`;
   return <div ref={root} className={variant==="default"?styles.actions:variant==="menu"?`${styles.compact} ${styles.menuOnly}`:styles.compact}>
-    {variant!=="default"?<CompactActions kinds={kinds} reasonFor={reasonFor} taskState={record.data?.kind==="task"?record.data.task_state:undefined} pending={unsettled?kind:null} launch={launch} menuOnly={variant==="menu"}/>:
+    {variant!=="default"?<CompactActions kinds={kinds} reasonFor={reasonFor} taskState={record.data?.kind==="task"?record.data.task_state:undefined} pending={unsettled?kind:null} launch={launch} menuOnly={variant==="menu"} onCrossDependencies={onCrossDependencies}/>:
     kinds.map(k=>{const reason=reasonFor(k)??(unsettled&&kind!==k?"Settle the current operation first":undefined),hint=`${titleId}-${k}-reason`;return <div className={styles.action} key={k}><ActionButton disabled={!!reason} title={reason} aria-describedby={reason?hint:undefined} onClick={()=>launch(k)}>{actionLabels[k]}{unsettled&&kind===k?" · operation":""}</ActionButton>{reason&&<span id={hint} className={styles.meta}>{reason}</span>}</div>;})}
     <dialog className={styles.dialog} data-kind={kind} ref={dialog} aria-labelledby={titleId} onCancel={e=>{e.preventDefault();setOpen(false);}} onClose={()=>setOpen(false)}>
       <header className={styles.header}><h2 id={titleId}>{kind==="task.delete"?"Are you sure?":kind?actionLabels[kind]:"Action"}</h2><ActionButton onClick={()=>setOpen(false)} aria-label="Close action">Close</ActionButton></header>
@@ -452,7 +453,7 @@ function preferredFor(kinds:ActionKind[],taskState:string|null|undefined):Action
   return taskState==="canceled"||taskState==="completed"?[]:taskState==="draft"?["task.activate","task.edit"]:["task.edit"];
 }
 /** One primary action plus a "More actions" menu (or, `menuOnly`, every action in a "Task actions" menu); one shared reason when nothing is offered. */
-function CompactActions({kinds,reasonFor,taskState,pending,launch,menuOnly=false}:{kinds:ActionKind[];reasonFor:(k:ActionKind)=>string|undefined;taskState:string|null|undefined;pending:ActionKind|null;launch:(k:ActionKind)=>void;menuOnly?:boolean}) {
+function CompactActions({kinds,reasonFor,taskState,pending,launch,menuOnly=false,onCrossDependencies}:{kinds:ActionKind[];reasonFor:(k:ActionKind)=>string|undefined;taskState:string|null|undefined;pending:ActionKind|null;launch:(k:ActionKind)=>void;menuOnly?:boolean;onCrossDependencies?:()=>void}) {
   const [open,setOpen]=useState(false),menuId=useId(),container=useRef<HTMLDivElement>(null),menu=useRef<HTMLDivElement>(null);
   const reasons=new Map(kinds.map(k=>[k,reasonFor(k)]));
   const available=kinds.filter(k=>!reasons.get(k));
@@ -461,7 +462,7 @@ function CompactActions({kinds,reasonFor,taskState,pending,launch,menuOnly=false
   const rest=kinds.filter(k=>k!==primary&&!(deleteButton&&k==="task.delete"));
   const items=()=>[...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]")??[])];
   useEffect(()=>{if(!open)return;items()[0]?.focus({preventScroll:true});menu.current?.scrollIntoView?.({block:"nearest"});},[open]);
-  if(!available.length&&!pending){
+  if(!available.length&&!pending&&!onCrossDependencies){
     const reason=kinds.map(k=>reasons.get(k)).find(Boolean),noun=taskState===undefined?"Actions":"Task actions";
     return <p className={styles.unavailable} role="note">{reason===NOT_OFFERED?`${noun} aren't offered by this AQ server`:`${noun} unavailable · ${reason}`}</p>;
   }
@@ -486,6 +487,8 @@ function CompactActions({kinds,reasonFor,taskState,pending,launch,menuOnly=false
         {rest.map(k=>{const reason=reasons.get(k)??(pending&&pending!==k?"Settle the current operation first":undefined),hint=`${menuId}-${k}`;return <button key={k} type="button" role="menuitem" tabIndex={-1} className={styles.menuItem} aria-disabled={reason?true:undefined} aria-describedby={reason?hint:undefined} onClick={()=>choose(k)}>
           <span>{label(k)}</span>{reason&&<span id={hint} className={styles.meta}>{reason===NOT_OFFERED?"Not offered":reason}</span>}
         </button>;})}
+        {onCrossDependencies && <button type="button" role="menuitem" tabIndex={-1} className={styles.menuItem}
+          onClick={() => { close(); onCrossDependencies(); }}>Cross-project dependencies</button>}
       </div>}
     </div>}
   </>;

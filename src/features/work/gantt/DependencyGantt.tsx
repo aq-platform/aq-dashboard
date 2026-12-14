@@ -157,6 +157,8 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer } = props;
   const { available, pending } = status;
   const fullView = fullViewLink(props);
+  const selectedProject = grouped && new URLSearchParams(search).get("taskProject");
+  const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
   const { q, label } = taskSearch(new URLSearchParams(search));
   const filter = (q || label || "").toLowerCase();
   const layout = layoutGantt(available, grouped, filter);
@@ -168,7 +170,7 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
     <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
-    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selected}
+    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
       linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
       : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
     {!showCanvas && fullView}

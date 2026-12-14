@@ -132,6 +132,8 @@
   color: color-mix(in srgb, var(--color-text-secondary) 75%, var(--color-canvas));
 }
 .edges > path { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; transition: d 180ms ease-out; }
+.crossIcon { color: var(--color-accent); vertical-align: middle; flex: none; }
+.edges > path[data-cross] { stroke-dasharray: 5 3; }
 .edges marker path { fill: currentColor; }
 .edges > path[data-highlight], .edges marker .activeArrow { color: var(--color-accent); }
 .edges > path[data-highlight] { stroke-width: 1.9; }
