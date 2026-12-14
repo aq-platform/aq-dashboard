@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import usage from "../contracts/pinned/provider-usage/multiple-pools.json" with { type: "json" };
 import type { ProviderUsageEnvelope } from "../src/api/wire/overview";
 
@@ -9,6 +9,11 @@ async function fourAccounts(page: Page) {
   antigravity.account_label = antigravity.account_ref = "owner-antigravity";
   antigravity.antigravity_quota_pools![0]!.label = "Gemini Models";
   antigravity.antigravity_quota_pools![1]!.label = "Claude and GPT models";
+  const [gemini, other] = antigravity.antigravity_quota_pools!;
+  gemini!.five_hour.remaining_percent = 97.58949279785156;
+  gemini!.weekly.remaining_percent = 94.6419358253479;
+  other!.five_hour.remaining_percent = 100;
+  other!.five_hour.resets_at = null;
   const local = structuredClone(fixture.data[0]!);
   local.provider_id = "ollama";
   local.account_label = local.account_ref = "local-ollama";
@@ -28,6 +33,32 @@ async function fourAccounts(page: Page) {
   }, fixture);
 }
 
+async function checkBars(panel: Locator) {
+  const bars = [
+    [/local-ollama · Unlimited quota/, 0, "0% used · 100% available"],
+    [/Gemini Models · Five-hour/, 2.4105072021484375, "2.41% used · 97.59% remaining"],
+    [/Gemini Models · Weekly/, 5.3580641746521, "5.36% used · 94.64% remaining"],
+    [/Claude and GPT models · Five-hour/, 0, "0% used · 100% remaining"],
+    [/Claude and GPT models · Weekly/, 0, "0% used · 100% remaining"],
+  ] as const;
+  for (const [name, value, text] of bars) {
+    const bar = panel.getByRole("progressbar", { name });
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveAttribute("aria-valuetext", text);
+    await expect(bar).toHaveAttribute("data-level", "normal");
+    await expect(bar).toHaveAttribute("title", name);
+    expect(Number(await bar.getAttribute("aria-valuenow"))).toBeCloseTo(value, 5);
+    const measured = await bar.evaluate(node => {
+      const fill = node.firstElementChild!;
+      return { track: node.getBoundingClientRect().width, fill: fill.getBoundingClientRect().width,
+        color: getComputedStyle(fill).backgroundColor, trackColor: getComputedStyle(node).backgroundColor };
+    });
+    expect(measured.track).toBeGreaterThanOrEqual(24);
+    expect(Math.abs(measured.fill - measured.track * value / 100)).toBeLessThan(0.1);
+    expect(measured.trackColor).not.toBe(measured.color);
+  }
+}
+
 for (const width of [1440, 768, 390, 320]) {
   test(`unlimited local Ollama and measured Antigravity pools at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 320 ? 640 : 900 });
@@ -36,7 +67,13 @@ for (const width of [1440, 768, 390, 320]) {
     const summary = page.getByRole("banner").locator("summary");
     await expect(summary.getByText("0% used", { exact: true })).toBeVisible();
     await expect(summary.getByText("Unlimited · 100% available")).toBeVisible();
-    await expect(summary.getByText("2 quota pools")).toBeVisible();
+    await expect(summary.getByText("Gemini Models")).toBeVisible();
+    await expect(summary.getByText("Claude and GPT models")).toBeVisible();
+    await expect(summary.getByText("2.41%")).toBeVisible();
+    await expect(summary.getByText("5.36%")).toBeVisible();
+    await expect(summary.getByText("5h used")).toBeVisible();
+    await expect(summary.getByText("Week used")).toBeVisible();
+    await checkBars(summary);
     await expect(summary.getByText("42% used")).toBeVisible();
     await expect(summary.getByText("85% used")).toBeVisible();
     await expect(page.getByRole("heading", {name: "Overview", exact: true})).toBeVisible();
@@ -52,8 +89,9 @@ for (const width of [1440, 768, 390, 320]) {
     const pools = details.getByRole("list", { name: "owner-antigravity quota pools" });
     await expect(pools).toContainText("Gemini Models");
     await expect(pools).toContainText("Claude and GPT models");
-    await expect(pools).toContainText("Five-hour · 72% remaining");
-    await expect(pools).toContainText("Weekly · 100% remaining");
+    await checkBars(details);
+    await expect(pools).toContainText("Five-hour · 2.41% used · 97.59% remaining");
+    await expect(pools).toContainText("Weekly · 0% used · 100% remaining");
     await expect(pools).not.toContainText(/reset unknown/);
     await local.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`quota-details-${width}.png`) });
@@ -70,5 +108,15 @@ for (const width of [1440, 768, 390, 320]) {
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();
     await expect(summary).toBeFocused();
+    // The product currently ships dark tokens. Check the bars on a light
+    // surface too, using local overrides solely within this browser fixture.
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addStyleTag({ content: `:root { color-scheme: light; --color-canvas: #fff; --color-panel: #f7f8fc;
+      --color-raised: #eff1f5; --color-accent: #393dbd; --color-text: #16182c;
+      --color-text-secondary: #44506a; --color-border: #c6c9d5; --color-attention: #8c4a00; }` });
+    await checkBars(summary);
+    await summary.screenshot({ path: info.outputPath(`quota-light-${width}.png`) });
+    await summary.press("Enter");
+    await checkBars(details);
   });
 }

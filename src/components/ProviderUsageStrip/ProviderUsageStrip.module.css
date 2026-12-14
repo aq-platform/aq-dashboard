@@ -52,7 +52,8 @@
   inline-size: 96px;
   block-size: 6px;
   border-radius: 3px;
-  background: var(--color-raised);
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--color-text-secondary) 33%, var(--color-raised));
   overflow: hidden;
 }
 
@@ -135,7 +136,7 @@
 }
 
 /* Leave room for the account-menu button on desktops with four providers. */
-.summary:has(.summaryEntry:nth-child(4)) {
+.summary:has(:nth-child(4 of .summaryEntry, .poolSummary)) {
   column-gap: var(--space-3);
   font-size: var(--font-size-xs);
 }
@@ -301,4 +302,42 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Each pool has independent remaining balances, with one visible bar per window. */
+.poolSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, auto);
+  column-gap: var(--space-2);
+  align-items: center;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.summary:has(.poolSummary) { column-gap: var(--space-2); align-items: start; }
+.summary:has(.poolSummary) .summaryEntry { column-gap: var(--space-1); }
+.summary:has(.poolSummary) .figure { gap: var(--space-1); }
+.summary:has(.poolSummary) .freshness { display: block; }
+.summary:has(.poolSummary) .ageSeparator { display: none; }
+.summary:has(.poolSummary) .summaryEntry .bar { inline-size: 32px; }
+.poolSummary .summaryName { grid-area: auto; }
+.poolHead { color: var(--color-text-secondary); }
+.poolRow { display: contents; }
+.poolSummary .bar { inline-size: 32px; }
+.poolSummary .figure { justify-content: space-between; }
+.poolSummary .percent { white-space: nowrap; }
+.pools .bar { inline-size: 56px; }
+.pools .percent { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px) {
+  .summary:has(.poolSummary):has(.summaryEntry:nth-child(3)) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-1);
+  }
+  .summary:has(.poolSummary) .summaryEntry { gap: 2px var(--space-1); }
+  .summary:has(.poolSummary) .figure .bar { inline-size: 26px; }
+  .poolSummary { grid-column: 1 / -1; column-gap: var(--space-1); }
+  .poolSummary .summaryName { overflow-wrap: anywhere; }
 }

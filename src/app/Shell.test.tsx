@@ -443,8 +443,8 @@ test("header discloses Antigravity pools through the existing usage request and 
   await userEvent.click(summary);
   const list = await within(banner).findByRole("list", { name: "Google team quota pools" });
   expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-  expect(list).toHaveTextContent("Five-hour · 72% remaining");
-  expect(list).toHaveTextContent("Weekly · 18% remaining");
+  expect(list).toHaveTextContent("Five-hour · 28% used · 72% remaining");
+  expect(list).toHaveTextContent("Weekly · 82% used · 18% remaining");
   expect(banner).toHaveTextContent("42% used");
   within(banner).getByRole("button", { name: "Close usage details" }).focus();
   await userEvent.keyboard("{Escape}");
