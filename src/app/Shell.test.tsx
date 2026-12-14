@@ -429,3 +429,25 @@ test("SO-12: the usage popover closes on an outside click", async () => {
   await userEvent.click(await screen.findByRole("heading", { level: 1, name: "Overview" }));
   expect(details.open).toBe(false);
 });
+
+import poolFixture from "../../contracts/pinned/provider-usage/multiple-pools.json";
+
+test("header discloses Antigravity pools through the existing usage request and restores keyboard focus", async () => {
+  server.use(http.get("/api/v1/provider-usage", () => HttpResponse.json({ ...poolFixture, api_version: usageFixture.api_version })));
+  renderApp("/overview");
+  const banner = await screen.findByRole("banner");
+  const summary = banner.querySelector("summary")!;
+  await waitFor(() => expect(summary).toHaveTextContent("2 quota pools"));
+  expect(summary).toHaveAccessibleName(/Provider usage \(account-wide\).*Claude.*Codex.*Google team.*2 quota pools/);
+  expect(within(banner).queryByRole("list", { name: "Google team quota pools" })).toBeNull();
+  await userEvent.click(summary);
+  const list = await within(banner).findByRole("list", { name: "Google team quota pools" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  expect(list).toHaveTextContent("Five-hour · 72% remaining");
+  expect(list).toHaveTextContent("Weekly · 18% remaining");
+  expect(banner).toHaveTextContent("42% used");
+  within(banner).getByRole("button", { name: "Close usage details" }).focus();
+  await userEvent.keyboard("{Escape}");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  expect(summary).toHaveFocus();
+});

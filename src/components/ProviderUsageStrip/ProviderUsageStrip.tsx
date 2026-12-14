@@ -1,14 +1,16 @@
 import { ProviderLimits, canonicalProvider } from "../ProviderLimits/ProviderLimits";
 import { useId, useState } from "react";
 import type {
+  AntigravityWindowView,
   ProviderUsageResult,
   ProviderUsageView,
   QuotaWindowView,
 } from "../../api/adapters/providerUsage";
 import { Resets } from "./ResetCredits";
-import { formatAge } from "../time/relative";
+import { formatAge, formatUntil } from "../time/relative";
 export { WindowSummary, formatPercent } from "./QuotaWindow";
-import { WindowSummary } from "./QuotaWindow";
+import { WindowSummary, formatPercent } from "./QuotaWindow";
+import { FreshnessLabel } from "../QueryStatus/FreshnessLabel";
 import styles from "./ProviderUsageStrip.module.css";
 import { configuredAccountLabel, configuredAccountStatus, configuredProviderLabel, type ConfiguredProviders } from "../../api/adapters/configuredProviders";
 
@@ -67,10 +69,33 @@ function ReadySummary({ data }: { data: ProviderUsageResult }) {
       <span className={styles.summaryName} title={`Provider: ${provider.providerId}`}>{provider.accountLabel}</span>
       {primary
         ? <WindowSummary win={primary} serverTime={serverTime} variant="strip" name={provider.accountLabel} />
-        : <span className={styles.summaryStatus}>{missingWindow(provider)}</span>}
+        : <span className={styles.summaryStatus}>{provider.antigravityQuotaPools?.length ? `${provider.antigravityQuotaPools.length} quota pools` : missingWindow(provider)}</span>}
     </span>)}
     {oldest && <span className={styles.sharedFreshness} title={`Oldest provider observation: ${oldest}`}>Updated {formatAge(serverTime, oldest)}</span>}
   </span>;
+}
+
+function PoolWindow({ label, win, serverTime }: { label: string; win: AntigravityWindowView; serverTime: string }) {
+  const available = win.freshness === "fresh" && win.remainingPercent !== null;
+  return <div className={styles.window}>
+    <span>{label} · {available ? `${formatPercent(win.remainingPercent!)} remaining` : "Usage unavailable"}</span>
+    <span className={styles.meta}>
+      {win.resetsAt ? <>resets <time dateTime={win.resetsAt} title={win.resetsAt}>{formatUntil(serverTime, win.resetsAt)}</time></> : "reset unknown"}
+      {" · "}{win.observedAt
+        ? <FreshnessLabel serverTime={serverTime} observedAt={win.observedAt} stale={win.freshness === "stale"} />
+        : "Observation unavailable"}
+    </span>
+  </div>;
+}
+
+function QuotaPools({ provider, serverTime }: { provider: ProviderUsageView; serverTime: string }) {
+  return <ul className={styles.pools} aria-label={`${provider.accountLabel} quota pools`}>
+    {provider.antigravityQuotaPools!.map(pool => <li className={styles.entry} key={pool.id}>
+      <span className={styles.name}>{pool.label}</span>
+      <PoolWindow label="Five-hour" win={pool.fiveHour} serverTime={serverTime} />
+      <PoolWindow label="Weekly" win={pool.weekly} serverTime={serverTime} />
+    </li>)}
+  </ul>;
 }
 
 function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; serverTime: string }) {
@@ -100,9 +125,10 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
         <div className={styles.window} data-testid="quota-primary">
           <WindowSummary win={primary} serverTime={serverTime} />
         </div>
-      ) : (
+      ) : !provider.antigravityQuotaPools?.length && (
         <span className={styles.unknown}>{missingWindow(provider)}</span>
       )}
+      {!!provider.antigravityQuotaPools?.length && <QuotaPools provider={provider} serverTime={serverTime} />}
       <Resets credits={provider.resetCredits} serverTime={serverTime} />
       {many && open && (
         <ul id={listId} className={styles.windows} aria-label={`${provider.accountLabel} usage windows`}>

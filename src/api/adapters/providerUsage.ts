@@ -1,5 +1,5 @@
 import type { Envelope } from "../wire/proposed";
-import type { ProviderUsage, QuotaWindow } from "../wire/overview";
+import type { AntigravityQuotaWindow, ProviderUsage, QuotaWindow } from "../wire/overview";
 import { ContractError, isRecord, isStale } from "./contract";
 
 export type QuotaState = "known" | "unknown" | "unavailable" | "unsupported";
@@ -29,6 +29,21 @@ export type ResetCreditsView = {
   quality: string;
 };
 
+export type AntigravityWindowView = {
+  remainingPercent: number | null;
+  resetsAt: string | null;
+  observedAt: string | null;
+  freshUntil: string | null;
+  freshness: Freshness;
+};
+
+export type AntigravityPoolView = {
+  id: string;
+  label: string;
+  fiveHour: AntigravityWindowView;
+  weekly: AntigravityWindowView;
+};
+
 export type ProviderUsageView = {
   providerId: string;
   accountRef: string;
@@ -37,6 +52,7 @@ export type ProviderUsageView = {
   windows: QuotaWindowView[];
   preferredWindowId: string | null;
   resetCredits?: ResetCreditsView;
+  antigravityQuotaPools?: AntigravityPoolView[];
 };
 
 export type ProviderUsageResult = {
@@ -158,6 +174,33 @@ function adaptResetCredits(raw: unknown, serverTime: string): ResetCreditsView {
     freshness: freshness(serverTime, reading), ...reading };
 }
 
+/** Pool expiry follows the deployed projection, without the legacy polling grace. */
+function poolFreshness(serverTime: string, reading: AntigravityWindowView): Freshness {
+  return !reading.observedAt || !reading.freshUntil || isStale(serverTime, reading.freshUntil) ? "stale" : "fresh";
+}
+
+function adaptPoolWindow(raw: AntigravityQuotaWindow, serverTime: string): AntigravityWindowView {
+  check(isRecord(raw), "Invalid Antigravity quota window");
+  const observation = resetObservation(raw.observation) ? raw.observation : null;
+  const reading: AntigravityWindowView = {
+    remainingPercent: observation && observation.quality !== "unknown" && inRange(raw.remaining_percent, 100) ? raw.remaining_percent : null,
+    resetsAt: validDate(raw.resets_at) ? raw.resets_at : null,
+    observedAt: observation?.observed_at ?? null,
+    freshUntil: observation?.fresh_until ?? null,
+    freshness: "fresh",
+  };
+  return { ...reading, freshness: poolFreshness(serverTime, reading) };
+}
+
+function adaptPools(raw: ProviderUsage["antigravity_quota_pools"], serverTime: string): AntigravityPoolView[] | undefined {
+  if (raw === undefined) return undefined;
+  check(Array.isArray(raw), "Invalid Antigravity quota pools");
+  return raw.map(pool => {
+    check(isRecord(pool) && typeof pool.id === "string" && typeof pool.label === "string", "Invalid Antigravity quota pool");
+    return { id: pool.id, label: pool.label, fiveHour: adaptPoolWindow(pool.five_hour, serverTime), weekly: adaptPoolWindow(pool.weekly, serverTime) };
+  });
+}
+
 function checkProvider(p: ProviderUsage) {
   const issue = 'Invalid provider account';
   check(isRecord(p), issue);
@@ -185,6 +228,7 @@ export function adaptProviderUsage(envelope: Envelope<ProviderUsage[]>): Provide
         windows,
         preferredWindowId: preferred,
         resetCredits: adaptResetCredits(p.reset_credits, envelope.server_time),
+        antigravityQuotaPools: adaptPools(p.antigravity_quota_pools, envelope.server_time),
       };
     }),
   };
@@ -203,6 +247,10 @@ export function atServerTime(result: ProviderUsageResult, serverTime: string): P
     serverTime,
     providers: result.providers.map((p) => ({
       ...p,
+      antigravityQuotaPools: p.antigravityQuotaPools?.map(pool => ({ ...pool,
+        fiveHour: { ...pool.fiveHour, freshness: poolFreshness(serverTime, pool.fiveHour) },
+        weekly: { ...pool.weekly, freshness: poolFreshness(serverTime, pool.weekly) },
+      })),
       resetCredits: p.resetCredits && { ...p.resetCredits, freshness: freshness(serverTime, p.resetCredits) },
       windows: p.windows.map((w) => ({
         ...w,
