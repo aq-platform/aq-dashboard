@@ -51,10 +51,16 @@ function WorkerCapacity({ node, machine, maximum, state }: {
   const scope = slots.scope === "All projects" ? "Across projects" : slots.scope;
   const busy = nodeBusy(machine, node);
   const showScopedCount = scope && (maximum !== slots.total || busy !== slots.occupied);
+  // The first reason stays beside the status across tabs. Keep its remedy and
+  // every additional report together in the capacity panel.
+  const details = node.holding.map((hold, index) => {
+    const shown = (index === 0 && state === "holding") || hold.code === `worker_${state}`;
+    return { ...hold, message: shown ? null : hold.message };
+  }).filter(hold => hold.message || hold.remedy);
   return <section className={styles.overview} aria-label="Worker capacity">
-        {node.holding.length > 0 && <ul className={styles.holds}>
-          {node.holding.map(hold => <li key={hold.code}>
-            <strong>{hold.message}</strong>
+        {details.length > 0 && <ul className={styles.holds}>
+          {details.map((hold, index) => <li key={`${hold.code}-${index}`}>
+            {hold.message && <strong>{hold.message}</strong>}
             {hold.remedy && <p className={styles.note}>{hold.remedy}</p>}
           </li>)}
         </ul>}
@@ -142,10 +148,11 @@ export function WorkerInspector({ node, machine, serverTime, onClose }: {
         <div className={paneStyles.kicker}>Worker node</div>
         <h2 className={paneStyles.paneTitle} tabIndex={-1}>{node.name}</h2>
         <div className={styles.health}>
-          <span className={styles.note}>{machine.label}</span>
+          {machine.label !== node.name && <span className={styles.note}>{machine.label}</span>}
           <span className={styles.status} data-state={state}>{STATUS[state]}</span>
           <span className={styles.note}>Heartbeat {node.lastSeenAt ? formatAge(serverTime, node.lastSeenAt) : "never received"}</span>
         </div>
+        {state === "holding" && <strong className={styles.reason}>{node.holding[0]?.message}</strong>}
       </div>
       <ActionButton className={styles.close} aria-label="Close worker details" onClick={onClose}>
         <X size={16} aria-hidden="true" />

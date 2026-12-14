@@ -67,15 +67,29 @@ test("machine pane shows Linux when the host probe is not applicable", async () 
 test("holding machine lists reason and remedy", async () => {
   renderApp("/agents/swarm");
   await click(/^studio, local/);
-  await waitFor(() => expect(fact("Holding")).toHaveTextContent("Capability report expired — Wait for the next report; restart the worker if none arrives"));
+  await waitFor(() => expect(fact("Why")).toHaveTextContent("Capability report expired — Wait for the next report; restart the worker if none arrives"));
 });
 
-test("free slot on a holding machine explains why", async () => {
+test("a free slot on a sibling worker does not inherit the machine's hold", async () => {
+  const data = structuredClone(SWARM_MOCKUP);
+  const desktop = data.machines[0]!;
+  desktop.state = "holding";
+  const hold = { code: "sandbox_admission_deferred", message: "Low disk space", remedy: "Free disk space" } as const;
+  desktop.holding = [{ ...hold, message: "local-1: Low disk space" }];
+  desktop.nodes[0]!.holding = [hold];
+  server.use(http.get("/api/v1/swarm", () => HttpResponse.json(swarmEnvelope(data))));
+  renderApp("/agents/swarm");
+  await click("Slot 2 free");
+  await waitFor(() => expect(fact("Node")).toHaveTextContent("local-2"));
+  expect(screen.getByRole("complementary", { name: "Properties" })).not.toHaveTextContent("Low disk space");
+});
+
+test("idle slot on a holding worker explains why", async () => {
   renderApp("/agents/swarm");
   await card(/^desktop/);
   // The slot of a holding node is not offered as free: its card says holding.
   fireEvent.click(await screen.findByRole("button", { name: "Slot 1 holding" }));
-  await waitFor(() => expect(fact("Why")).toHaveTextContent("Free, but this machine is holding back: Capability report expired"));
+  await waitFor(() => expect(fact("Why")).toHaveTextContent("Capability report expired"));
   expect(fact("Fix")).toHaveTextContent("Wait for the next report; restart the worker if none arrives");
 });
 

@@ -376,7 +376,7 @@
   border-block-start: 1px solid var(--color-border);
   overflow-wrap: anywhere;
 }
-.capacityHold { color: var(--color-attention); font-size: var(--font-size-meta); }
+.capacityHold { overflow-wrap: anywhere; color: var(--color-attention); font-size: var(--font-size-meta); }
 .machineResources {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

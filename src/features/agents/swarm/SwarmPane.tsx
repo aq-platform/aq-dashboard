@@ -12,7 +12,7 @@ import { MachineControls } from "./MachineControls";
 import { WorkerManagement } from "./WorkerManagement";
 import { WorkerInspector } from "./WorkerInspector";
 import { HELD_TEXT, showWaiting, type Selection } from "./graph";
-import { taskLabel } from "./slots";
+import { machineHolds, nodeStanding, shownMachineState, taskLabel } from "./slots";
 import styles from "./Swarm.module.css";
 
 const gb = (bytes: number, base: number) => String(Math.round(bytes / base));
@@ -23,7 +23,7 @@ function Head({ kicker, title }: { kicker: string; title: string }) {
 }
 function Holding({ holds }: { holds: HoldReasonView[] }) {
   if (holds.length === 0) return null;
-  return <><dt>Holding</dt><dd>{holds.map(h => <div key={h.code}>{holdLine(h)}</div>)}</dd></>;
+  return <><dt>Why</dt><dd>{holds.map((h, i) => <div key={`${h.code}-${i}`}>{holdLine(h)}</div>)}</dd></>;
 }
 function Settings({ label }: { label: string }) {
   const { search } = useLocation();
@@ -59,9 +59,9 @@ function ServerPane({ view, ready }: { view: SwarmView; ready: number | null }) 
 }
 
 function stateText(m: MachineView): string {
-  switch (m.state) {
+  switch (shownMachineState(m)) {
     case "online": return "online";
-    case "holding": return `holding: ${m.holding.map(h => h.message).join("; ")}`;
+    case "holding": return machineHolds(m).every(h => h.code === "worker_draining") ? "draining" : "holding";
     case "offline": return m.lastSeenAt ? `offline since ${new Date(m.lastSeenAt).toLocaleString()}` : "offline";
     case "stopped": return "stopped";
     case "booting": return "booting";
@@ -77,6 +77,7 @@ function MachinePane({ m, serverTime }: { m: MachineView; serverTime: string }) 
     <WorkerManagement kind="machine" id={m.id} name={m.label} maximum={m.agentMax} />
     <DetailList className={styles.facts}>
       <dt>State</dt><dd>{stateText(m)}</dd>
+      <Holding holds={machineHolds(m)} />
       <dt>Load now</dt><dd>{l ? `CPU ${l.cpuPercent}% · RAM ${l.memoryPercent}%${l.fresh ? "" : ` (as of ${formatAge(serverTime, l.observedAt)})`}` : "—"}</dd>
       <dt>Load avg</dt><dd>{l ? l.cpuAvgPercent === null && l.memoryAvgPercent === null ? "—" : `CPU ${l.cpuAvgPercent === null ? "—" : `${l.cpuAvgPercent}%`} · RAM ${l.memoryAvgPercent === null ? "—" : `${l.memoryAvgPercent}%`} (last 15 min)` : "—"}</dd>
       <dt>Load source</dt><dd>{l ? (l.source === "windows_host" ? "Windows host (WSL2)" : l.source === "linux" ? (l.hostProbe === "missing" ? "WSL VM" : "Linux") : "unknown") : "unknown"}</dd>
@@ -85,7 +86,6 @@ function MachinePane({ m, serverTime }: { m: MachineView; serverTime: string }) 
       <dt>Disk free</dt><dd>{m.hardware?.diskFreeBytes != null ? `${gb(m.hardware.diskFreeBytes, 1e9)} GB` : "unknown"}</dd>
       <dt>Worker nodes</dt><dd>{m.nodes.length}{offline > 0 ? ` (${offline} offline)` : ""}</dd>
       {m.kind === "cloud" && <><dt>Cost</dt><dd>{m.cost ? `$${(m.cost.microsPerHour / 1e6).toFixed(2)} / h · up ${formatAge(serverTime, m.cost.startedAt).replace(/ ago$/, "")}` : "—"}</dd></>}
-      <Holding holds={m.holding} />
     </DetailList>
     <MachineControls m={m} />
   </>;
@@ -145,13 +145,15 @@ function WaitingAgentPane({ view, taskId }: { view: SwarmView; taskId: string })
 }
 
 function FreePane({ machine, node }: { machine: MachineView; node: NodeView }) {
-    const hold = machine.state === "holding" ? machine.holding[0] : undefined;
+    const state = nodeStanding(machine, node).standing;
+    const holds = node.holding;
     return <>
-      <Head kicker="Free slot" title="waiting for ready work" />
+      <Head kicker={state ? "Idle slot" : "Free slot"} title={state ?? "waiting for ready work"} />
       <DetailList className={styles.facts}>
         <dt>Node</dt><dd>{node.name}</dd>
-        <dt>Takes</dt><dd>any provider and class allowed on this node</dd>
-        {hold && <><dt>Why</dt><dd>{`Free, but this machine is holding back: ${hold.message}`}</dd>{hold.remedy && <><dt>Fix</dt><dd>{hold.remedy}</dd></>}</>}
+        {!state && <><dt>Takes</dt><dd>any provider and class allowed on this node</dd></>}
+        {holds.length > 0 && <><dt>Why</dt><dd>{holds.map(h => h.message).join(" · ")}</dd></>}
+        {holds.some(h => h.remedy) && <><dt>Fix</dt><dd>{holds.flatMap(h => h.remedy ?? []).join(" ")}</dd></>}
       </DetailList>
     </>;
 }

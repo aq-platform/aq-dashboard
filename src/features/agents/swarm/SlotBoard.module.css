@@ -106,4 +106,4 @@
   .top .dot { margin-block-start: 4px; }
 }
 /* Phones: one compact line above the tree; each machine's share is on its card or its board section. */
-@media (max-width: 1023px) { .board { height: auto; max-block-size: none; } .updated, .machines { display: none; } .summary { padding: 6px 10px; gap: 4px 10px; } .headline strong { font-size: 16px; line-height: 22px; } .rest { font-size: var(--font-size-xs); } .modes { margin-inline-start: auto; } }
+@media (max-width: 1023px) { .board { height: auto; max-block-size: none; } .updated, .machines:not(:has([data-hold])), .machines li:not([data-hold]) { display: none; } .summary { padding: 6px 10px; gap: 4px 10px; } .headline strong { font-size: 16px; line-height: 22px; } .rest { font-size: var(--font-size-xs); } .modes { margin-inline-start: auto; } }
