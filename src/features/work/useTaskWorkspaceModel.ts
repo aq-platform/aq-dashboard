@@ -7,7 +7,7 @@ import { runningTask, workStateFilter } from "./labels";
 import { useTaskWork } from "./taskWork";
 import { useEscapeFocus } from "./useSelectionFocus";
 import { workViewOf } from "./workView";
-import { LABEL_PARAM, labelParam } from "../../api/adapters/labelProgress";
+import { taskSearch, updateWorkFilter } from "./taskSearch";
 
 export type WorkSpaceProps = { project?: string; detailProject?: string; id?: string; action?: ReactNode };
 
@@ -25,13 +25,11 @@ export function filteredRows(rows: GraphNode[], state: ReturnType<typeof workSta
 }
 
 function viewFilters(params: URLSearchParams) {
-  const q = (params.get("q") ?? "").slice(0, 256);
+  const { q, label } = taskSearch(params);
   const state = workStateFilter(params.get("state"));
   const view = workViewOf(params);
   const graph = view === "graph", gantt = view === "gantt";
   const list = !graph && !gantt;
-  // The exact label (`?label=`) is applied by the server to the list and graph-root reads; Gantt reads its own tracks.
-  const label = gantt ? null : labelParam(params.get(LABEL_PARAM));
   // Running tasks are active, so the Running chip reads open tasks only, like Open, then keeps the executing ones.
   return { q, state, label, graph, gantt, openOnly: state === "open" && list, openRead: (state === "open" || state === "running") && list };
 }
@@ -62,11 +60,7 @@ export function useTaskWorkspaceModel({ project, detailProject = project, id }: 
   // With no selection the graph roots on the first loaded task, never a "pick one first" placeholder.
   const graphRoot = taskRoot(root, id, filtered);
   const unavailable = query.isError || !!mergeError;
-  const update = (key: string, value: string) => setParams(p => {
-    const n = new URLSearchParams(p);
-    if (value) n.set(key, value); else n.delete(key);
-    return n;
-  });
+  const update = (key: string, value: string) => setParams(p => updateWorkFilter(p, key, value));
   useEscapeFocus(focused, update);
   return { q, state, label, graph, gantt, openOnly, query, rows, mergeError, held, selectedWork, focused, filtered, search, graphRoot, unavailable, update, project, id, detailProject };
 }

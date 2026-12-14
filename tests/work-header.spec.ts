@@ -13,23 +13,23 @@ for (const width of [1440, 1200, 1199, 1024, 768, 390, 320]) {
     for (const name of ["Gantt", "List", "Create task"]) {
       await expect(header.getByRole("button", { name, exact: true })).toBeVisible();
     }
-    await expect(header.getByRole("link", { name: "Label progress", exact: true })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Label progress", exact: true })).toHaveCount(0);
     await expect(header.getByRole("button", { name: /Open supervisor/ })).toBeVisible();
     await expect(header.getByRole("searchbox", { name: "Search tasks" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     const height = (await header.boundingBox())!.height;
     expect(height).toBeLessThanOrEqual(width >= 1200 ? 50 : width >= 390 ? 160 : 220);
-    if (width === 1440 || width === 390) {
+    if (width === 1440) {
       const views = (await header.getByRole("navigation", { name: "Work view" }).boundingBox())!;
-      const labels = (await header.getByRole("link", { name: "Label progress" }).boundingBox())!;
-      expect(Math.abs(views.y + views.height / 2 - labels.y - labels.height / 2)).toBeLessThan(4);
+      const search = (await header.getByRole("searchbox", { name: "Search tasks" }).boundingBox())!;
+      expect(Math.abs(views.y + views.height / 2 - search.y - search.height / 2)).toBeLessThan(4);
     }
     await header.getByRole("button", { name: "List", exact: true }).click();
     await expect(page.getByRole("list", { name: "Tasks" })).toBeVisible();
     await expect(header.getByRole("group", { name: "Task state", exact: true })).toBeVisible();
     await expect(header.getByRole("searchbox", { name: "Search tasks" })).toBeVisible();
-    await expect(header.getByRole("link", { name: "Label progress", exact: true })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Label progress", exact: true })).toHaveCount(0);
     await expect(header.getByRole("button", { name: "Create task", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

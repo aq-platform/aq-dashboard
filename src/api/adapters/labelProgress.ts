@@ -32,8 +32,8 @@ export type LabelGroup = {
 };
 export type LabelProgress = { groups: LabelGroup[]; has_more: boolean; unavailable_projects: number };
 export type LabelProgressRequest =
-  | { label: string; label_prefix?: undefined; open_only?: boolean; limit?: number }
-  | { label?: undefined; label_prefix: string; open_only?: boolean; limit?: number };
+  | { label: string; label_prefix?: undefined; open_only?: boolean; limit?: number; project_id?: string }
+  | { label?: undefined; label_prefix: string; open_only?: boolean; limit?: number; project_id?: string };
 
 const MAX_LABEL_BYTES = 128;
 const encoder = new TextEncoder();
@@ -55,6 +55,7 @@ export function labelProgressSearch(request: LabelProgressRequest): URLSearchPar
   const search = new URLSearchParams();
   if (request.label !== undefined) search.set(LABEL_PARAM, request.label);
   else search.set(LABEL_PREFIX_PARAM, request.label_prefix);
+  if (request.project_id) search.set("project_id", request.project_id);
   if (request.open_only) search.set(OPEN_ONLY_PARAM, "true");
   if (request.limit !== undefined) search.set("limit", String(request.limit));
   return search;
@@ -127,11 +128,11 @@ export function formatPercent(value: number): string {
   return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(value)}%`;
 }
 
-/** Work URL for a label: keeps scope, search and state, opens the list, and drops cursors and the open task. */
+/** Work URL for a label: keeps scope, view, selection and existing filters. */
 export function withLabel(search: string | URLSearchParams, label: string): string {
   const params = new URLSearchParams(search);
   params.set(LABEL_PARAM, label);
-  params.set("view", "list");
-  for (const name of ["cursor", "root", "focus", "revision", "taskProject"]) params.delete(name);
+  params.delete("cursor");
+  if (params.get("q")?.startsWith("label:")) params.delete("q");
   return `?${params}`;
 }

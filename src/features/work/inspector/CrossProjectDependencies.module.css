@@ -1,0 +1,23 @@
+.panel, .picker, .picker label, .edges, .edge {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
+  gap:var(--space-2);
+  min-inline-size:0;
+}
+.panel { margin-block-start:var(--space-2); font-size:var(--font-size-meta); }
+.panel h4, .panel p { margin:0; }
+.panel h4 { font-size:var(--font-size-xs); color:var(--color-text-secondary); text-transform:uppercase; letter-spacing:.06em; }
+.panel [role=alert] { color:var(--color-attention); }
+.actions, .edges li { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); overflow-wrap:anywhere; }
+.actions h4 { margin-inline-end:auto; }
+.picker label { gap:var(--space-1); }
+.picker input, .picker select {
+  min-inline-size:0; inline-size:100%; min-block-size:var(--control-height);
+  padding:var(--space-1) var(--space-2); font:inherit; color:var(--color-text);
+  border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-raised);
+}
+.picker button { justify-self:start; }
+.edges { list-style:none; padding:0; margin:0; }
+.edge { flex:1 1 14rem; gap:2px; }
+.edge svg { vertical-align:middle; color:var(--color-accent); }
+@media (max-width:600px) { .picker select, .picker input { font-size:16px; } }
