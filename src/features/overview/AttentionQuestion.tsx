@@ -119,7 +119,7 @@ export function AttentionQuestionBody({ item, question: q, serverTime, recommend
   const flow = useInlineAnswer(item, q, reread);
   const capability = useAnswerCapability();
   const project = item.project?.id === q.projectId ? item.project.label : `Project ${shortId(q.projectId)}`;
-  const task = q.taskTitle ?? `Task ${shortId(q.taskId)}`;
+  const task = q.taskTitle ?? (q.taskId ? `Task ${shortId(q.taskId)}` : "Supervisor question");
   const reason = q.state !== "pending" ? "This question was already answered."
     : isQuestionExpired(q, serverTime) ? "This question expired before it was answered."
       : capability.enabled ? null : capability.reason;
