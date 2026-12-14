@@ -1,5 +1,7 @@
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { adaptGraphNeighborhood, adaptGraphPage, GRAPH_MAX_PAGES, GRAPH_PAGE_SIZE, mergeGraphPages, type GraphEdge, type GraphNode, type GraphPage, type GraphEnvelope } from "../../../api/adapters/humanGraph";
+import { ContractError } from "../../../api/adapters/contract";
+import type { taskSearch } from "../taskSearch";
 import { apiGet, isProtectedReadFailure } from "../../../api/client";
 import { graphPath } from "../../../api/humanGraphReads";
 import { queryKey } from "../../../api/queryKeys";
@@ -7,7 +9,7 @@ import { PANEL_READ, useSession } from "../../../app/session";
 import { points } from "../../../api/adapters/storyPoints";
 import { listStatus, type TaskStatus } from "../labels";
 
-export type GanttTask = { id: string; title: string; status: TaskStatus; storyPoints: number | null };
+export type GanttTask = { id: string; title: string; status: TaskStatus; storyPoints: number | null; searchMatch?: boolean };
 export type GanttDependency = { id: string; source: string; target: string };
 export type GanttProject = { id: string; label: string };
 /** Where a partial task list continues: the pages read so far and the list cursor after them. */
@@ -28,16 +30,23 @@ const inTrack = (node: GraphNode) => !node.deleted && !node.retired && node.task
 const taskOrder: Partial<Record<TaskStatus, number>> = { running: 0, held: 1, active: 2, waiting: 3, draft: 4, canceled: 6 };
 export const ganttTaskPriority = (status: TaskStatus) => taskOrder[status] ?? 5;
 
-type ProjectRead = { project: string; path: string; signal: AbortSignal; taskLimit: number };
+type Search = ReturnType<typeof taskSearch>;
+type ProjectRead = { filter: Search; project: string; path: string; signal: AbortSignal; taskLimit: number };
 
-async function readTaskPages({ project, path, signal, taskLimit }: ProjectRead, from?: TaskContinuation) {
+async function readTaskPages({ project, path, signal, taskLimit, filter }: ProjectRead, from?: TaskContinuation) {
   const pages = [...from?.pages ?? []];
   let cursor: string | null = from?.cursor ?? null;
   const pageLimit = taskLimit / GRAPH_PAGE_SIZE;
   do {
     const params = new URLSearchParams({ limit: String(GRAPH_PAGE_SIZE) });
+    if (filter.q) params.set("q", filter.q);
+    if (filter.label) params.set("label", filter.label);
     if (cursor) params.set("cursor", cursor);
     const page = adaptGraphPage(await apiGet<unknown>(`${path}?${params}`, signal), project, "task");
+    const label = filter.label;
+    if (label && page.data.items.some(node => !node.labels.includes(label))) {
+      throw new ContractError("Gantt list ignored the label filter");
+    }
     pages.push(page);
     cursor = page.data.next_cursor;
   } while (cursor && pages.length < pageLimit);
@@ -129,7 +138,7 @@ async function readNeighborhoods(read: ProjectRead, state: ScanState) {
   return partial || state.queue.length > state.taskLimit;
 }
 
-function visibleTasks(state: ScanState) {
+function visibleTasks(state: ScanState, matches?: Set<string>) {
   const { known, edges, status, queued } = state;
   const dependencies = [...edges.values()].filter(({ source, target }) => inTrack(known.get(source)!) && inTrack(known.get(target)!));
   const prerequisites = new Set(dependencies.map(edge => edge.target));
@@ -141,28 +150,30 @@ function visibleTasks(state: ScanState) {
     const display = lifecycle === "active" && prerequisites.has(id) ? "waiting" : lifecycle;
     // A canceled prerequisite may still prevent progress. Keep it visible only while it has dependents.
     if (display === "canceled" && !dependencies.some(edge => edge.source === id)) return [];
-    return [{ id, title: node.title, status: display, storyPoints: points(node) }];
+    return [{ id, title: node.title, status: display, storyPoints: points(node), searchMatch: matches?.has(id) }];
   });
   const visible = new Set(tasks.map(task => task.id));
   return { tasks, dependencies: dependencies.filter(({ source, target }) => visible.has(source) && visible.has(target)) };
 }
 
-async function readGantt(project: string, batches: number, signal: AbortSignal, from?: TaskContinuation): Promise<GanttSnapshot> {
-  const read = { project, signal, path: graphPath(project, "task"), taskLimit: batches * GANTT_TASK_BATCH };
+async function readGantt(project: string, batches: number, signal: AbortSignal, filter: Search, from?: TaskContinuation): Promise<GanttSnapshot> {
+  const read = { project, signal, filter, path: graphPath(project, "task"), taskLimit: batches * GANTT_TASK_BATCH };
   const list = await continueTaskPages(read, from);
   const state = scanState(list.pages, list.rows, read.taskLimit);
+  // Only the filtered page supplies direct matches. The graph walk adds prerequisites and dependents for context.
+  const matches = filter.q || filter.label ? new Set(list.rows.map(row => row.id)) : undefined;
   const incomplete = await readNeighborhoods(read, state);
   return {
     project: { id: project, label: state.binding.name },
-    ...visibleTasks(state),
+    ...visibleTasks(state, matches),
     partial: Boolean(list.cursor) || incomplete,
     read: list.rows.length,
     continuation: list.cursor ? { pages: list.pages, cursor: list.cursor } : null,
   };
 }
 
-const ganttKey = (context: Parameters<typeof queryKey>[0], project: string, batches: number) =>
-  queryKey(context, "human-graph-gantt", { project, batches });
+const ganttKey = (context: Parameters<typeof queryKey>[0], project: string, batches: number, filter: Search) =>
+  queryKey(context, "human-graph-gantt", { project, batches, ...filter });
 
 /**
  * The first read of a larger task batch continues from the smaller batch's cursor. Later polls
@@ -177,17 +188,17 @@ function previousBatch(client: QueryClient, key: (batches: number) => readonly u
  * Reads the given projects, each with its loaded task batches (default 1). Only these
  * observed queries poll: projects not yet loaded by scrolling, and superseded batches, send no requests.
  */
-export function useGanttProjects(projects: GanttProject[], taskBatches: Readonly<Record<string, number>> = {}) {
+export function useGanttProjects(projects: GanttProject[], taskBatches: Readonly<Record<string, number>> = {}, filter: Search = { q: "", label: null }) {
   const { queryContext } = useSession();
   const client = useQueryClient();
   return useQueries({
     queries: projects.map(({ id }) => {
       const batches = taskBatches[id] ?? 1;
-      const key = (count: number) => ganttKey(queryContext, id, count);
+      const key = (count: number) => ganttKey(queryContext, id, count, filter);
       return {
         queryKey: key(batches),
         queryFn: ({ signal }: { signal: AbortSignal }) =>
-          readGantt(id, batches, signal, previousBatch(client, key, batches)?.continuation ?? undefined),
+          readGantt(id, batches, signal, filter, previousBatch(client, key, batches)?.continuation ?? undefined),
         // Keep the smaller batch on screen while the next one loads.
         placeholderData: () => batches > 1 ? client.getQueryData<GanttSnapshot>(key(batches - 1)) : undefined,
         staleTime: GANTT_POLL_MS,

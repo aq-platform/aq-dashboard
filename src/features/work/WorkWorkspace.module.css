@@ -144,6 +144,6 @@
   .page:not([data-view=gantt]) .header .toolbar { grid-column:1 / -1; grid-row:2; }
 }
 @media (max-width:767px) {
-  /* View and label controls share a row; search remains a full-width touch target below. */
+  /* Keep the search below the view switch as a full-width touch target. */
   .page[data-view=gantt] .header .search { order:1; flex-basis:100%; max-inline-size:none; }
 }

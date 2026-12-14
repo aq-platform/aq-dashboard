@@ -4,7 +4,7 @@ import { validGraphId } from "./humanGraph";
 export const WORK_PAGE_SIZE = 50;
 
 export type WorkProject = { id: string; workspace_id: string; name: string };
-export type WorkTask = { id: string; workspace_id: string; title: string; task_state: string; updated_at: string };
+export type WorkTask = { id: string; workspace_id: string; title: string; task_state: string; state?: string; updated_at: string };
 type WorkPage = { items: WorkTask[]; projects: WorkProject[]; unavailable_projects: number; next_cursor: string | null };
 
 function check(ok: unknown): asserts ok {
@@ -35,7 +35,8 @@ function validateTasks(rows: unknown[], workspaces: Set<string>, state?: string)
     check(validGraphId(task.workspace_id) && workspaces.has(task.workspace_id));
     check(validText(task.title, 512));
     check(typeof task.task_state === "string" && ["draft", "active", "completed", "canceled"].includes(task.task_state));
-    check(!state || task.task_state === state);
+    if (state === "running") check(task.task_state === "active" && task.state === "running");
+    else check(!state || task.task_state === state);
     check(typeof task.updated_at === "string" && Number.isFinite(Date.parse(task.updated_at)));
     seen.add(task.id);
     usedWorkspaces.add(task.workspace_id);

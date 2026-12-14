@@ -75,12 +75,15 @@ function graphCollection(
   if (params.project !== fixture.project.id) return missing();
   const { q, limit, offset } = listQuery(request);
   // An exact `label` filter answers with the shared label fixture rows (contracts/proposed/work-label-progress).
-  const label = new URL(request.url).searchParams.get("label");
-  const source = label && params.collection === "tasks" ? (labelFixtureNodes(label) as GraphNode[]) : collectionNodes(params.collection, tasks);
-  const nodes =
-    reads === "empty"
-      ? []
-      : source.filter((node) => node.title.toLowerCase().includes(q));
+  const search = new URL(request.url).searchParams;
+  const label = search.get("label");
+  const term = search.get("q") ?? "";
+  const isTask = params.collection === "tasks";
+  const source = collectionNodes(params.collection, tasks);
+  const extra = isTask && (label || term) ? labelFixtureNodes(label ?? term) as GraphNode[] : [];
+  const nodes = reads === "empty" ? [] : [...source, ...extra].filter(node =>
+    (!label || node.labels.includes(label)) &&
+    (node.title.toLowerCase().includes(q) || (isTask && (node.body.toLowerCase().includes(q) || node.labels.includes(term)))));
   const next = offset + limit,
     items = nodes.slice(offset, next).map(withRole);
   // List pages carry the holding executions for the listed tasks (X12).
