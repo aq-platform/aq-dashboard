@@ -220,6 +220,23 @@ const AVAILABILITY_SCENARIOS: Record<string, OwnerAvailability> = {
   "swarm-availability-unset": { state: "unset", generation: "4", since: null, note: "The switch was set by a former owner, so it reads as unset." },
 };
 
+/** A single paused worker on a shared machine, plus a separate intentional drain. */
+function workerHolds(): Swarm {
+  const swarm = structuredClone(SWARM_MOCKUP);
+  const desktop = swarm.machines[0]!, studio = swarm.machines[2]!;
+  const disk = reason("sandbox_admission_deferred", "Low disk space · 26.1 GiB free · 32 GiB required",
+    "Free space on the sandbox disk. AQ resumes automatically.");
+  desktop.state = "holding";
+  desktop.nodes[1]!.holding = [disk];
+  desktop.holding = [{ ...disk, message: `local-2: ${disk.message}` }];
+  studio.nodes[0]!.service.state = "draining";
+  studio.nodes[0]!.holding = studio.holding = [reason("worker_draining", "Worker is draining",
+    "Wait for running agents to finish, or start the worker again")];
+  // The drain is listed first to verify it does not obscure the actionable hold.
+  swarm.machines = [studio, desktop];
+  return swarm;
+}
+
 export function swarmHandlers(reads: "ok" | "partial" | "empty" | "failed", scenarioName?: string | null) {
   const availability = AVAILABILITY_SCENARIOS[scenarioName ?? ""];
   // The demo's clock runs from when the mock started, so elapsed timers count between polls instead of restarting.
@@ -231,6 +248,7 @@ export function swarmHandlers(reads: "ok" | "partial" | "empty" | "failed", scen
     http.get("/api/v1/swarm", () => {
       if (reads === "failed") return HttpResponse.json({ request_id: "mock", code: "read_model_unavailable", message: "The read model is temporarily unavailable.", retryable: true }, { status: 503 });
       if (reads === "empty") return HttpResponse.json(swarmEnvelope({ ...SWARM_MOCKUP, machines: [], waiting: { reasons: [NO_MACHINE_ONLINE], agents: [] } }));
+      if (scenarioName === "swarm-holds") return HttpResponse.json(swarmEnvelope(workerHolds()));
       if (isDemo) { const now = demoNow(); return HttpResponse.json(swarmEnvelope(demoSwarm(now, scenarioName === "swarm-demo-next"), now)); }
       return HttpResponse.json(swarmEnvelope(swarm));
     }),

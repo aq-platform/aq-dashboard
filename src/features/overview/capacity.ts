@@ -1,4 +1,4 @@
-import type { MachineView } from "../../api/adapters/swarm";
+import { holdPriority, type MachineView } from "../../api/adapters/swarm";
 
 export const RESOURCES = ["CPU", "Memory", "Disk", "GPU"] as const;
 type Resource = typeof RESOURCES[number];
@@ -10,6 +10,7 @@ export type MachineCapacity = {
   name: string;
   slots: SlotCounts;
   holds: string[];
+  primaryHold: { message: string; priority: number } | null;
   headroom: Partial<Record<Resource, Headroom>>;
   loadLabel?: string;
 };
@@ -25,12 +26,21 @@ export function machineCapacity(machine: MachineView, paused: boolean): MachineC
   const holds = machineHolds(machine, paused);
   const slots = emptySlots();
   const machineBlocked = holds.size > 0;
+  let primaryHold: MachineCapacity["primaryHold"] = null;
   for (const node of online) {
-    countSlots(node, { slots, holds, machineBlocked });
+    const before = slots.held;
+    countSlots(node, { slots, machineBlocked });
+    if (slots.held === before) continue;
+    const names = workerHolds(node).map(reason => machine.nodes.length > 1 ? `${node.name}: ${reason}` : reason);
+    for (const message of names) holds.add(message);
+    const first = node.holding[0];
+    if (!first || !names[0] || SERVICE_HOLDS[node.service]) continue;
+    const priority = holdPriority(first);
+    if (!primaryHold || priority < primaryHold.priority) primaryHold = { message: names[0], priority };
   }
   applyMachineLimit(machine, slots, holds);
   return {
-    id: machine.id, name: machine.label, slots, holds: [...holds],
+    id: machine.id, name: machine.label, slots, holds: [...holds], primaryHold,
     headroom: resourceHeadroom(machine), loadLabel: loadLabel(machine.load),
   };
 }
@@ -51,12 +61,12 @@ const SERVICE_HOLDS: Partial<Record<Node["service"], string>> = {
 function workerHolds(node: Node) {
   const reasons = node.holding.map(hold => hold.message).filter(Boolean);
   const service = SERVICE_HOLDS[node.service];
-  if (service) reasons.unshift(service);
+  if (service && !node.holding.some(hold => hold.code === `worker_${node.service}`)) reasons.unshift(service);
   return reasons;
 }
 
-function countSlots(node: Node, capacity: { slots: SlotCounts; holds: Set<string>; machineBlocked: boolean }) {
-  const { slots, holds, machineBlocked } = capacity;
+function countSlots(node: Node, capacity: { slots: SlotCounts; machineBlocked: boolean }) {
+  const { slots, machineBlocked } = capacity;
   const { total, idle, occupied } = node.slots;
   slots.inUse += occupied;
   if (total === null || idle === null) {
@@ -65,7 +75,6 @@ function countSlots(node: Node, capacity: { slots: SlotCounts; holds: Set<string
   }
   const remaining = Math.max(0, total - occupied);
   const blocked = machineBlocked || Boolean(SERVICE_HOLDS[node.service]) || node.holding.length > 0;
-  if (blocked && remaining > 0) workerHolds(node).forEach(reason => holds.add(reason));
   const open = blocked ? 0 : Math.min(remaining, idle);
   slots.open += open;
   slots.held += remaining - open;

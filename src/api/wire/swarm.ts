@@ -15,7 +15,7 @@ export type IntelligenceClass = "fast" | "standard" | "deep";
 // rate limits were removed (2026-11-13). The "measurement_*" codes are unused since context
 // measurement was removed with the profile catalog (spec 0014). They stay because the pinned schema lists them.
 export type HoldCode =
-  | "worker_offline" | "worker_revoked" | "worker_stopped" | "worker_draining"
+  | "worker_offline" | "worker_revoked" | "worker_stopped" | "worker_draining" | "sandbox_admission_deferred"
   | "capability_unreported" | "capability_expired"
   | "measurement_expired" | "measurement_unavailable"
   | "node_spend_ceiling_reached" | "node_spend_unaccounted" | "node_disk_pressure"
