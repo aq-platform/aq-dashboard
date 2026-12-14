@@ -1,6 +1,7 @@
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { adaptGraphNeighborhood, adaptGraphPage, GRAPH_MAX_PAGES, GRAPH_PAGE_SIZE, mergeGraphPages, type GraphEdge, type GraphNode, type GraphPage, type GraphEnvelope } from "../../../api/adapters/humanGraph";
 import { apiGet, isProtectedReadFailure } from "../../../api/client";
+import { CROSS_DEPENDENCIES, readProjectEdges, type ProjectDependency } from "../../../api/crossProjectDependencies";
 import { graphPath } from "../../../api/humanGraphReads";
 import { queryKey } from "../../../api/queryKeys";
 import { PANEL_READ, useSession } from "../../../app/session";
@@ -14,6 +15,7 @@ export type GanttProject = { id: string; label: string };
 type TaskContinuation = { pages: GraphEnvelope<GraphPage>[]; cursor: string };
 export type GanttSnapshot = {
   project: GanttProject; tasks: GanttTask[]; dependencies: GanttDependency[]; partial: boolean;
+  cross?: ProjectDependency[];
   /** Task list items read; `continuation` is set while the project's task list has more. */
   read: number; continuation: TaskContinuation | null;
 };
@@ -129,10 +131,14 @@ async function readNeighborhoods(read: ProjectRead, state: ScanState) {
   return partial || state.queue.length > state.taskLimit;
 }
 
-function visibleTasks(state: ScanState) {
+function visibleTasks(state: ScanState, cross: ProjectDependency[]) {
   const { known, edges, status, queued } = state;
   const dependencies = [...edges.values()].filter(({ source, target }) => inTrack(known.get(source)!) && inTrack(known.get(target)!));
   const prerequisites = new Set(dependencies.map(edge => edge.target));
+  const sources = new Set(dependencies.map(edge => edge.source));
+  for (const edge of cross) {
+    if (!edge.satisfied) (edge.direction === "incoming" ? prerequisites : sources).add(edge.task_id);
+  }
   const tasks = [...queued].flatMap(id => {
     const node = known.get(id)!;
     if (!inTrack(node)) return [];
@@ -140,29 +146,43 @@ function visibleTasks(state: ScanState) {
     // A waiting label describes a recorded prerequisite. AQ's inspector owns scheduling readiness.
     const display = lifecycle === "active" && prerequisites.has(id) ? "waiting" : lifecycle;
     // A canceled prerequisite may still prevent progress. Keep it visible only while it has dependents.
-    if (display === "canceled" && !dependencies.some(edge => edge.source === id)) return [];
+    if (display === "canceled" && !sources.has(id)) return [];
     return [{ id, title: node.title, status: display, storyPoints: points(node) }];
   });
   const visible = new Set(tasks.map(task => task.id));
   return { tasks, dependencies: dependencies.filter(({ source, target }) => visible.has(source) && visible.has(target)) };
 }
 
-async function readGantt(project: string, batches: number, signal: AbortSignal, from?: TaskContinuation): Promise<GanttSnapshot> {
+async function crossEdges(project: string, batches: number, signal: AbortSignal) {
+  try {
+    return await readProjectEdges(project, batches * GRAPH_MAX_PAGES, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (isProtectedReadFailure(error)) throw error;
+    return { items: [], partial: true };
+  }
+}
+
+async function readGantt(project: string, batches: number, signal: AbortSignal, crossEnabled: boolean, from?: TaskContinuation): Promise<GanttSnapshot> {
   const read = { project, signal, path: graphPath(project, "task"), taskLimit: batches * GANTT_TASK_BATCH };
   const list = await continueTaskPages(read, from);
   const state = scanState(list.pages, list.rows, read.taskLimit);
-  const incomplete = await readNeighborhoods(read, state);
+  const [incomplete, cross] = await Promise.all([
+    readNeighborhoods(read, state),
+    crossEnabled ? crossEdges(project, batches, signal) : { items: [], partial: false },
+  ]);
   return {
     project: { id: project, label: state.binding.name },
-    ...visibleTasks(state),
-    partial: Boolean(list.cursor) || incomplete,
+    ...visibleTasks(state, cross.items),
+    cross: cross.items,
+    partial: Boolean(list.cursor) || incomplete || cross.partial,
     read: list.rows.length,
     continuation: list.cursor ? { pages: list.pages, cursor: list.cursor } : null,
   };
 }
 
-const ganttKey = (context: Parameters<typeof queryKey>[0], project: string, batches: number) =>
-  queryKey(context, "human-graph-gantt", { project, batches });
+const ganttKey = (context: Parameters<typeof queryKey>[0], project: string, batches: number, crossEnabled: boolean) =>
+  queryKey(context, "human-graph-gantt", { project, batches, crossEnabled });
 
 /**
  * The first read of a larger task batch continues from the smaller batch's cursor. Later polls
@@ -178,16 +198,17 @@ function previousBatch(client: QueryClient, key: (batches: number) => readonly u
  * observed queries poll: projects not yet loaded by scrolling, and superseded batches, send no requests.
  */
 export function useGanttProjects(projects: GanttProject[], taskBatches: Readonly<Record<string, number>> = {}) {
-  const { queryContext } = useSession();
+  const { queryContext, bootstrap } = useSession();
+  const crossEnabled = bootstrap.capability(CROSS_DEPENDENCIES).enabled;
   const client = useQueryClient();
   return useQueries({
     queries: projects.map(({ id }) => {
       const batches = taskBatches[id] ?? 1;
-      const key = (count: number) => ganttKey(queryContext, id, count);
+      const key = (count: number) => ganttKey(queryContext, id, count, crossEnabled);
       return {
         queryKey: key(batches),
         queryFn: ({ signal }: { signal: AbortSignal }) =>
-          readGantt(id, batches, signal, previousBatch(client, key, batches)?.continuation ?? undefined),
+          readGantt(id, batches, signal, crossEnabled, previousBatch(client, key, batches)?.continuation ?? undefined),
         // Keep the smaller batch on screen while the next one loads.
         placeholderData: () => batches > 1 ? client.getQueryData<GanttSnapshot>(key(batches - 1)) : undefined,
         staleTime: GANTT_POLL_MS,

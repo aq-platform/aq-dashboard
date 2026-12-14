@@ -156,6 +156,8 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer } = props;
   const { available, pending } = status;
   const fullView = fullViewLink(props);
+  const selectedProject = grouped && new URLSearchParams(search).get("taskProject");
+  const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
   const filter = (new URLSearchParams(search).get("q") ?? "").trim().slice(0, 256).toLowerCase();
   const layout = layoutGantt(available, grouped, filter);
   // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
@@ -163,7 +165,7 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
-    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selected}
+    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
       linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
       : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
     {!showCanvas && fullView}
