@@ -90,13 +90,12 @@ function trackStatus(queries: ProjectQueries, projects: GanttProject[]) {
   const available = queries.flatMap(query => query.data ?? []);
   const pending = queries.some(query => query.isPending);
   const error = queries.find(query => query.isError);
-  const refresh = () => queries.forEach(query => void query.refetch());
   const missing = projects.filter((_, index) => queries[index]!.isError && !queries[index]!.data);
   const waiting = projects.filter((_, index) => queries[index]!.isPending);
   const partial = available.filter(snapshot => snapshot.partial);
   const loaded = queries.filter(query => query.data);
   const retained = loaded.find(query => query.isError) ?? loaded[0];
-  return { available, pending, error, refresh, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length), fetching: queries.some(query => query.isFetching) };
+  return { available, pending, error, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length) };
 }
 
 type TrackStatus = ReturnType<typeof trackStatus>;
@@ -106,13 +105,12 @@ function TrackMessage({ show, children }: { show: boolean; children: ReactNode }
 }
 
 function TrackNotices({ status, grouped, showOffline }: { status: TrackStatus; grouped: boolean; showOffline: boolean }) {
-  const { retained, pending, missing, waiting, partial, incomplete, refresh, fetching } = status;
+  const { retained, pending, missing, waiting, partial } = status;
   return <>
     {retained && <RetainedNotice query={retained} showOffline={showOffline} />}
     <TrackMessage show={pending}>{grouped ? `Loading dependency tracks for ${waiting.map(p => p.label).join(", ")}…` : "Loading more dependency tracks…"}</TrackMessage>
     <TrackMessage show={missing.length > 0}>Tracks unavailable for {missing.map(m => m.label).join(", ")}.</TrackMessage>
     <TrackMessage show={partial.length > 0}>{grouped ? `Partial dependency coverage for ${partial.map(s => s.project.label).join(", ")}.` : "Some tasks or dependencies are unavailable in this view."}</TrackMessage>
-    {incomplete && <ActionButton disabled={fetching} onClick={refresh}>Refresh tracks</ActionButton>}
   </>;
 }
 
@@ -137,10 +135,11 @@ function ProjectTracks(props: TracksProps) {
     load: project => setBatches(current => ({ ...current, [project]: (current[project] ?? 1) + 1 })),
     loading: project => Boolean(queries[projects.findIndex(p => p.id === project)]?.isPlaceholderData),
   };
-  const { available, pending, error, refresh } = status;
+  const { available, pending, error } = status;
+  const retry = () => queries.forEach(query => void query.refetch());
   const footer = moreProjects && <LoadMoreProjects more={moreProjects} busy={pending} />;
   if (!available.length) return <>
-    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={refresh} />
+    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={retry} />
     {!pending && footer}
   </>;
 

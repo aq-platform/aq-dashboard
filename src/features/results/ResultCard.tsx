@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import {
   CircleAlert,
@@ -29,12 +29,14 @@ export function ResultCard({
   now,
   projectLabel,
   openComments,
+  children,
 }: {
   detail: ResultDetail;
   selected: boolean;
   now: string | null;
   projectLabel: string;
   openComments(): void;
+  children?: ReactNode;
 }) {
   const { resultId, revision } = useParams();
   return (
@@ -48,11 +50,13 @@ export function ResultCard({
         <span title={detail.revision.revision}>revision {detail.revision.revision.slice(0, 7)}</span> · Source
         base {detail.revision.source.base.hex.slice(0, 7)}
       </p>
+      <CardSummary detail={detail} />
       <CardMedia detail={detail} />
       <ResultContext detail={detail} />
       {resultId && revision && <LinkedQuestions link={{ resultId: detail.result.id, revision: detail.revision.revision }} project={detail.result.project_id} />}
       {resultId && revision && <ResultMediaUpload binding={mediaBinding(detail)} />}
       <CardFooter detail={detail} selected={selected} openComments={openComments} />
+      {children}
     </article>
   );
 }
@@ -80,7 +84,7 @@ function CardHeader({
         <Icon icon={glyph} size={20} />
       </span>
       <div className={styles.heading}>
-        <CardSummary detail={detail} />
+        <h2 className={styles.title}>{resultTypeTitle(detail.revision)}</h2>
         <p className={styles.meta}>
           {projectLabel} · Task{" "}
           {bootstrap.capability("tasks.read").enabled ? (
@@ -109,15 +113,26 @@ function captureIcon(revision: ResultDetail["revision"]) {
   return kinds.some((kind) => /image|png/i.test(kind)) ? ImageGlyph : FileText;
 }
 
+/** Process outcome describes the report; acceptance remains a separate assessment. */
+function resultTypeTitle(revision: ResultDetail["revision"]): string {
+  switch (revision.process_outcome) {
+    case "success": return "Task Completed";
+    case "failed": return "Task Failed";
+    case "cancelled": return "Task Cancelled";
+    case "expired": return "Task Expired";
+    default: return "Task Result";
+  }
+}
+
 function CardSummary({ detail }: { detail: ResultDetail }) {
   const [expanded, setExpanded] = useState(false),
     summaryId = `result-summary-${detail.result.id}`,
     long = detail.revision.summary.length > 240 || detail.revision.summary.split("\n").length > 3;
   return (
     <>
-      <h2 id={summaryId} className={styles.title} data-clamped={(long && !expanded) || undefined}>
+      <div id={summaryId} className={styles.summary} data-clamped={(long && !expanded) || undefined}>
         <ResultText text={detail.revision.summary} />
-      </h2>
+      </div>
       {long && (
         <button
           type="button"
@@ -304,7 +319,7 @@ function CardFooter({
     prior = detail.revision.parent_results[0];
   return (
     <footer className={styles.cardActions}>
-      <ActionButton className={styles.comments} aria-pressed={selected} onClick={openComments}>
+      <ActionButton id={`result-comments-trigger-${detail.result.id}`} className={styles.comments} aria-pressed={selected} aria-expanded={selected} aria-controls={`result-comments-${detail.result.id}`} onClick={openComments}>
         <Icon icon={MessageSquare} size={18} />
         {commentLabel(comments)}
       </ActionButton>

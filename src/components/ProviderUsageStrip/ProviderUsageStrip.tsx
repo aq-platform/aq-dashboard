@@ -1,13 +1,16 @@
+import { ProviderLimits, canonicalProvider } from "../ProviderLimits/ProviderLimits";
 import { useId, useState } from "react";
 import type {
+  AntigravityWindowView,
   ProviderUsageResult,
   ProviderUsageView,
   QuotaWindowView,
 } from "../../api/adapters/providerUsage";
 import { Resets } from "./ResetCredits";
-import { formatAge } from "../time/relative";
+import { formatAge, formatUntil } from "../time/relative";
 export { WindowSummary, formatPercent } from "./QuotaWindow";
-import { WindowSummary } from "./QuotaWindow";
+import { WindowSummary, formatPercent } from "./QuotaWindow";
+import { FreshnessLabel } from "../QueryStatus/FreshnessLabel";
 import styles from "./ProviderUsageStrip.module.css";
 import { configuredAccountLabel, configuredAccountStatus, configuredProviderLabel, type ConfiguredProviders } from "../../api/adapters/configuredProviders";
 
@@ -66,10 +69,33 @@ function ReadySummary({ data }: { data: ProviderUsageResult }) {
       <span className={styles.summaryName} title={`Provider: ${provider.providerId}`}>{provider.accountLabel}</span>
       {primary
         ? <WindowSummary win={primary} serverTime={serverTime} variant="strip" name={provider.accountLabel} />
-        : <span className={styles.summaryStatus}>{missingWindow(provider)}</span>}
+        : <span className={styles.summaryStatus}>{provider.antigravityQuotaPools?.length ? `${provider.antigravityQuotaPools.length} quota pools` : missingWindow(provider)}</span>}
     </span>)}
     {oldest && <span className={styles.sharedFreshness} title={`Oldest provider observation: ${oldest}`}>Updated {formatAge(serverTime, oldest)}</span>}
   </span>;
+}
+
+function PoolWindow({ label, win, serverTime }: { label: string; win: AntigravityWindowView; serverTime: string }) {
+  const available = win.freshness === "fresh" && win.remainingPercent !== null;
+  return <div className={styles.window}>
+    <span>{label} · {available ? `${formatPercent(win.remainingPercent!)} remaining` : "Usage unavailable"}</span>
+    <span className={styles.meta}>
+      {win.resetsAt ? <>resets <time dateTime={win.resetsAt} title={win.resetsAt}>{formatUntil(serverTime, win.resetsAt)}</time></> : "reset unknown"}
+      {" · "}{win.observedAt
+        ? <FreshnessLabel serverTime={serverTime} observedAt={win.observedAt} stale={win.freshness === "stale"} />
+        : "Observation unavailable"}
+    </span>
+  </div>;
+}
+
+function QuotaPools({ provider, serverTime }: { provider: ProviderUsageView; serverTime: string }) {
+  return <ul className={styles.pools} aria-label={`${provider.accountLabel} quota pools`}>
+    {provider.antigravityQuotaPools!.map(pool => <li className={styles.entry} key={pool.id}>
+      <span className={styles.name}>{pool.label}</span>
+      <PoolWindow label="Five-hour" win={pool.fiveHour} serverTime={serverTime} />
+      <PoolWindow label="Weekly" win={pool.weekly} serverTime={serverTime} />
+    </li>)}
+  </ul>;
 }
 
 function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; serverTime: string }) {
@@ -99,9 +125,10 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
         <div className={styles.window} data-testid="quota-primary">
           <WindowSummary win={primary} serverTime={serverTime} />
         </div>
-      ) : (
+      ) : !provider.antigravityQuotaPools?.length && (
         <span className={styles.unknown}>{missingWindow(provider)}</span>
       )}
+      {!!provider.antigravityQuotaPools?.length && <QuotaPools provider={provider} serverTime={serverTime} />}
       <Resets credits={provider.resetCredits} serverTime={serverTime} />
       {many && open && (
         <ul id={listId} className={styles.windows} aria-label={`${provider.accountLabel} usage windows`}>
@@ -127,27 +154,26 @@ function ConfiguredAccounts({ state }: { state: ConfiguredUsage }) {
       </>;
 }
 
-function StripContent({ state }: { state: ProviderUsageState }) {
+function UsageNotice({ state }: { state: Exclude<ProviderUsageState, { status: "ready" | "configured" }> }) {
   switch (state.status) {
-    case "configured":
-      return <ConfiguredAccounts state={state} />;
-    case "configuration-error":
-      return <span className={styles.notice}>Provider configuration unavailable</span>;
-    case "loading":
-      return <span className={styles.notice}>Loading usage…</span>;
-    case "error":
-      return <span className={styles.notice}>Usage unavailable: AQ did not return provider usage</span>;
-    case "disabled":
-      return <span className={styles.notice}>Usage unavailable: {state.reason}</span>;
-    case "ready":
-      return state.data.providers.length === 0 ? (
-          <span className={styles.notice}>No provider accounts reported</span>
-        ) : (
-          state.data.providers.map((p) => (
-            <ProviderEntry key={`${p.providerId}:${p.accountRef}`} provider={p} serverTime={state.data.serverTime} />
-          ))
-        );
+    case "configuration-error": return <span className={styles.notice}>Provider configuration unavailable</span>;
+    case "loading": return <span className={styles.notice}>Loading usage…</span>;
+    case "error": return <span className={styles.notice}>Usage unavailable: AQ did not return provider usage</span>;
+    case "disabled": return <span className={styles.notice}>Usage unavailable: {state.reason}</span>;
   }
+}
+
+function ProviderQuota({ provider, state }: { provider: string; state: ProviderUsageState }) {
+  if (state.status === "ready") {
+    const accounts = state.data.providers.filter(account => canonicalProvider(account.providerId) === provider);
+    if (!accounts.length) return null;
+    return <div className={styles.accounts}>{accounts.map(account => <ProviderEntry key={`${account.providerId}:${account.accountRef}`} provider={account} serverTime={state.data.serverTime} />)}</div>;
+  }
+  if (state.status === "configured") {
+    const accounts = state.data.accounts.filter(account => account.provider === provider);
+    return accounts.length ? <div className={styles.accounts}><ConfiguredAccounts state={{ ...state, data: { ...state.data, accounts } }} /></div> : null;
+  }
+  return null;
 }
 
 /** Account-scoped provider quota. Unknown is never rendered as zero. */
@@ -155,7 +181,13 @@ export function ProviderUsageStrip({ state }: { state: ProviderUsageState }) {
   const partial = state.status === "ready" && state.data.coverage.state !== "complete";
   return (
     <section className={styles.strip} aria-label="Provider usage (account-wide)">
-      <StripContent state={state} />
+      {state.status !== "ready" && state.status !== "configured" && <UsageNotice state={state} />}
+      <ProviderLimits
+        providers={state.status === "ready" ? state.data.providers.map(p => canonicalProvider(p.providerId)) : state.status === "configured" ? state.data.accounts.map(a => a.provider) : []}
+        renderProvider={provider => <ProviderQuota provider={provider} state={state} />}
+      />
+      {state.status === "ready" && !state.data.providers.length && <span className={styles.notice}>No provider accounts reported</span>}
+      {state.status === "configured" && !state.data.accounts.length && <span className={styles.notice}>No providers configured</span>}
       {partial && <span className={styles.notice}>Some provider accounts are not reported</span>}
     </section>
   );

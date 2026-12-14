@@ -32,16 +32,22 @@ async function threads(panel: Locator) {
 
 test.describe("desktop-1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test("/results discussion panel is ~420px with anchored threads", async ({ page }) => {
+  test("/results discussion is inline beneath its post with anchored threads", async ({ page }) => {
     await page.goto("/overview");
     const navigation = page.getByRole("navigation", { name: "Primary", exact: true });
     await navigation.getByRole("link", { name: "Results", exact: true }).click();
     await expect(navigation.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
-    const panel = page.getByRole("complementary", { name: "Discussion" });
+    const card = page.getByRole("article", { name: /^Result / }).first();
+    await card.getByRole("button", { name: /^Comments 2/ }).click();
+    const panel = card.getByRole("region", { name: "Result comments" });
     await expect(panel.getByRole("heading", { level: 2 })).toHaveText("Comments · 2");
     const box = await panel.boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(400);
-    expect(box!.width).toBeLessThanOrEqual(440);
+    const cardBox = (await card.boundingBox())!;
+    const footerBox = (await card.locator("footer").boundingBox())!;
+    expect(box!.width).toBeGreaterThan(600);
+    expect(box!.x).toBeGreaterThanOrEqual(cardBox.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    expect(box!.y).toBeGreaterThanOrEqual(footerBox.y + footerBox.height);
     await threads(panel);
     await expect(panel.getByRole("textbox", { name: "Comment" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Post comment" })).toBeVisible();
@@ -57,15 +63,20 @@ test.describe("desktop-1440", () => {
 
 test.describe("phone-390", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test("/results comments sheet is full width with anchored threads", async ({ page }) => {
+  test("/results comments are inline within the phone post with anchored threads", async ({ page }) => {
     await page.goto("/overview");
     const navigation = page.getByRole("navigation", { name: "Primary (compact)", exact: true });
     await navigation.getByRole("link", { name: "Results", exact: true }).click();
     await expect(navigation.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
     await page.getByRole("list", { name: "Results feed" }).getByRole("article").first().getByRole("button", { name: /^Comments 2/ }).click();
-    const sheet = page.getByRole("dialog", { name: "Result comments" });
+    const sheet = page.getByRole("region", { name: "Result comments" });
     await expect(sheet.getByRole("heading", { level: 2 })).toHaveText("Comments · 2");
-    expect((await sheet.boundingBox())!.width).toBe(390);
+    const card = page.getByRole("article", { name: /^Result / }).first();
+    const box = (await sheet.boundingBox())!, cardBox = (await card.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(cardBox.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    expect(box.width).toBeGreaterThan(280);
+    expect(box.y).toBeGreaterThan((await card.locator("footer").boundingBox())!.y);
     await threads(sheet);
     await expect(sheet.getByRole("button", { name: "Close comments" })).toBeVisible();
     if (SHOTS) {

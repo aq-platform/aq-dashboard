@@ -216,12 +216,12 @@ test("story points set bar lengths and a shared dependent waits for the latest f
 });
 
 const taskBase = () => (JSON.parse(readFileSync("contracts/live/human-graph/examples/task.json", "utf8")) as GraphEnvelope<GraphNode>).data;
-type ListFixture = { projects: { id: string; label: string; tasks: GraphNode[] }[]; workspace: string; replaceProjects: boolean };
+type ListFixture = { projects: { id: string; label: string; tasks: GraphNode[] }[]; workspace: string; replaceProjects: boolean; truncated?: boolean };
 
 /** Serves each fixture project's task list in pages of 25 with `c<offset>` cursors, and records every list read. */
 async function installTaskLists(page: Page, fixture: ListFixture) {
   await page.clock.install();
-  await page.context().addInitScript(({ projects, workspace, replaceProjects }) => {
+  await page.context().addInitScript(({ projects, workspace, replaceProjects, truncated }) => {
     const reads: string[] = [];
     Object.assign(window, { ganttListReads: reads });
     const fetch = window.fetch.bind(window);
@@ -239,7 +239,7 @@ async function installTaskLists(page: Page, fixture: ListFixture) {
       const wrap = (data: unknown) => Response.json({
         contract: "human-graph-1", project: { id: project.id, name: project.label, revision: "1", workspace_id: workspace }, observed_at: new Date().toISOString(), data,
       });
-      if (match[2]) return wrap({ root_id: match[2], nodes: project.tasks.filter(task => task.id === match[2]), edges: [], truncated: false });
+      if (match[2]) return wrap({ root_id: match[2], nodes: project.tasks.filter(task => task.id === match[2]), edges: [], truncated: Boolean(truncated) });
       reads.push(`${project.id}?${url.searchParams}`);
       const offset = Number(url.searchParams.get("cursor")?.slice(1) ?? 0);
       const items = project.tasks.slice(offset, offset + 25);
@@ -321,4 +321,23 @@ test("a project with more than 100 open tasks loads the rest from its list curso
   await expect(page.getByText("Some tasks or dependencies are unavailable in this view.")).toHaveCount(0);
   // The next batch continued from the cursor after the first 100 tasks instead of re-reading them.
   expect(await listReads(page)).toEqual([`${project}?limit=25&cursor=c100`, `${project}?limit=25&cursor=c125`]);
+});
+
+
+test("partial tracks have no manual refresh and continue polling", async ({ page }) => {
+  const tasks = fixtureTasks("00000000-0000-0000-0000-00000050", 1, "Partial");
+  await installTaskLists(page, {
+    projects: [{ id: project, label: "Contract fixture", tasks }],
+    workspace: id("002"), replaceProjects: false, truncated: true,
+  });
+  await page.goto(`/work?${scope}`);
+  const tracks = page.getByRole("region", { name: chartName });
+  await expect(tracks.getByRole("link", { name: /Partial task 001/ })).toBeVisible();
+  await expect(page.getByText("Some tasks or dependencies are unavailable in this view.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
+  await clearListReads(page);
+  await page.clock.fastForward(21_000);
+  await expect.poll(async () => (await listReads(page)).length).toBeGreaterThan(0);
+  await expect(tracks.getByRole("link", { name: /Partial task 001/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
 });

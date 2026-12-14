@@ -36,11 +36,13 @@ const EMPTY:Record<string,string>={
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,REVISION=/^[0-9a-f]{64}$/;
 /** A result read outside the selected project scope: neutral, never a retryable failure (RA-20). */
 class OutsideScope extends Error{}
+/** The time range when the URL names none (owner request 2026-12-10); "Any time" is then kept as an explicit range=any. */
+const DEFAULT_RANGE="24h";
 /** Filters live in the URL; "Custom…" without a date is no filter at all (RA-19). */
 function feedFilters(params:URLSearchParams){
  const mode=modes.some(([value])=>value===params.get("mode"))?params.get("mode")!:"latest";
  const task=params.get("task")??"",media=params.get("media")??"any",since=params.get("since")??"",until=params.get("until")??"";
- const named=ranges.some(([value])=>value===params.get("range"))?params.get("range")!:since||until?"custom":"any",range=named==="custom"&&!since&&!until?"any":named;
+ const named=ranges.some(([value])=>value===params.get("range"))?params.get("range")!:since||until?"custom":params.has("range")?"any":DEFAULT_RANGE,range=named==="custom"&&!since&&!until?"any":named;
  return {mode,task,media,since,until,range};
 }
 const reading=new Map<string,number>();
@@ -60,7 +62,7 @@ function Feed({scope,checking,onChecking:setChecking,checkRef}:{scope:Scope;chec
  const {queryContext}=useSession(),{resultId,revision}=useParams(),[params]=useLatestSearchParams(),projects=useProjects();
  const {mode,task,media,since,until,range}=feedFilters(params),project=scope.kind==="project"?scope.project_id:undefined;
  const exact=resultId&&revision?{id:resultId,revision}:undefined,malformed=!!exact&&(!UUID.test(exact.id)||!REVISION.test(exact.revision));
- const [selected,setSelected]=useState<string|null>(null),[panelOpen,setPanelOpen]=useState(true),[sheet,setSheet]=useState(false),[drafts,setDrafts]=useState<{detail:ResultDetail;comment?:string;open:boolean}[]>([]),[arrivals,setArrivals]=useState(false),[checkError,setCheckError]=useState<string|null>(null);
+ const [drafts,setDrafts]=useState<{detail:ResultDetail;comment?:string;open:boolean}[]>([]),[arrivals,setArrivals]=useState(false),[checkError,setCheckError]=useState<string|null>(null);
  const key=JSON.stringify([queryContext,scope,resultId,revision,mode,task,media,range,since,until]),restored=useRef(false),active=useRef(true),probe=useRef<AbortController|null>(null);
  const filterParams=()=>{const p=new URLSearchParams({mode,scope:scope.kind,media:["any","image","none"].includes(media)?media:"any",limit:"10"});if(project)p.set("project_id",project);if(task)p.set("task_id",task);if(rangeMs[range])p.set("since_ms",String(Date.now()-rangeMs[range]));else if(range==="custom"){if(since)p.set("since_ms",String(new Date(since).getTime()));if(until)p.set("until_ms",String(new Date(until).getTime()));}return p;};
  const query=useInfiniteQuery({queryKey:scopedKey(queryContext,scope,"result-feed",{resultId,revision,mode,task,media,range,since,until}),initialPageParam:null as string|null,refetchOnWindowFocus:false,refetchOnReconnect:false,refetchOnMount:false,enabled:!malformed,
@@ -68,7 +70,6 @@ function Feed({scope,checking,onChecking:setChecking,checkRef}:{scope:Scope;chec
  const items=query.data?.pages.flatMap(p=>p.items)??[],now=useServerNow(query.data?.pages[0]?.anchor,{tickMs:30_000});
  const projectLabel=(id:string)=>projects.data?.view.find(p=>p.id===id)?.label??`Project ${id.slice(-8)}`;
  useEffect(()=>{const id=params.get("feedback_operation"),result=params.get("feedback_result"),revision=params.get("feedback_revision");if(!id||drafts.some(d=>d.detail.result.id===result&&d.detail.revision.revision===revision))return;const detail=items.find(i=>i.result.id===result&&i.revision.revision===revision);if(detail)openDraft(detail);});
- const current=items.find(i=>i.result.id===selected)??items[0],comments=useComments(current),commentsFocus=useReturnFocus();
  useEffect(()=>{active.current=true;return()=>{active.current=false;probe.current?.abort();reading.set(key,window.scrollY);if(reading.size>16)reading.delete(reading.keys().next().value!);};},[key]);
  useEffect(()=>{if(query.data&&!restored.current){restored.current=true;const y=reading.get(key);if(y!==undefined)requestAnimationFrame(()=>window.scrollTo(0,y));}},[query.data,key]);
  async function check(){if(checking||exact)return;setChecking(true);setCheckError(null);const controller=new AbortController();probe.current=controller;try{const page=adaptResultsFeed(await apiGet<unknown>(`/api/v1/results?${filterParams()}`,controller.signal),scope);if(active.current)setArrivals(JSON.stringify(page.items.map(i=>[i.result.id,i.revision.revision]))!==JSON.stringify(query.data?.pages[0]?.items.map(i=>[i.result.id,i.revision.revision])));}catch{if(active.current)setCheckError("Could not check for new results.");}finally{if(active.current)setChecking(false);}}
@@ -86,10 +87,9 @@ function Feed({scope,checking,onChecking:setChecking,checkRef}:{scope:Scope;chec
  if(new Set(items.map(i=>i.result.id)).size!==items.length)throw new ContractError("Result snapshot contains duplicate identities");
  return <ResultMediaWindow keys={items.map(i=>resultMediaKey(mediaBinding(i)))}>
   {checkError&&<p role="status">{checkError}</p>}{arrivals&&<ActionButton className={styles.arrivals} onClick={()=>{setArrivals(false);void query.refetch();}}>New results available</ActionButton>}
-  {panel(<div className={styles.columns}><div className={styles.feedColumn}>{items.length?<ul className={styles.feed} aria-label="Results feed">{items.map(item=><li key={`${item.result.id}:${item.revision.revision}`}><ResultCard detail={item} now={now} projectLabel={projectLabel(item.result.project_id)} selected={current?.result.id===item.result.id} openComments={()=>{commentsFocus.remember();setSelected(item.result.id);if(panelVisible())setPanelOpen(true);else setSheet(true);}}/></li>)}</ul>:<div className={styles.empty} data-empty-mode={mode}>{exact?"No results in this scope and filter.":EMPTY[mode]}</div>}
+  {panel(<div className={styles.columns}><div className={styles.feedColumn}>{items.length?<ul className={styles.feed} aria-label="Results feed">{items.map(item=><li key={`${item.result.id}:${item.revision.revision}`}><ResultPost detail={item} now={now} projectLabel={projectLabel(item.result.project_id)} onFeedback={id=>openDraft(item,id)}/></li>)}</ul>:<div className={styles.empty} data-empty-mode={mode}>{exact?"No results in this scope and filter.":EMPTY[mode]}</div>}
    {query.hasNextPage&&<ActionButton disabled={query.isFetchingNextPage} onClick={()=>void query.fetchNextPage()}>Load more</ActionButton>}{query.data.pages.length===4&&query.data.pages.at(-1)?.next_cursor&&<p>Showing 40 results. Narrow the filters to read more.</p>}
-  </div>{current&&panelOpen&&<ResultDiscussion key={`${current.result.id}:${current.revision.revision}`} detail={current} query={comments} onClose={()=>{setPanelOpen(false);commentsFocus.restore();}} onFeedback={id=>openDraft(current,id)}/>}</div>)}
-  {sheet&&current&&<ResultDiscussion key={`sheet:${current.result.id}`} detail={current} query={comments} sheet onClose={()=>setSheet(false)} onFeedback={id=>openDraft(current,id)}/>}
+  </div></div>)}
   {drafts.map(draft=><RetainedDraft key={`${draft.detail.result.id}:${draft.detail.revision.revision}`} draft={draft} onClose={()=>setDrafts(old=>old.map(d=>d===draft?{...d,open:false}:d))}/>)}
  </ResultMediaWindow>;
 }
@@ -99,7 +99,7 @@ function FeedToolbar({exact,scope,projects,checking,onScope,onCheck,onChange,...
  useEffect(()=>{if(open&&range==="custom")from.current?.focus();},[open,range]);
  // The toolbar outlives filter changes, so follow the URL when it changes elsewhere (Back, links).
  useEffect(()=>{setRange(f.range);},[f.range]);
- function pickRange(value:string){setRange(value);if(value==="custom")setOpen(true);else onChange({range:value==="any"?"":value,since:"",until:""});}
+ function pickRange(value:string){setRange(value);if(value==="custom")setOpen(true);else onChange({range:value,since:"",until:""});}
  // ARIA tabs (RA-07): one tab stop; arrows, Home and End move between modes and select them.
  function tabKeys(e:KeyboardEvent<HTMLDivElement>){
   const at=modes.findIndex(([value])=>value===f.mode),last=modes.length-1;
@@ -114,7 +114,7 @@ function FeedToolbar({exact,scope,projects,checking,onScope,onCheck,onChange,...
    <button type="button" className={`${styles.control} ${styles.more}`} aria-expanded={open} aria-controls="results-more-filters" onClick={()=>{setOpen(!open);if(open)setRange(f.range);}}><Icon icon={SlidersHorizontal} size={18}/><span className={styles.moreLabel}>More filters</span>{active>0&&<span className={styles.count}>{active}<span className="visually-hidden"> active</span></span>}</button>
    <button type="button" className={`${styles.control} ${styles.check}`} title="Check for new results" disabled={checking} onClick={onCheck}><Icon icon={RefreshCw} size={18}/><span className="visually-hidden">Check for new results</span></button></>}
   </div></div>
-  {!exact&&open&&<form id="results-more-filters" className={styles.filters} aria-label="More filters" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),since=String(data.get("since")??""),until=String(data.get("until")??"");const custom=!!(since||until);if(range==="custom"&&!custom)setRange("any");onChange({task:String(data.get("task")??"").trim(),range:custom?"custom":range==="any"||range==="custom"?"":range,since:custom?since:"",until:custom?until:""});setOpen(false);}}>
+  {!exact&&open&&<form id="results-more-filters" className={styles.filters} aria-label="More filters" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),since=String(data.get("since")??""),until=String(data.get("until")??"");const custom=!!(since||until);if(range==="custom"&&!custom)setRange("any");onChange({task:String(data.get("task")??"").trim(),range:custom?"custom":range==="custom"?"any":range,since:custom?since:"",until:custom?until:""});setOpen(false);}}>
    <label>Task ID<input name="task" defaultValue={f.task}/></label><label>Submitted from<input ref={from} type="datetime-local" name="since" defaultValue={f.since}/></label><label>Submitted through<input type="datetime-local" name="until" defaultValue={f.until}/></label><ActionButton type="submit">Apply filters</ActionButton>
   </form>}</>;
 }
@@ -122,7 +122,14 @@ const FEED_PANEL="results-feed-panel",tabId=(mode:string)=>`results-tab-${mode}`
 function RetainedDraft({draft,onClose}:{draft:{detail:ResultDetail;comment?:string;open:boolean};onClose():void}){const comments=useComments(draft.detail);return <FeedbackDraft detail={draft.detail} comments={comments.data?.pages.flatMap(p=>p.items)??[]} initial={draft.comment} open={draft.open} onClose={onClose} onRefresh={async()=>{const next=await comments.refetch();if(next.error)throw next.error;return next.data?.pages.flatMap(p=>p.items)??[];}}/>;}
 function resultProject(raw:unknown){const data=(raw as {data?:{result?:{project_id?:unknown}}})?.data;return data?.result?.project_id;}
 function serverAnchor(raw:unknown){const time=(raw as {server_time?:unknown}).server_time;return typeof time==="string"?{serverTime:time,receivedAt:performance.now()}:undefined;}
-/** The side discussion pane exists only at desktop widths (see Results.module.css). */
-function panelVisible(){return typeof window.matchMedia==="function"&&window.matchMedia("(min-width: 1200px)").matches;}
+/** Keep each discussion and its focus return attached to the exact post. */
+function ResultPost({detail,now,projectLabel,onFeedback}:{detail:ResultDetail;now:string|null;projectLabel:string;onFeedback(id?:string):void}){
+ const [open,setOpen]=useState(false),comments=useComments(detail),focus=useReturnFocus();
+ return <ResultCard detail={detail} now={now} projectLabel={projectLabel} selected={open} openComments={()=>{focus.remember();setOpen(value=>!value);}}>
+  <div id={`result-comments-${detail.result.id}`} hidden={!open}>
+   <ResultDiscussion detail={detail} query={comments} onClose={()=>{setOpen(false);focus.restore(document.getElementById(`result-comments-trigger-${detail.result.id}`));}} onFeedback={onFeedback}/>
+  </div>
+ </ResultCard>;
+}
 
 function capReason(cap:{enabled:boolean;reason?:string}){return cap.reason??"";}

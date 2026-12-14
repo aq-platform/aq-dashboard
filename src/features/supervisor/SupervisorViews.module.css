@@ -13,9 +13,12 @@
 .terminalPane { display: flex; flex-direction: column; }
 .terminalPane > h2 { flex: none; }
 .terminalPane > [data-interactive-terminal] { flex: 1; }
-.pane > ul { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
-.pane li { padding: var(--space-3); background: var(--color-panel); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
+.pane > ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.pane > ul > li { min-inline-size: 0; padding: var(--space-3); background: var(--color-panel); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
 .pane p { white-space: pre-wrap; }
+.noteBody { min-inline-size: 0; max-inline-size: 80ch; }
+.noteBody > div { border: 0; padding: 0; background: none; }
+.noteBody p { white-space: normal; }
 .tableScroll { overflow: auto; min-inline-size: 0; }
 .table { border-collapse: collapse; inline-size: 100%; text-align: start; }
 .table :is(th,td) { padding: var(--space-3); border-block-end: 1px solid var(--color-border); text-align: start; }

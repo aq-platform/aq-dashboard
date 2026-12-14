@@ -37,7 +37,9 @@ test.describe("desktop", () => {
     await page.goto("/results");
     const card = cards(page).first();
     await expect(card.getByText(/^Result [0-9a-f]{8}$/)).toHaveAttribute("title", /^[0-9a-f-]{36}$/);
-    await expect(card.getByText(/^revision [0-9a-f]{7}$/)).toBeVisible();
+    const revision = card.getByText(/^revision [0-9a-f]{7}$/).filter({ visible: true });
+    await expect(revision).toBeVisible();
+    await expect(revision).toHaveAttribute("title", /^[0-9a-f]{64}$/);
     await expect(card.getByRole("link", { name: /review result/i })).toHaveCount(0);
     const size = await card.getByRole("heading", { level: 2 }).evaluate((h) => parseFloat(getComputedStyle(h).fontSize));
     expect(size).toBeLessThanOrEqual(17);

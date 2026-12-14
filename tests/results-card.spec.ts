@@ -26,6 +26,12 @@ async function undersizedText(card: Locator) {
 
 async function checkCard(card: Locator, width: number) {
   const footer = card.locator("footer");
+  const title = card.getByRole("heading", { level: 2 });
+  await expect(title).toHaveText("Task Completed");
+  const summary = card.locator("[id^=result-summary-]");
+  await expect(summary).toContainText("Fixture ·");
+  expect(await title.evaluate(el => Number(getComputedStyle(el).fontWeight))).toBeGreaterThanOrEqual(600);
+  expect(await summary.evaluate(el => getComputedStyle(el).fontWeight)).toBe("400");
   // No review flow exists for results yet, so no "Review result" dead end (RA-04); feedback creation lives in the discussion.
   await expect(footer.getByRole("link", { name: /review result/i })).toHaveCount(0);
   await expect(footer.getByRole("button", { name: "Create feedback task" })).toHaveCount(0);
@@ -59,8 +65,8 @@ for (const vp of VIEWPORTS) {
       // Fixture assessments: first is flagged for review, the others carry the server's "unreviewed".
       await expect(cards.nth(0).locator("[data-result-status]")).toHaveText("Needs review");
       await expect(cards.nth(1).locator("[data-result-status]")).toHaveText("Submitted");
-      // Comments is pressed for the selected card only.
-      await expect(cards.nth(0).getByRole("button", { name: /^Comments/ })).toHaveAttribute("aria-pressed", "true");
+      // Discussions start collapsed to keep the feed compact.
+      await expect(cards.nth(0).getByRole("button", { name: /^Comments/ })).toHaveAttribute("aria-pressed", "false");
       await expect(cards.nth(1).getByRole("button", { name: /^Comments/ })).toHaveAttribute("aria-pressed", "false");
 
       expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
