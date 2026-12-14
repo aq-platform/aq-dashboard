@@ -80,7 +80,7 @@ function schedule(graph: TrackGraph) {
 
 function connectedMatches(graph: TrackGraph, search: string) {
   const { incoming, outgoing } = graph;
-  const matches = new Set(graph.tasks.filter(task => task.title.toLowerCase().includes(search)).map(task => task.key));
+  const matches = new Set(graph.tasks.filter(task => task.searchMatch ?? task.title.toLowerCase().includes(search)).map(task => task.key));
   // Search retains the connected tracks so a match never loses the context of its prerequisites.
   const included = [...matches];
   for (const id of included) {

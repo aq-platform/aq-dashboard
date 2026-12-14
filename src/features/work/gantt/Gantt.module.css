@@ -178,6 +178,8 @@
   font-size: var(--font-size-meta);
 }
 .task[data-root] .taskTitle { font-weight: 650; }
+.task[data-search-match=true] .taskLabel { box-shadow: inset 3px 0 var(--color-accent); }
+.task[data-search-match=true] .taskTitle { color: var(--color-accent); font-weight: 650; }
 .taskStatus { color: var(--color-status-running); font-size: var(--font-size-xs); }
 .barHitArea {
   position: absolute;

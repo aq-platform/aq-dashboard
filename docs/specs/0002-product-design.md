@@ -183,3 +183,9 @@ Every surface supports initial loading, successful empty, partial/truncated, sta
 Permitted-action descriptors explain why an action is unavailable, but the server rechecks authorization on every request. Pending operations display their identity and reconciliation link. A lost response is unknown, not failure or success. Conflicts preserve the draft; changing the payload after conflict requires explicit resubmission with a new operation identity. Logout/identity change clears protected caches and drafts; display/layout preferences may persist without content.
 
 Acceptance is defined by the scenario matrix in the implementation plan. The original U1–U14 remain required; this specification adds quota, responsive composition, expanded chat and the Results/feedback lifecycle.
+
+### Work search and label progress (December 14, 2026)
+
+**Find tasks** uses the current project scope and view. A plain search such as `JIRA-512` matches task text or that label. Entering `label:JIRA-512` requires exact label membership. Label names are case sensitive. A label chip applies its filter within the current view. Bookmarked combined text and label searches retain their independent clear control. The legacy prefix browser remains reachable at `/work/labels`.
+
+The list retains its state filter. Gantt starts with matching unfinished tasks and highlights them. Connected prerequisites and dependents remain visible for context. The inline disclosure reports completion for the label within the current project scope across all states, independent of which pages or tracks are loaded. Expand it to see state, point and document details.

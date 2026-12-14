@@ -16,7 +16,8 @@ import { listStatus, TASK_STATUS_LABEL, workStateFilter, type WorkStateFilter } 
 import { StatusIcon } from "./StatusIcon";
 import { WorkFilters } from "./WorkFilters";
 import { LabelGate, LabelSummary } from "./LabelProgress";
-import { LABEL_PARAM, labelParam } from "../../api/adapters/labelProgress";
+import { taskSearch, updateWorkFilter } from "./taskSearch";
+import { LABEL_PARAM } from "../../api/adapters/labelProgress";
 import styles from "./WorkWorkspace.module.css";
 
 type Stream = { state?: string; cursor?: string };
@@ -138,13 +139,12 @@ function RunningRows({ rows, params, selected }: { rows: RunningRow[]; params: U
   );
 }
 
-function RunningList({ q, params, selected }: { q: string; params: URLSearchParams; selected?: AllProjectSelection }) {
+function RunningList({ params, selected }: { params: URLSearchParams; selected?: AllProjectSelection }) {
   const { bootstrap } = useSession();
   const enabled = bootstrap.capability("swarm.read").enabled;
   // Shares the swarm view's query (same resource and path), so both count the same agents.
   const swarm = useRead<Swarm, SwarmView>({ resource: "swarm", path: "/api/v1/swarm", adapt: adaptSwarm, pollMs: SWARM_POLL_MS, enabled, meta: PANEL_READ });
-  const needle = q.toLowerCase();
-  const rows = swarmRunningTasks(swarm.data?.view).filter(row => !needle || row.task.title.toLowerCase().includes(needle));
+  const rows = swarmRunningTasks(swarm.data?.view);
   const refresh = () => void swarm.refetch();
   if (!enabled) return <Panel title="Running tasks"><p role="note">Running tasks come from the swarm read, which this server does not offer.</p></Panel>;
   return <Panel title={swarm.data ? `${rows.length} ${rows.length === 1 ? "task" : "tasks"} running` : "Running tasks"}
@@ -158,7 +158,7 @@ function TaskRows({ visible, params, selected }: { visible: TaskRow[]; params: U
   return (
     <ul className={styles.rows} aria-label="Tasks">
       {visible.flatMap(({ task, projects }) => {
-        const status = listStatus(task, undefined);
+        const status = listStatus(task, task.state === "running");
         return projects.map(project => <li key={`${task.id}:${project.id}`} data-selected={isSelected(selected, task.id, project.id)}>
           <Link className={styles.row} aria-label={`${task.title}, ${project.name}, ${TASK_STATUS_LABEL[status]}`}
             aria-current={isSelected(selected, task.id, project.id) ? "page" : undefined}
@@ -190,16 +190,12 @@ function listTitle(count: number) {
 /** With a selection, `inspector` shows the task beside the list; selecting never rewrites the list's filters. */
 export function AllProjectWorkList({ views, selected, inspector }: { views?: ReactNode; selected?: AllProjectSelection; inspector?: ReactNode }) {
   const [params, setParams] = useLatestSearchParams();
-  const q = (params.get("q") ?? "").slice(0, 256).trim();
+  const { q, label } = taskSearch(params);
   const state = workStateFilter(params.get("state"));
-  const label = labelParam(params.get(LABEL_PARAM));
-  const running = state === "running";
+  // Swarm rows only have a title. Search with the server’s running filter so labels and body text also match.
+  const running = state === "running" && !q && !label;
   const { query, refresh } = useProjectList(q, running ? "active" : state, label, !running);
-  const update = (key: "q" | "state" | "label", value: string) => setParams(old => {
-    const next = new URLSearchParams(old);
-    if (value) next.set(key, value); else next.delete(key);
-    return next;
-  });
+  const update = (key: "q" | "state" | "label", value: string) => setParams(old => updateWorkFilter(old, key, value));
   const pages = query.data?.pages ?? [];
   const visible = visibleTasks(pages, state);
   const unavailable = Math.max(0, ...(pages[0] ?? []).map(p => p.unavailable_projects));
@@ -208,11 +204,8 @@ export function AllProjectWorkList({ views, selected, inspector }: { views?: Rea
   const projectFor = (workspace: string) => pages.flat().flatMap(page => page.projects).find(project => project.workspace_id === workspace)?.id;
 
   const list = <div className={styles.mainPane}>
-      {label && <LabelSummary label={label} projectFor={projectFor}/>}
-      {running ? <>
-        {label && <p role="note" className={styles.meta}>Running tasks come from the swarm read; the label filter does not apply to them.</p>}
-        <RunningList q={q} params={params} selected={selected}/>
-      </> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
+      <LabelSummary label={label} q={q} projectFor={projectFor}/>
+      {running ? <RunningList params={params} selected={selected}/> : <Panel title={title} actions={<ActionButton disabled={query.isFetching} onClick={refresh}>Refresh list</ActionButton>}>
         {!ready ? <QueryStatus status={query.isError ? "error" : "pending"}
           error={query.error} label="tasks" onRetry={refresh}/> : <LabelGate label={label}>
           <ListContents visible={visible} unavailable={unavailable} params={params} selected={selected} />
