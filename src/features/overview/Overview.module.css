@@ -454,3 +454,10 @@
 .projectControls p { margin-block:var(--space-2) 0;font-size:var(--font-size-meta);color:var(--color-text-secondary);overflow-wrap:anywhere; }
 
 .layout { gap:var(--space-3); }
+
+/* Leave the question enough room when Answer and Clear share a narrow panel. */
+.attentionList { container-type: inline-size; }
+@container (max-width: 38rem) {
+  .attentionRow { grid-template-columns: 28px minmax(0, 1fr); }
+  .attentionRow > .impact, .attentionRow > .rowActions { grid-column: 2; justify-self: start; }
+}
