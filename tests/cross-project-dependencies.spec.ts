@@ -14,7 +14,7 @@ async function crossProjectFixture(page: Page) {
     const original = window.fetch.bind(window);
     const edge_id = "00000000-0000-0000-0000-000000000092";
     const blocker = { ...fixture.data, id: publish, title: "Fixture: Publish library", story_points: 3 };
-    const dependent = { ...fixture.data, id: task, story_points: 5 };
+    const dependent = { ...fixture.data, id: task, story_points: 5, labels: ["JIRA-512"] };
     const projects = [{ id: home, label: "Contract fixture" }, { id: library, label: "Fixture library" }];
     let linked = true, revision = 1;
     window.fetch = async (input, init) => {
@@ -37,7 +37,10 @@ async function crossProjectFixture(page: Page) {
       const graph = (data: unknown) => Response.json({ ...fixture, project: {
         ...fixture.project, id: project.id, name: project.label,
       }, data });
-      if (url.pathname === tasks) return graph({ items: [node], next_cursor: null });
+      if (url.pathname === tasks) {
+        const match = url.searchParams.get("label");
+        return graph({ items: !match || node.labels.includes(match) ? [node] : [], next_cursor: null });
+      }
       if (url.pathname === `${tasks}/${node.id}/graph`) return graph({ root_id: node.id, nodes: [node], edges: [], truncated: false });
       if (url.pathname === `${tasks}/${node.id}/work`) return graph({ task_id: node.id, version: String(revision), task_state: "active",
         readiness: { state: incoming && linked ? "waiting" : "ready", complete: true, blockers: [], reasons: [] }, parent: null, execution: null });
@@ -106,3 +109,14 @@ for (const width of [1440, 390, 320]) {
     await expect(arrow).toHaveCount(1);
   });
 }
+
+test("label matches retain cross-project prerequisites as context", async ({ page }) => {
+  await crossProjectFixture(page);
+  await page.goto("/work?view=gantt&label=JIRA-512");
+  const chart = page.getByRole("region", { name: "Scrollable dependency tracks" });
+  await chart.waitFor();
+  await expect(chart.locator("path[data-cross]")).toHaveCount(1);
+  await expect(chart.getByRole("link", { name: /Contract fixture: task inspection/ })).toHaveAttribute("data-search-match", "true");
+  await expect(chart.getByRole("link", { name: /Fixture: Publish library/ })).toHaveAttribute("data-search-match", "false");
+  await expect(page.getByText("1 match highlighted · 1 related task")).toBeVisible();
+});
