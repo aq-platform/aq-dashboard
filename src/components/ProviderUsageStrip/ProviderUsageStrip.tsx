@@ -41,7 +41,7 @@ type ConfiguredUsage = Extract<ProviderUsageState, { status: "configured" }>;
 function UnlimitedQuota() {
   return <>
     <span className={styles.figure}>
-      <QuotaBar name="local-ollama · Unlimited quota · 0% used · 100% available" value={0} text="0% used · 100% available" level="normal" />
+      <QuotaBar name="OpenCode · Unlimited quota · 0% used · 100% available" value={0} text="0% used · 100% available" level="normal" />
       <span className={styles.percent} aria-hidden>0% used</span>
     </span>
     <span className={styles.meta}>Unlimited · 100% available</span>
@@ -57,7 +57,7 @@ function ConfiguredSummary({ state }: { state: ConfiguredUsage }) {
     const status = configuredAccountStatus(account);
     return <span className={styles.summaryEntry} key={JSON.stringify([account.provider, account.account_reference])}
       title={`${configuredAccountLabel(account)} · ${status} · startup configuration only`}>
-      <span className={styles.summaryName}>{unlimited ? account.account_reference : configuredProviderLabel(account)}</span>
+      <span className={styles.summaryName}>{configuredProviderLabel(account)}</span>
       {unlimited ? <UnlimitedQuota/> : <span className={styles.summaryStatus} data-stale={state.stale || undefined}>{status} · quota unavailable</span>}
     </span>;
   })}{accounts.length > visible.length && <span>+{accounts.length - visible.length}</span>}</span>;
@@ -92,7 +92,7 @@ function ReadySummary({ data }: { data: ProviderUsageResult }) {
         return <PoolSummary key={key} provider={provider}/>;
       }
       return <span key={key} className={styles.summaryEntry}>
-        <span className={styles.summaryName} title={`Provider: ${provider.providerId}`}>{provider.accountLabel}</span>
+        <span className={styles.summaryName} title={unlimited ? "Local inference via Ollama" : `Provider: ${provider.providerId}`}>{unlimited ? "OpenCode" : provider.accountLabel}</span>
         {unlimited ? <UnlimitedQuota/> : primary
           ? <WindowSummary win={primary} serverTime={serverTime} variant="strip" name={provider.accountLabel} />
           : <span className={styles.summaryStatus}>{missingWindow(provider)}</span>}
@@ -171,7 +171,7 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
   const listId = useId();
   if (hasUnlimitedQuota(provider.providerId, provider.accountRef)) {
     return <div className={styles.entry}>
-      <span className={styles.name}>{provider.accountLabel} <span className={styles.providerId}>({provider.providerId})</span></span>
+      <span className={styles.name}>OpenCode <span className={styles.providerId}>(Ollama)</span></span>
       <div className={styles.window} data-testid="quota-primary"><UnlimitedQuota/></div>
     </div>;
   }

@@ -138,3 +138,38 @@ test("a provider whose saved login needs the owner says so in its row", async ()
   const list = await open();
   expect(within(list).getByText("Not used for new agents: stored Codex login is 10 days old (limit 7): import your current login")).toBeVisible();
 });
+
+test("the local OpenCode connection replaces the empty preset and keeps its Ollama routing key", async () => {
+  const data = initial();
+  data.available.push(
+    { id: "ollama", name: "Ollama", accounts: ["local-ollama"], credential_status: "present" },
+    { id: "opencode", name: "OpenCode", accounts: [], credential_status: "not_configured" },
+  );
+  const posts: SaveProviders[] = [];
+  server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)), http.post("/api/settings/providers", async ({ request }) => {
+    const body = await request.json() as SaveProviders;
+    posts.push(body);
+    return HttpResponse.json({ ...data, providers: body.providers, revision: "5", operation_id: body.operation_id });
+  }));
+  const list = await open();
+  const select = screen.getByLabelText("Provider to add");
+  expect(within(select).getAllByRole("option", { name: /OpenCode/ })).toHaveLength(1);
+  await userEvent.selectOptions(select, "ollama");
+  await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
+  expect(within(list).getByText("OpenCode")).toBeVisible();
+  expect(within(select).queryByRole("option", { name: /OpenCode/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(posts[0]?.providers).toEqual(["anthropic", "ollama"]));
+});
+
+test("a separately configured OpenCode connection remains independently selectable", async () => {
+  const data = initial();
+  data.available.push(
+    { id: "ollama", name: "Ollama", accounts: ["local-ollama"], credential_status: "present" },
+    { id: "opencode", name: "OpenCode", accounts: ["other"], credential_status: "present" },
+  );
+  server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)));
+  await open();
+  expect(screen.getByRole("option", { name: "OpenCode" })).toHaveValue("ollama");
+  expect(screen.getByRole("option", { name: "OpenCode (separate connection)" })).toHaveValue("opencode");
+});

@@ -1,3 +1,4 @@
+import { providerLabel } from "../../api/providerLabels";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useProviderSettings } from "../../api/providerSettings";
@@ -75,8 +76,8 @@ function ProviderSlider({ provider, config, membership, draft }: { provider: str
   const { limit, sliderMax } = providerLimit(provider, config, drafts);
   const active = activeCount(provider, config, settings.isError);
   return <div className={styles.provider}>
-    <div className={styles.heading}><strong>{provider}{removed ? " · removed" : ""}</strong><span>{limitLabel(limit)}</span></div>
-    <input type="range" aria-label={`${provider} concurrent agents`} aria-valuetext={limit === null ? "No limit" : undefined} min="0" max={sliderMax} step="1" value={limit ?? sliderMax} disabled={removed || settings.isError} onChange={event => { const value = Number(event.currentTarget.value); change(provider, value === sliderMax ? null : value); }} onPointerUp={finishChange} onKeyUp={finishChange} />
+    <div className={styles.heading}><strong>{providerLabel(provider)}{removed ? " · removed" : ""}</strong><span>{limitLabel(limit)}</span></div>
+    <input type="range" aria-label={`${providerLabel(provider)} concurrent agents`} aria-valuetext={limit === null ? "No limit" : undefined} min="0" max={sliderMax} step="1" value={limit ?? sliderMax} disabled={removed || settings.isError} onChange={event => { const value = Number(event.currentTarget.value); change(provider, value === sliderMax ? null : value); }} onPointerUp={finishChange} onKeyUp={finishChange} />
     <div className={styles.burn}><ProviderBurn provider={provider} proposedLimit={limit} active={active} /></div>
   </div>;
 }

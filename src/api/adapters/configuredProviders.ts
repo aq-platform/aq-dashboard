@@ -82,6 +82,7 @@ export function adaptConfiguredProviders(raw: unknown): ConfiguredProviders {
   return raw as ConfiguredProviders;
 }
 export function configuredProviderLabel(account: ConfiguredAccount): string {
+  if (account.provider === "ollama" && account.account_reference === "local-ollama") return "OpenCode";
   return ({ openai: "OpenAI", anthropic: "Anthropic" } as Record<string, string>)[account.provider] ?? account.provider;
 }
 export function configuredAccountLabel(account: ConfiguredAccount): string {

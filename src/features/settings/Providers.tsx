@@ -1,3 +1,4 @@
+import { providerChoices, providerLabel } from "../../api/providerLabels";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isHttpClientError, ApiError, isProtectedReadFailure } from "../../api/client";
@@ -69,7 +70,7 @@ export function Providers() {
       return run({ operation_id: crypto.randomUUID(), expected_revision: baseline.revision, expected_available_revision: baseline.available_revision, providers, ...(ageDirty ? { codex_login_max_age_days: ageValue } : {}) });
     } });
   const locked = drafts.saving || pending || unknown !== null || conflict;
-  const missing = (query.data?.available ?? []).filter(p => !providers.includes(p.id));
+  const missing = providerChoices(query.data?.available ?? [], providers);
   const choice = missing.some(p => p.id === selected) ? selected : missing[0]?.id ?? "";
   const rows = [...new Set([...(baseline?.providers ?? []), ...providers])];
   return <Panel title="Providers" description="Add the providers you want to use in Intelligence profiles. Removing a provider lets running agents finish and keeps its credentials and Intelligence settings."
@@ -79,9 +80,9 @@ export function Providers() {
       <ul className={styles.list} aria-label="Added providers">
         {rows.map(id => {
           const provider = query.data!.available.find(p => p.id === id); const removed = !providers.includes(id);
-          const name = provider?.name ?? id;
+          const name = providerLabel(id, provider?.name);
           return <li key={id} className={styles.row} data-removed={removed || undefined}>
-            <div><strong>{name}</strong>{!!provider?.accounts.length && <details className={styles.details}><summary>Account details</summary><p className={styles.meta}>Account references: {provider.accounts.join(", ")}</p></details>}</div>
+            <div><strong>{name}</strong>{!!provider?.accounts.length && <details className={styles.details}><summary>Account details</summary><p className={styles.meta}>{id === "ollama" && <>Inference engine · Ollama<br /></>}Account references: {provider.accounts.join(", ")}</p></details>}</div>
             <div className={styles.state}>{removed ? "Removal pending" : !baseline?.providers.includes(id) ? "Addition pending" : "Added"}
               {!removed && <p className={styles.meta}>{!provider || provider.credential_status === "not_configured" ? "Setup required" : provider.credential_status === "present" ? "Server credentials present" : provider?.credential_status === "disabled" ? "Disabled on server" : "Server credentials unavailable"}</p>}
               {!removed && provider?.attention && <p className={styles.error}>Not used for new agents: {provider.attention}</p>}
@@ -93,7 +94,7 @@ export function Providers() {
       {providers.length === 0 && <p className={styles.meta}>No providers added. New agents will wait until a provider is added and saved.</p>}
       <div className={styles.add}>
         <label>Provider to add<select aria-label="Provider to add" disabled={locked || !missing.length} value={choice} onChange={event => setSelected(event.target.value)}>
-          {missing.length ? missing.map(p => <option key={p.id} value={p.id}>{p.name}</option>) : <option value="">All available providers added</option>}
+          {missing.length ? missing.map(p => <option key={p.id} value={p.id}>{providerLabel(p.id, p.name)}</option>) : <option value="">All available providers added</option>}
         </select></label>
         <ActionButton disabled={locked || !choice || providers.length >= 32} onClick={() => edit([...providers, choice])}>Add provider</ActionButton>
       </div>
