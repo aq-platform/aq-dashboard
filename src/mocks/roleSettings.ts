@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { DOCUMENT_PATHS, EXECUTION_LIMIT_KEYS, FALLBACK_REASONS, type DocumentKind, type ProfileLimits, type Problem, type SelectionDefaults } from "../api/roleSettings";
-import { HARNESS_PROVIDER, HARNESS_REASONING, isDocumentId, isToken } from "../features/settings/profileMarkdown";
+import { routingProblem } from "../api/candidateRouting";
+import { candidateApproval, candidateColumns, HARNESS_PROVIDER, HARNESS_REASONING, isDocumentId, isToken } from "../features/settings/profileMarkdown";
 
 /**
  * Labelled fixtures for the role and profile Settings routes. The reader below follows the server's document grammar
@@ -109,14 +110,17 @@ function parseRole(front: Entries, sections: Sections): Fields {
 function parseIntelligence(sections: Sections): Fields {
   const table = sections.get("Candidates") ?? refuse(0, "the document has no `## Candidates`");
   const rows = table.lines.filter(l => l.text.trim());
-  if (cells(rows[0]?.text ?? "")?.join("|") !== "provider|model|reasoning|harnesses") refuse(table.line, "`## Candidates` expects a table that starts with `| provider | model | reasoning | harnesses |`");
+  const width = candidateColumns(cells(rows[0]?.text ?? "")) ?? refuse(table.line, "`## Candidates` expects a table that starts with `| provider | model | reasoning | harnesses |`");
   const rule = cells(rows[1]?.text ?? "");
-  if (rule?.length !== 4 || !rule.every(c => /^:?-+:?$/.test(c))) refuse(table.line, "`## Candidates` expects `|---|---|---|---|` under the table header");
+  if (rule?.length !== width || !rule.every(c => /^:?-+:?$/.test(c))) refuse(table.line, "`## Candidates` expects `|---|---|---|---|` under the table header");
   const candidates = rows.slice(2).map(({ line, text }) => {
     const row = cells(text);
-    if (row?.length !== 4) return refuse(line, `a candidate row has four cells, as \`| provider | model | reasoning | harnesses |\`; found \`${text}\``);
+    if (row?.length !== width) return refuse(line, `a candidate row needs ${width} cells; found \`${text}\``);
     ["provider", "model", "reasoning"].forEach((column, i) => { if (!isToken(row[i]!)) refuse(line, `candidate \`${column}\` is malformed: \`${row[i]}\``); });
-    return { provider: row[0]!, model: row[1]!, reasoning: row[2]!, harnesses: list(line, "harnesses", `[${row[3]}]`) };
+    const harnesses = list(line, "harnesses", `[${row[3]}]`), approval = candidateApproval(row[4], row[5]);
+    const issue = routingProblem(harnesses, approval.routing);
+    if (issue) refuse(line, issue);
+    return { provider: row[0]!, model: row[1]!, reasoning: row[2]!, harnesses, ...approval };
   });
   const selection: Fields = {};
   const stated = sections.get("Selection");

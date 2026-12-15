@@ -617,3 +617,52 @@ test("the page Save saves open documents, and the three document tabs keep their
   expect(sent).toEqual([{ method: "PUT", path: "/api/settings/roles/reviewer", search: "", body: { markdown: changed, expected_revision: "1", operation_id: expect.any(String) } }]);
   expect(save).toBeDisabled();
 });
+
+describe("Candidate routing approvals", () => {
+  test("approves one candidate, moves and saves it, then clears approval on model change", async () => {
+    await openTab("intelligence", "Levels");
+    const editor = await edit("Fixture standard, high");
+    const view = within(editor);
+    await userEvent.click(view.getByText("Routing approvals"));
+    const risk = (n: number) => view.getByLabelText(`Maximum risk for candidate ${n}`);
+    const caps = view.getByLabelText("Capabilities for candidate 1");
+    expect(caps).toBeDisabled();
+    await userEvent.selectOptions(risk(1), "medium");
+    await userEvent.type(caps, "git_history, postgres_17");
+    await userEvent.click(view.getByRole("button", { name: "Move candidate 1 down" }));
+    expect(risk(2)).toHaveValue("medium");
+    expect(risk(1)).toHaveValue("");
+    await userEvent.click(view.getByRole("button", { name: "Save level" }));
+    expect(await view.findByText(/Approved through medium risk · git_history, postgres_17/)).toBeVisible();
+    expect(sent[0]?.body?.markdown).toContain("| opencode | medium | git_history, postgres_17 |");
+    await userEvent.type(view.getByLabelText("Model of candidate 2"), "-new");
+    expect(view.getByText(/Routing approval cleared/)).toBeVisible();
+    expect(risk(2)).toHaveValue("");
+    expect(markdown(editor).value).not.toContain("max_risk");
+    await userEvent.selectOptions(risk(2), "low");
+    expect(view.queryByText(/Routing approval cleared/)).toBeNull();
+    expect(view.getByLabelText("Capabilities for candidate 2")).toHaveValue("");
+    await userEvent.selectOptions(risk(2), "");
+    expect(markdown(editor).value).not.toContain("max_risk");
+  });
+
+  test("prevents invalid approvals and detects raw identity edits across an unreadable draft", async () => {
+    await openTab("intelligence", "Levels");
+    const editor = await edit("Fixture standard, high");
+    const view = within(editor);
+    await userEvent.click(view.getByText("Routing approvals"));
+    await userEvent.selectOptions(view.getByLabelText("Maximum risk for candidate 1"), "high");
+    const caps = view.getByLabelText("Capabilities for candidate 1");
+    await userEvent.type(caps, "git,git");
+    expect(caps).toHaveAttribute("aria-invalid", "true");
+    await userEvent.click(view.getByRole("button", { name: "Save level" }));
+    expect(view.getByRole("alert")).toHaveTextContent("List each capability only once");
+    expect(sent).toEqual([]);
+    await userEvent.clear(caps);
+    const original = markdown(editor).value;
+    type(editor, original.replace("max_risk", "broken"));
+    type(editor, original.replace("fixture-model", "new-model"));
+    expect(view.getByText(/Routing approval cleared/)).toBeVisible();
+    expect(markdown(editor).value).not.toContain("max_risk");
+  });
+});

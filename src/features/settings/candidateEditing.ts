@@ -1,11 +1,12 @@
 import type { Candidate, ModelSuggestion } from "../../api/roleSettings";
-export const HARNESSES = ["claude", "codex", "opencode", "gemini"] as const;
+export const HARNESSES = ["claude", "codex", "opencode", "gemini", "antigravity"] as const;
 /** The reasoning values each harness accepts; `default` is the harness's own setting. */
 export const HARNESS_REASONING: Record<string, readonly string[]> = {
   claude: ["default", "off", "low", "medium", "high", "xhigh", "max"],
   codex: ["default", "low", "medium", "high"],
   opencode: ["default", "low", "medium", "high"],
   gemini: ["default"],
+  antigravity: ["default"],
 };
 /** The reasoning values every one of `harnesses` accepts. */
 export function reasoningChoices(harnesses: string[]): string[] {
@@ -14,7 +15,7 @@ export function reasoningChoices(harnesses: string[]): string[] {
   return HARNESS_REASONING[known[0]!]!.filter(value => known.every(harness => HARNESS_REASONING[harness]!.includes(value)));
 }
 /** The provider a harness requires, when it requires one. */
-export const HARNESS_PROVIDER: Record<string, string> = { claude: "anthropic", codex: "openai" };
+export const HARNESS_PROVIDER: Record<string, string> = { claude: "anthropic", codex: "openai", antigravity: "google" };
 /** A bare word of a list or a table cell. */
 export const isToken = (value: string) => /^[A-Za-z0-9._@/:+-]+$/.test(value);
 
@@ -40,8 +41,15 @@ export function moveCandidate(rows: Candidate[], from: number, to: number) {
   return next;
 }
 export function updateCandidate(rows: Candidate[], index: number, patch: Partial<Candidate>) {
-  return rows.map((row, i) => i === index ? { ...row, ...patch } : row);
+  return rows.map((row, i) => {
+    if (i !== index) return row;
+    const next = { ...row, ...patch };
+    if (candidateIdentity(row) !== candidateIdentity(next)) delete next.routing;
+    return next;
+  });
 }
 export function newCandidate(): Candidate {
   return { provider: "anthropic", model: "", reasoning: "default", harnesses: ["claude"] };
 }
+
+export const candidateIdentity = (row: Candidate) => JSON.stringify([row.provider, row.model, row.reasoning, row.harnesses]);

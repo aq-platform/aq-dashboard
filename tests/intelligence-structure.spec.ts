@@ -12,6 +12,10 @@ for (const width of [1440, 390, 320]) {
     const editor = page.getByRole("region", { name: "Edit Fixture standard, high" });
     await expect(editor.getByLabel("Model of candidate 1")).toHaveValue("fixture-model");
     await expect(editor.getByLabel("Markdown")).toHaveValue(/## Candidates/);
+    await editor.getByText("Routing approvals").press("Enter");
+    await editor.getByLabel("Maximum risk for candidate 1").selectOption("medium");
+    await editor.getByLabel("Capabilities for candidate 1").fill("git_history, postgres_17");
+    await expect(editor.getByLabel("Markdown")).toHaveValue(/opencode \| medium \| git_history, postgres_17 \|/);
     await expect(page.getByRole("region", { name: "Selection defaults" }).getByLabel("Attempts per task")).toHaveValue("2");
     await expect(page.getByRole("region", { name: "Internal work" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
