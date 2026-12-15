@@ -173,3 +173,19 @@ test("a separately configured OpenCode connection remains independently selectab
   expect(screen.getByRole("option", { name: "OpenCode" })).toHaveValue("ollama");
   expect(screen.getByRole("option", { name: "OpenCode (separate connection)" })).toHaveValue("opencode");
 });
+
+test("local OpenCode account details name both engines from worker model suggestions", async () => {
+  const data = initial();
+  data.providers = ["ollama"];
+  data.available.push({ id: "ollama", name: "Ollama", accounts: ["local-ollama"], credential_status: "present" });
+  server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)),
+    http.get("/api/settings/model-suggestions", () => HttpResponse.json({ harnesses: [{ harness: "opencode", models: [
+      { provider: "ollama", model: "qwen3.8:27b-96k" },
+      { provider: "ollama", model: "magnitude/hf:magnitudedev/Qwen4" },
+      { provider: "ollama", model: "qwen3.5:9b" },
+    ] }] })));
+  const list = await open();
+  await userEvent.click(within(list).getByText("Account details"));
+  await waitFor(() => expect(list).toHaveTextContent("Inference engines · Magnitude, Ollama"));
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+});

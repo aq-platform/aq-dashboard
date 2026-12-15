@@ -1,3 +1,4 @@
+import { providerLabel } from "../../api/providerLabels";
 import { useEffect, useId, useRef } from "react";
 import { useModelSuggestions, type Candidate, type ModelSuggestions } from "../../api/roleSettings";
 import { ActionButton } from "../../components/layout/Workspace";
@@ -71,7 +72,7 @@ function CandidateRow({ row, index, last, listId, suggestions, disabled, change,
     <td>{n}</td>
     <td><input aria-label={`Provider of candidate ${n}`} value={row.provider} disabled={disabled} aria-invalid={!isToken(row.provider)} spellCheck={false} autoCapitalize="none" onChange={event => change({ provider: event.target.value })} /></td>
     <td><input aria-label={`Model of candidate ${n}`} data-focus={`model-${index}`} value={row.model} disabled={disabled} aria-invalid={!isToken(row.model)} spellCheck={false} autoCapitalize="none" autoComplete="off" list={offered.length ? `${listId}-models-${index}` : undefined} onChange={event => change(modelPatch(row, event.target.value, offered))} />
-      {offered.length > 0 && <datalist id={`${listId}-models-${index}`} data-testid={`model-suggestions-${n}`}>{offered.map(item => <option key={item.model} value={item.model} label={item.source ? `${item.provider} · ${item.source}` : item.provider} />)}</datalist>}</td>
+      {offered.length > 0 && <datalist id={`${listId}-models-${index}`} data-testid={`model-suggestions-${n}`}>{offered.map(item => <option key={item.model} value={item.model} label={item.source ? `${providerLabel(item.provider)} · ${item.source}` : providerLabel(item.provider)} />)}</datalist>}</td>
     <td><ReasoningSelect row={row} disabled={disabled} n={n} harness={harness} onChange={reasoning => change({ reasoning })} /></td>
     <td><select aria-label={`Harness of candidate ${n}`} value={harness} disabled={disabled} onChange={event => change(harnessPatch(row, event.target.value))}>
       {!(HARNESSES as readonly string[]).includes(harness) && <option value={harness}>{harness || "Not set"}</option>}
