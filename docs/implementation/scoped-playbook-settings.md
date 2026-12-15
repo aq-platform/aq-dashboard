@@ -1,52 +1,23 @@
-# Scoped playbook Settings (D4)
+# Scoped playbook Settings
 
-Build with `VITE_SCOPED_PLAYBOOKS=true` to enable the compile-time
-`scoped_playbooks` flag. It is off by default. In mock mode, Settings gains a
-Playbooks section. Select a project using the shell scope selector; All projects
-shows the server defaults and run limits. The existing routing editor is removed
-from Settings only while the flag is on.
+Build with `VITE_SCOPED_PLAYBOOKS=true` to enable the Playbooks section alongside the scoped Library. Keep this flag off for servers without the `scoped_playbooks` feature. With the flag on, the Library takes over editing the routing policy.
 
-Assignments and delivery facts participate in the Settings header Save and its
-leave/reload warning. Drafts stay mounted across section and project switches.
-The Playbooks link carries the selected project to the existing Library tab.
-Event compatibility is informational and does not prevent saving.
+Select a project to assign its routing and delivery playbooks, set required checks or enable migration renumbering. Select All projects to change server defaults and run limits. Drafts stay mounted across section and project switches. The Settings header controls Save and warns about unsaved changes when leaving. **Add or edit playbooks** opens the Library with the selected project.
 
-This increment uses mocks, not a qualified server Settings contract:
-`GET /api/settings/scoped-playbooks` returns `{revision, values}`; `PUT` accepts
-`{expected_revision, values}` and merges changed setting keys. Keys follow the
-D4 table. Project assignment `""` inherits the global assignment. Required checks
-use `null` for not set, `[]` for explicitly no checks, and a string array for named
-checks. Renumber migrations defaults to false; global run limits default to 3.
-The catalog uses `GET /api/playbooks?project_id=…` and detail reads for `reacts_to`.
-The fixture event names are `task.ready` and `results.ready`; server integration
-must confirm the event wire names along with the Settings transport.
+## Owner API
 
-Visual reference: Settings uses the shared product design (no selected Settings
-PNG), existing shell/panels/tokens, and responsive form columns. Delivered subset:
-project assignment/delivery controls and global defaults. Desktop/phone visual
-acceptance remains unverified here; no browser review was performed. No
-Playbooks editor or server implementation is included in D4.
+The catalog comes from `GET /api/playbooks/library/?project_id=…`. Detail reads supply `reacts_to`. The form warns if a routing playbook lacks `aq.work.route_needed` or a delivery playbook lacks `aq.work.result_ready`. A warning permits saving.
 
-Verification against the integrated tree (2026-12-12):
+The dashboard reads each setting with `GET /api/v1/settings/value?key=…`. It submits changed keys individually through `PUT /api/v1/settings/value` with `{key, value, expected_revision, operation_id}`. Each key has its own revision and each write has its own UUID. The form rechecks revisions and validates the receipt for each write. If a save stops partway through, the next save checks which changes already landed. A conflicting edit stays in the form.
 
-- The retained D4 delivery consists of this document, the Settings API adapter,
-  component/styles/tests, Settings integration, and mock adapter/registration:
-  eight files relative to supplied main `f5019174`. The existing scoped library,
-  description editing, and compile/version handlers remain registered.
-- `pnpm typecheck`: passed (app, node, and test configurations).
-- `VITE_SCOPED_PLAYBOOKS=true pnpm test src/features/settings/ScopedPlaybookSettings.test.tsx`:
-  6 passed, 1 flag-off test skipped. Covers scoped choices, assignment keys,
-  informational event warnings, required-check round trips, scoped navigation,
-  global defaults/limits, draft retention, and save refusal.
-- `pnpm test src/features/settings/ScopedPlaybookSettings.test.tsx src/features/settings/RoutingPolicyEditor.test.tsx`:
-  25 passed, 6 flag-on tests skipped.
-- `pnpm test src/features/playbooks/ScopedLibrary.test.tsx src/features/playbooks/ScopedEditing.test.tsx --maxWorkers=1`:
-  23 passed with the default build flag.
-- `pnpm exec vite build --outDir /tmp/aq-playbooks-build-off` and
-  `VITE_SCOPED_PLAYBOOKS=true pnpm exec vite build --outDir /tmp/aq-playbooks-build-on`:
-  both passed. `node scripts/check-bundle.mjs /tmp/aq-playbooks-build-off` and
-  `node scripts/check-bundle.mjs /tmp/aq-playbooks-build-on`: both passed.
+| Key | Meaning |
+| --- | --- |
+| `global.playbooks.routing`, `global.playbooks.delivery` | Installed defaults are `routing` and `delivery`. |
+| `global.playbooks.supervisor_fix_attempts`, `global.playbooks.max_run_depth` | Nonnegative whole numbers with a default of 3. |
+| `project.<id>.playbooks.routing`, `project.<id>.playbooks.delivery` | An empty string inherits the global assignment. |
+| `project.<id>.delivery.required_checks` | `null` leaves checks unset. An empty array explicitly requires none. A nonempty array lists named checks. |
+| `project.<id>.delivery.renumber_migrations` | Defaults to false. |
 
-Build artifacts and dependency caches are under `/tmp`. The Git-dependent
-bundle provenance manifest was not generated because this sandbox has no Git
-metadata. Browser/live-server qualification remains outside this mock increment.
+## Verification
+
+Run the Settings unit tests with the flag on and off. The scoped Playwright suite exercises project assignment, required checks and migration renumbering at 1440, 390 and 320 pixels against the compiled fixture build. See [Library](scoped-playbooks-library.md) for browser test instructions.

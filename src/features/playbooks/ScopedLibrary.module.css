@@ -2,11 +2,13 @@
 .roster,.detail,.tabPanel { min-inline-size:0; }
 .tree,.tree ul { list-style:none;margin:0;padding:0; }
 .tree ul { padding-inline-start:var(--space-3); }
-.tree li { outline-offset:-3px; }
-.tree li:focus-visible,.tabs button:focus-visible,.graphNode:focus-visible,.graphScroll:focus-visible { outline:3px solid var(--color-focus); }
+.tree [role="treeitem"] { outline-offset:-3px; }
+.tree [role="treeitem"]:focus-visible,.tabs button:focus-visible,.graphNode:focus-visible,.graphScroll:focus-visible { outline:3px solid var(--color-focus); }
 .treeRow { display:grid;gap:var(--space-1);padding:var(--space-3);border:1px solid transparent;border-radius:var(--radius-control);cursor:pointer;overflow-wrap:anywhere; }
 .treeRow small { color:var(--color-text-secondary); }
 .tree [aria-selected="true"] > .treeRow { border-color:var(--color-accent);background:var(--color-raised); }
+.tree [aria-expanded="true"] > .treeRow strong::before { content:"▾ "; }
+.tree [aria-expanded="false"] > .treeRow strong::before { content:"▸ "; }
 .treeRow:hover { background:var(--color-raised); }
 .header p { overflow-wrap:anywhere; }
 .facts { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3); }

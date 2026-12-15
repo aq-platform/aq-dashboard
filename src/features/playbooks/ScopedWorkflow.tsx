@@ -5,7 +5,7 @@ import { ScopedStepInspector } from "./ScopedStepInspector";
 import { RunValues, valueSteps } from "./RunValues";
 import styles from "./ScopedLibrary.module.css";
 
-export function ScopedWorkflow({ graph, initialStep, historical = false, onFollowCall }: { graph: ScopedGraph; initialStep?: string; historical?: boolean; onFollowCall?: (step: Extract<ScopedStep, { kind: "call" }>) => void }) {
+export function ScopedWorkflow({ graph, initialStep, historical = false, sourceLink, onFollowCall }: { graph: ScopedGraph; initialStep?: string; historical?: boolean; sourceLink?: (step: string) => string; onFollowCall?: (step: Extract<ScopedStep, { kind: "call" }>) => void }) {
   const [selected, setSelected] = useState(initialStep);
   const [valueName, setValueName] = useState<string | null>(null);
   const linkedStep = useRef<HTMLButtonElement>(null);
@@ -80,7 +80,7 @@ export function ScopedWorkflow({ graph, initialStep, historical = false, onFollo
     </div>}
     {graph.chains.length > 0 && <ul aria-label="Workflow chains">{graph.chains.map((chain, i) => <li key={i}>{chain.label} ({chain.member}): {chain.steps.join(", ")}</li>)}</ul>}
     {step && <section aria-label="Step details" className={styles.stepDetail}>
-      <ScopedStepInspector step={step} values={graph.values} chains={graph.chains} headingRef={heading} onNavigate={navigate} onClose={close} onFollowCall={onFollowCall} />
+      <ScopedStepInspector step={step} values={graph.values} chains={graph.chains} headingRef={heading} sourceLink={sourceLink?.(step.id)} onNavigate={navigate} onClose={close} onFollowCall={onFollowCall} />
     </section>}
     </div>
     <RunValues values={graph.values} selected={valueName} onSelect={setValueName} onNavigate={navigate} />
