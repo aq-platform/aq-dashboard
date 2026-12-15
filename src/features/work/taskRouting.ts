@@ -1,3 +1,4 @@
+import { providerLabel } from "../../api/providerLabels";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
 import { queryKey } from "../../api/queryKeys";
@@ -27,13 +28,14 @@ export function routeHarnessLabel(value: string): string {
   if (value === "claude") return "Claude";
   if (value === "claude-code") return "Claude Code";
   if (value === "codex") return "Codex";
+  if (value === "opencode") return "OpenCode";
   return value;
 }
 
 export function routeProviderLabel(value: string): string {
   if (value === "anthropic") return "Anthropic";
   if (value === "openai") return "OpenAI";
-  return value;
+  return providerLabel(value);
 }
 /**
  * Where a task stands in routing (aq-server, human-graph-1 `routing`, optional): `routed` with its route, or `waiting`

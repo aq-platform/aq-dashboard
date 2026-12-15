@@ -333,11 +333,12 @@ test.each(["unknown", "unlimited", "absent"])("local Ollama is unmetered even wi
   Object.assign(result.providers[0]!, { providerId: "ollama", accountRef: "local-ollama", accountLabel: "local-ollama" });
   const state = { status: "ready" as const, data: result };
   const { container, rerender } = render(<ProviderUsageSummary state={state}/>);
-  expect(container).toHaveTextContent("local-ollama");
+  expect(container).toHaveTextContent("OpenCode");
+  expect(container).not.toHaveTextContent("local-ollama");
   expect(container).toHaveTextContent("0% used");
   expect(container).toHaveTextContent("Unlimited · 100% available");
   expect(container).not.toHaveTextContent(/stale|unavailable|reset|updated|ago/i);
-  expect(screen.getByRole("progressbar", { name: /local-ollama.*0% used/ })).toHaveAttribute("aria-valuenow","0");
+  expect(screen.getByRole("progressbar", { name: /OpenCode.*0% used/ })).toHaveAttribute("aria-valuenow","0");
   rerender(<ProviderUsageStrip state={state}/>);
   expect(region()).toHaveTextContent("0% used");
   expect(region()).toHaveTextContent("Unlimited · 100% available");

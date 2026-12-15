@@ -1,3 +1,4 @@
+import { providerLabel } from "../../../api/providerLabels";
 import { agentClassLabel } from "../../../api/adapters/swarm";
 import { Link, useLocation } from "react-router";
 import type { AgentView, HoldReasonView, MachineView, NodeView, SwarmView } from "../../../api/adapters/swarm";
@@ -204,5 +205,5 @@ function SelectedWorker({ view, selection, onCloseWorker }: { view: SwarmView; s
 
 /** "anthropic 42%", or "anthropic unknown" when the percentage is not known. */
 export function usageLabel(providerId: string, usedPercent: number | null | undefined): string {
-  return `${providerId} ${usedPercent === null || usedPercent === undefined ? "unknown" : `${usedPercent}%`}`;
+  return `${providerLabel(providerId)} ${usedPercent === null || usedPercent === undefined ? "unknown" : `${usedPercent}%`}`;
 }

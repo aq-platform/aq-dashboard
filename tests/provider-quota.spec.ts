@@ -35,7 +35,7 @@ async function fourAccounts(page: Page) {
 
 async function checkBars(panel: Locator) {
   const bars = [
-    [/local-ollama · Unlimited quota/, 0, "0% used · 100% available"],
+    [/OpenCode · Unlimited quota/, 0, "0% used · 100% available"],
     [/Gemini Models · Five-hour/, 2.4105072021484375, "2.41% used · 97.59% remaining"],
     [/Gemini Models · Weekly/, 5.3580641746521, "5.36% used · 94.64% remaining"],
     [/Claude and GPT models · Five-hour/, 0, "0% used · 100% remaining"],
@@ -85,7 +85,7 @@ for (const width of [1440, 768, 390, 320]) {
     await expect(local).toHaveText(/0% used.*Unlimited · 100% available/);
     await expect(local).not.toContainText(/reset|updated|ago|stale/i);
     await expect(details.getByText("Unlimited quota", { exact: true })).toBeVisible();
-    await expect(details.getByRole("slider", { name: "ollama concurrent agents" })).toBeVisible();
+    await expect(details.getByRole("slider", { name: "OpenCode concurrent agents" })).toBeVisible();
     const pools = details.getByRole("list", { name: "owner-antigravity quota pools" });
     await expect(pools).toContainText("Gemini Models");
     await expect(pools).toContainText("Claude and GPT models");
