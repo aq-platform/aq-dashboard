@@ -1,0 +1,28 @@
+{
+  "repository": "aq-server",
+  "commit": "4261b8d1c339f28c70c6ddc6fa075b0059a61f32",
+  "task": "6160e2a6-5fb8-4379-b731-595e3e5bb6a5",
+  "note": "Published contract introduced in PR #708 (ad59aa76), copied from the authorized read-only server checkout. Fixtures are server-authored examples, not live captures.",
+  "artifacts": [
+    {
+      "path": "protocol/dashboard-read/v1/fixtures/supervisor-inbox.json",
+      "file": "supervisor-inbox.json",
+      "sha256": "16f86cd6a0ac0507a0525d8c90c23d1716f326a7eaefe90c6e712e4483c5c634"
+    },
+    {
+      "path": "protocol/dashboard-read/v1/fixtures/supervisor-inbox-body.json",
+      "file": "supervisor-inbox-body.json",
+      "sha256": "1c4d34880f0db6f0660787c6847541f4babcb08f4a3474c5a818521c7ad814c7"
+    },
+    {
+      "path": "protocol/dashboard-read/v1/schema.json",
+      "file": "schema.json",
+      "sha256": "d1300aa76996b32fddfe507382adb4c26c22953d4546665b0c2b39bb89efcb61"
+    },
+    {
+      "path": "crates/aq-dashboard-contract/src/supervisor_inbox.rs",
+      "file": "supervisor_inbox.rs",
+      "sha256": "0863779976f8294e3a45a2f96e48f208120f2c8ad0ed840b3c475776bfda2340"
+    }
+  ]
+}
