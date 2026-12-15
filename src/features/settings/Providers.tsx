@@ -1,3 +1,4 @@
+import { useModelSuggestions } from "../../api/roleSettings";
 import { providerChoices, providerLabel } from "../../api/providerLabels";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,6 +14,14 @@ import styles from "./Providers.module.css";
 
 function sameProviders(next: string[], saved: string[]) {
   return next.length === saved.length && next.every(id => saved.includes(id));
+}
+
+function LocalAccountDetails() {
+  const { data } = useModelSuggestions();
+  const inventory = data?.opencode?.filter(model => model.provider === "ollama") ?? [];
+  const engines = [...new Set(inventory.map(item => item.model.startsWith("magnitude/") ? "Magnitude" : "Ollama"))].sort();
+  if (!engines.length) return null;
+  return <>{engines.length === 1 ? "Inference engine" : "Inference engines"} · {engines.join(", ")}<br /></>;
 }
 
 export function Providers() {
@@ -82,7 +91,7 @@ export function Providers() {
           const provider = query.data!.available.find(p => p.id === id); const removed = !providers.includes(id);
           const name = providerLabel(id, provider?.name);
           return <li key={id} className={styles.row} data-removed={removed || undefined}>
-            <div><strong>{name}</strong>{!!provider?.accounts.length && <details className={styles.details}><summary>Account details</summary><p className={styles.meta}>{id === "ollama" && <>Inference engine · Ollama<br /></>}Account references: {provider.accounts.join(", ")}</p></details>}</div>
+            <div><strong>{name}</strong>{!!provider?.accounts.length && <details className={styles.details}><summary>Account details</summary><p className={styles.meta}>{id === "ollama" && <LocalAccountDetails />}Account references: {provider.accounts.join(", ")}</p></details>}</div>
             <div className={styles.state}>{removed ? "Removal pending" : !baseline?.providers.includes(id) ? "Addition pending" : "Added"}
               {!removed && <p className={styles.meta}>{!provider || provider.credential_status === "not_configured" ? "Setup required" : provider.credential_status === "present" ? "Server credentials present" : provider?.credential_status === "disabled" ? "Disabled on server" : "Server credentials unavailable"}</p>}
               {!removed && provider?.attention && <p className={styles.error}>Not used for new agents: {provider.attention}</p>}

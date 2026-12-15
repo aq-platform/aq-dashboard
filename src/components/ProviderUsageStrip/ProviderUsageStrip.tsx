@@ -92,7 +92,7 @@ function ReadySummary({ data }: { data: ProviderUsageResult }) {
         return <PoolSummary key={key} provider={provider}/>;
       }
       return <span key={key} className={styles.summaryEntry}>
-        <span className={styles.summaryName} title={unlimited ? "Local inference via Ollama" : `Provider: ${provider.providerId}`}>{unlimited ? "OpenCode" : provider.accountLabel}</span>
+        <span className={styles.summaryName} title={unlimited ? "Local inference with OpenCode" : `Provider: ${provider.providerId}`}>{unlimited ? "OpenCode" : provider.accountLabel}</span>
         {unlimited ? <UnlimitedQuota/> : primary
           ? <WindowSummary win={primary} serverTime={serverTime} variant="strip" name={provider.accountLabel} />
           : <span className={styles.summaryStatus}>{missingWindow(provider)}</span>}
@@ -171,7 +171,7 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
   const listId = useId();
   if (hasUnlimitedQuota(provider.providerId, provider.accountRef)) {
     return <div className={styles.entry}>
-      <span className={styles.name}>OpenCode <span className={styles.providerId}>(Ollama)</span></span>
+      <span className={styles.name}>OpenCode <span className={styles.providerId}>(local)</span></span>
       <div className={styles.window} data-testid="quota-primary"><UnlimitedQuota/></div>
     </div>;
   }
