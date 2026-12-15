@@ -42,7 +42,7 @@ function PaneOutput({ row, session, started, search, onRepaint }: { row: Row; se
   return <>
     {session.ended && <div className={styles.ended} role="status">{session.status === "failed" ? "Failed" : "Ended"}{AGENTS_HISTORY_ENABLED && <> · <Link to={historyLink(row, search)}>History</Link></>}</div>}
     <div className={styles.live}>{started && session.terminalId ?
-      <InteractiveTerminal terminalId={session.terminalId} name={row.key} label={`${session.title} terminal output`} manual={row.manual} inputEnabled={!session.ended} compact onRepaint={onRepaint} /> :
+      <InteractiveTerminal terminalId={session.terminalId} name={row.key} label={`${session.title} terminal output`} manual={row.manual} watchByDefault={session.watchByDefault} inputEnabled={!session.ended} compact onRepaint={onRepaint} /> :
       <p className={styles.empty}>{emptyMessage(row, session)}</p>}</div>
   </>;
 }

@@ -3,12 +3,18 @@ import type { SessionView } from "../../api/adapters/inspection";
 type ObservationView = SessionView["observation"];
 type ObservationState = ObservationView["state"];
 
+/** Older queued Antigravity drivers close stdin after sending the prompt.
+ * Only use this fallback when neither transport offers keyboard input. */
+export function isAntigravity(harness: string | null | undefined) {
+  return harness === "antigravity";
+}
+
 /** Short plain label for the server-observed process state. `reported_*` are what older servers sent. */
 export const OBSERVATION_LABEL: Record<ObservationState, string> = {
   working: "Working",
   quiet: "No progress lately",
   stale: "No recent activity",
-  awaiting: "Starting",
+  awaiting: "Awaiting report",
   unknown: "Not observed",
   ended: "Ended",
   reported_running: "Running (reported)",
@@ -21,7 +27,7 @@ export const OBSERVATION_DESCRIPTION: Record<ObservationState, string> = {
   working: "The session is being observed and is making progress.",
   quiet: "The session is being observed but has shown no progress lately.",
   stale: "No recent activity has been observed from the session.",
-  awaiting: "The session is starting and has not been observed yet.",
+  awaiting: "AQ is waiting for the first activity report. Terminal output is tracked separately.",
   unknown: "The session is not being observed, so its process state is not known.",
   ended: "The session's process has ended.",
   reported_running: "The session's process was reported as running.",

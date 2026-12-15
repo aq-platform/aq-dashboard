@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { observedEnded, observedRunning } from "../labels";
+import { isAntigravity, observedEnded, observedRunning } from "../labels";
 import { manualSession, type HistorySession } from "../../../api/sessionHistory";
 import { adaptSessionDetail, type SessionDetailView } from "../../../api/adapters/inspection";
 import type { SessionDetail } from "../../../api/wire/proposed";
@@ -59,6 +59,7 @@ function nativePane(row: Row, detail: ReturnType<typeof useNativeSession>) {
   const session = detail.data?.view;
   return {
     ...nativeIdentity(row, session), rejected: refusal(detail.error),
+    watchByDefault: isAntigravity(session?.ranWith?.harness ?? session?.profile.harness ?? row.harness),
     status: nativeStatus(row, session, detail.isError),
     unavailable: detail.isError && !session,
   };
@@ -70,7 +71,7 @@ function manualIdentity(row: Row, session: HistorySession | undefined) {
 function manualPane(row: Row, detail: ReturnType<typeof useManualSession>, present: boolean, fleetError: unknown) {
   const session = detail.data;
   return {
-    ...manualIdentity(row, session), rejected: refusal(detail.error) || isProtectedReadFailure(fleetError),
+    ...manualIdentity(row, session), watchByDefault: false, rejected: refusal(detail.error) || isProtectedReadFailure(fleetError),
     status: manualStatus(row, session, present, detail.isError), unavailable: detail.isError && row.status === "Loading",
   };
 }
