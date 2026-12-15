@@ -15,7 +15,7 @@ import { ActionButton } from "../../components/layout/Workspace";
 import { ArrowDown, History, Info, LoaderCircle, MessagesSquare, SendHorizontal } from "lucide-react";
 import { Icon } from "../../components/icons";
 import { SupervisorHistoryReceipt } from "./SupervisorWorkCards";
-import { SupervisorMarkdown } from "./SupervisorMarkdown";
+import { SupervisorMessageBody } from "./SupervisorMessageBody";
 import { AttachmentPicker, MessageAttachments, PendingAttachments } from "./SupervisorAttachments";
 import { useSupervisorAttachments } from "./useSupervisorAttachments";
 import { SupervisorActivityIndicator } from "./SupervisorActivity";
@@ -318,12 +318,12 @@ function ConversationMessage({ message, principalId }: { message: SupervisorMess
       <span className={styles.avatar} aria-hidden="true">aq</span>
       <div className={styles.messageContent}>
         {metadata}
-        <SupervisorMarkdown source={message.body} />
+        <SupervisorMessageBody message={message} />
         {message.attachments?.filter((attachment): attachment is ActionReceiptAttachment => "type" in attachment && attachment.type === "action_receipt")
           .map(attachment => <SupervisorHistoryReceipt key={attachment.operation_id} receipt={attachment} />)}
       </div>
     </> : <>
-      <p className={styles.body}>{message.body}</p>
+      <SupervisorMessageBody message={message} />
       {message.attachments && <MessageAttachments attachments={message.attachments as AttachmentDescriptor[]} />}
       {metadata}
     </>}

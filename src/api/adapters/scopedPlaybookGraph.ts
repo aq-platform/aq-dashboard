@@ -7,9 +7,9 @@ export type Field = { name: string; formula: Formula; required: Shape | null };
 export type Details = {
   invoke: { command: string; input: Field[]; bind: string | null; answers: string[] };
   decide: { condition: Formula };
-  wait: { event: string; correlation: Formula | null; deadline_ms: number | null; bind: string | null };
+  wait: { event: string | null; correlation: Formula | null; deadline_ms: number | null; bind: string | null };
   call: { playbook_id: string; playbook_name: string; entry: string; mode: string; input: Field[]; outcomes: { name: string; returns: Shape; exit: string | null }[]; bind: string | null };
-  join: { members: { key: string; value: string; written_by: string; command: string | null; playbook_id: string | null }[]; mode: string; accepted_outcomes: string[]; deadline_ms: number | null; remaining: string; bind: string | null };
+  join: { members: { key: string | null; value: string; written_by: string | null; command: string | null; playbook_id: string | null }[]; mode: string; accepted_outcomes: string[]; deadline_ms: number | null; remaining: string; bind: string | null };
   for_each: { items: Formula; body: string[]; bind: string | null };
   return: { outcome: string; output: Formula };
 };
@@ -23,7 +23,7 @@ export type ScopedStep = { [K in StepKind]: {
 } }[StepKind];
 export type Value = { name: string; written_by: string[]; read_by: { step_id: string; path: string }[]; shape: Shape };
 export type Chain = { label: string; member: string; steps: string[] };
-export type ScopedGraph = { artifact: string; entries: Record<string, string>; steps: ScopedStep[]; values: Value[]; chains: Chain[] };
+export type ScopedGraph = { artifact: string; entries: Record<string, string | { start: string; input: Shape; outcomes: Record<string, Shape> }>; steps: ScopedStep[]; values: Value[]; chains: Chain[] };
 
 export function adaptScopedGraph(raw: unknown, artifact: string): DefinitionInspection {
   const invalid = () => { throw new ContractError("Invalid scoped playbook graph response"); };
@@ -40,7 +40,12 @@ export function adaptScopedGraph(raw: unknown, artifact: string): DefinitionInsp
       ...(step.error_exit ? [{ label: "On error", to: step.error_exit.to, error: true }] : []),
     ],
   }]));
-  const entries = new Map(Object.entries(graph.entries));
+  const entries = new Map<string, string>();
+  for (const [name, entry] of Object.entries(raw.entries)) {
+    const start = isRecord(entry) ? entry.start : entry;
+    if (typeof start !== "string") return invalid();
+    entries.set(name, start);
+  }
   if (!entries.size || steps.size !== graph.steps.length || [...entries.values()].some(id => !steps.has(id)) || [...steps.values()].some(step => step.transitions.some(exit => !steps.has(exit.to)))) return invalid();
   return { graph: { entries, steps, values: graph.values, chains: graph.chains }, descriptionMarkdown: null };
 }

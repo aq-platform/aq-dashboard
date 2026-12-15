@@ -1,5 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import type { CatalogActivation, CatalogDefinition } from "../../api/adapters/playbookCatalog";
+import type { ScopedPlaybook } from "./scopedContracts";
+import { useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
 import { ActionButton } from "../../components/layout/Workspace";
 import { PlaybookAction } from "./PlaybookAction";
@@ -35,7 +37,35 @@ export function StartRun() {
     draft={JSON.stringify([chosen?.binding ?? "", entryValue, rows])} />;
 }
 
-function runSubject(chosen: CatalogActivation | undefined) {
+/** Library starts use the selected source and its active artifact. */
+export function ScopedStartRun({ playbook, reload }: { playbook: ScopedPlaybook; reload: () => Promise<unknown> }) {
+  const { bootstrap } = useSession();
+  const [scope] = useScope();
+  const refresh = useRefreshRuns();
+  const [rows, setRows] = useState<InputRow[]>([]);
+  const [entry, setEntry] = useState("");
+  const entries = Object.keys(playbook.entries).filter(name => playbook.entries[name]?.manual);
+  if (!playbook.active_artifact || !entries.length || !bootstrap.capability("dashboard.actions").enabled
+    || !bootstrap.capability(playbookCapability("playbook.run.start")).enabled) return null;
+  const project = scope.kind === "project" ? scope.project_id : "";
+  const blocked = !project ? "Select a project to start a run."
+    : playbook.scope.kind === "project" && playbook.scope.project_id !== project ? "Select this playbook’s project." : undefined;
+  const chosen = { binding: playbook.id, revision: String(playbook.revision), artifact: playbook.active_artifact };
+  const selected = entries.includes(entry) ? entry : entries[0]!;
+  return <PlaybookAction kind="playbook.run.start" project={project} subject={runSubject(chosen)} blocked={blocked}
+    intro={<p>Start {playbook.name} with the active workflow ({shortDigest(chosen.artifact)}) for the selected project.</p>}
+    fields={locked => <>
+      <label>Entry<select value={selected} onChange={e => setEntry(e.target.value)}>{entries.map(name => <option key={name}>{name}</option>)}</select></label>
+      <RunInputs rows={rows} setRows={setRows} locked={locked} />
+    </>}
+    build={() => runPayload(chosen, selected, rows)}
+    pendingText="Run start requested — awaiting confirmation." confirmedText="Run start confirmed"
+    onConfirmed={refresh} onReload={reload} onStart={() => { setRows([]); setEntry(""); }}
+    draft={JSON.stringify([selected, rows])} />;
+}
+
+type StartBinding = Pick<CatalogActivation, "binding" | "artifact" | "revision">;
+function runSubject(chosen: StartBinding | undefined) {
   const type = "playbook_binding" as const;
   return chosen ? { type, id: chosen.binding, revision: chosen.revision } : { type, id: "" };
 }
@@ -62,7 +92,7 @@ function RunInputs({ rows, setRows, locked }: { rows: InputRow[]; setRows: Dispa
       </fieldset>;
 }
 
-function runPayload(chosen: CatalogActivation | undefined, entryValue: string, rows: InputRow[]) {
+function runPayload(chosen: StartBinding | undefined, entryValue: string, rows: InputRow[]) {
   if (!chosen) throw new Error("Choose a binding.");
   if (!entryValue.trim()) throw new Error("Choose an entry.");
   return { payload: { binding: chosen.binding, artifact: chosen.artifact, entry: entryValue.trim(), inputs: parseInputs(rows) } };

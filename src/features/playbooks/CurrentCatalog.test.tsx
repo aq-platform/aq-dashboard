@@ -8,6 +8,8 @@ import { handlersFor } from "../../mocks/handlers";
 import { activationCatalog, catalogActivation, catalogDefinition, definitionCatalog } from "../../test/playbookCatalog";
 import { loadedDefinitions } from "../../test/loadedDefinitions";
 import { renderApp } from "../../test/renderApp";
+// Activation and rollback use the legacy library. ScopedLibrary has its own contract suite.
+vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: false }));
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" })); afterEach(() => { server.resetHandlers(); vi.restoreAllMocks(); }); afterAll(() => server.close());
 function capability(enabled = true) { server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [...bootstrap.data.capabilities.filter(cap => !["playbooks.inspect", "playbooks.catalog.read", "playbooks.loaded-definitions.read"].includes(cap.name)), { name: "playbooks.inspect", version: "1", enabled: true }, { name: "playbooks.catalog.read", version: "1", enabled, reason: "Current namespace catalog is unavailable" }, { name: "playbooks.loaded-definitions.read", version: "1", enabled: true }] } }))); }

@@ -149,3 +149,15 @@ test("a refused (403) answer says AQ refused it, keeps the answer and the app (n
   expect(screen.queryByText(/Access changed/)).toBeNull();
   expect(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("Kept answer");
 });
+
+test("a supervisor question without a task remains accessible in Decisions", async () => {
+  setup();
+  const item = { ...QUESTION, task_id: null, asked_by: "global_supervisor" };
+  server.use(http.get("/api/questions/decisions", () => HttpResponse.json(page([item]))),
+    http.get(`/api/questions/decisions/${ID}`, () => HttpResponse.json(detail(item))));
+  renderApp(`/decisions/${ID}?kind=question`);
+  expect(await screen.findByRole("heading", { name: "Supervisor question" })).toBeVisible();
+  expect(await screen.findByText(QUESTION.question, { selector: "blockquote" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: /open the task/i })).toBeNull();
+  expect(() => adaptQuestions(page([{ ...QUESTION, task_id: null }]), true)).toThrow();
+});

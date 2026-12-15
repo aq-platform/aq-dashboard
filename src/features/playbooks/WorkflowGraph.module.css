@@ -219,6 +219,7 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.markdown [data-source-line] { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .markdown > :first-child { margin-block-start: 0; }
 .markdown > :last-child { margin-block-end: 0; }
 .markdown :is(h3, h4, h5, h6) { margin-block-end: var(--space-1); line-height: 1.35; }

@@ -44,6 +44,7 @@ function fixtureRouting() {
           at_ms: serverNow - 12 * 60_000,
           route: {
             class: "standard-high",
+            balancing: { qualification: { risk: "high", locality: "balanced", capabilities: ["git_history"] } },
             harnesses: [],
             providers: [],
             prefer: ["claude-code"],
@@ -76,7 +77,7 @@ function fixtureRouting() {
         structure_revision: _revision,
         ...route
       } = current.route;
-      return { state: "routed", route, since_ms: current.at_ms };
+      return { state: "routed", route: { ...route, sequence: current.sequence }, since_ms: current.at_ms };
     }
     return !routed.includes(taskId)
       ? undefined

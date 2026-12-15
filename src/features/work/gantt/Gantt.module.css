@@ -132,6 +132,8 @@
   color: color-mix(in srgb, var(--color-text-secondary) 75%, var(--color-canvas));
 }
 .edges > path { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; transition: d 180ms ease-out; }
+.crossIcon { color: var(--color-accent); vertical-align: middle; flex: none; }
+.edges > path[data-cross] { stroke-dasharray: 5 3; }
 .edges marker path { fill: currentColor; }
 .edges > path[data-highlight], .edges marker .activeArrow { color: var(--color-accent); }
 .edges > path[data-highlight] { stroke-width: 1.9; }
@@ -176,6 +178,8 @@
   font-size: var(--font-size-meta);
 }
 .task[data-root] .taskTitle { font-weight: 650; }
+.task[data-search-match=true] .taskLabel { box-shadow: inset 3px 0 var(--color-accent); }
+.task[data-search-match=true] .taskTitle { color: var(--color-accent); font-weight: 650; }
 .taskStatus { color: var(--color-status-running); font-size: var(--font-size-xs); }
 .barHitArea {
   position: absolute;

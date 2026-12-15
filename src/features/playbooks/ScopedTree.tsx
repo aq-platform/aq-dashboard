@@ -10,7 +10,7 @@ export function ScopedTree({ nodes, project, projects, selected, onSelect }: {
 }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState<string>();
-  const refs = useRef(new Map<string, HTMLLIElement>());
+  const refs = useRef(new Map<string, HTMLDivElement>());
   useEffect(() => {
     const ancestors = new Set<string>();
     let node = nodes.find(node => node.id === selected);
@@ -54,16 +54,26 @@ export function ScopedTree({ nodes, project, projects, selected, onSelect }: {
     if (target) { setFocused(target); refs.current.get(target)?.focus(); }
   }
   function render(items: Branch[]) {
-    return items.map(branch => <li key={branch.id} role="treeitem" aria-label={`${branch.label}${branch.node ? `, ${compilationStatus[branch.node.status]}${branch.node.parent_id ? `, ${branch.node.differing_cases} differing cases` : ""}` : ""}`}
-      aria-selected={branch.node ? selected === branch.id : undefined} aria-expanded={branch.children.length ? !closed.has(branch.id) : undefined}
-      tabIndex={tabStop === branch.id ? 0 : -1} ref={el => { if (el) refs.current.set(branch.id, el); else refs.current.delete(branch.id); }}
-      onFocus={event => { if (event.target === event.currentTarget) setFocused(branch.id); }} onKeyDown={event => key(event, branch)}>
-      <div className={styles.treeRow} onClick={event => { event.stopPropagation(); setFocused(branch.id); refs.current.get(branch.id)?.focus(); if (branch.node) onSelect(branch.id); else toggle(branch.id, !closed.has(branch.id)); }}>
-        <strong>{branch.children.length ? closed.has(branch.id) ? "▸ " : "▾ " : ""}{branch.label}</strong>
-        {branch.node && <small>{compilationStatus[branch.node.status]}{branch.node.parent_id && ` · ${branch.node.differing_cases} differing cases`}</small>}
-      </div>
-      {branch.children.length > 0 && !closed.has(branch.id) && <ul role="group">{render(branch.children)}</ul>}
-    </li>);
+    return items.map(branch => {
+      // Own the nested group without including its entire subtree in the
+      // accessible name of the parent row.
+      const expanded = branch.children.length ? !closed.has(branch.id) : undefined;
+      const group = expanded ? `playbook-children-${encodeURIComponent(branch.id)}` : undefined;
+      const status = branch.node && compilationStatus[branch.node.status];
+      const count = branch.node?.parent_id ? ` · ${branch.node.differing_cases} differing cases` : "";
+      return <li key={branch.id} role="none">
+        <div role="treeitem" aria-label={status ? `${branch.label} ${status}${count}` : branch.label}
+          aria-selected={branch.node ? selected === branch.id : undefined} aria-expanded={expanded} aria-owns={group}
+          tabIndex={tabStop === branch.id ? 0 : -1} ref={el => { if (el) refs.current.set(branch.id, el); else refs.current.delete(branch.id); }}
+          onFocus={() => setFocused(branch.id)} onKeyDown={event => key(event, branch)}>
+          <div className={styles.treeRow} onClick={() => { setFocused(branch.id); refs.current.get(branch.id)?.focus(); if (branch.node) onSelect(branch.id); else toggle(branch.id, !closed.has(branch.id)); }}>
+            <strong>{branch.label}</strong>{" "}
+            {status && <small>{status}{count}</small>}
+          </div>
+        </div>
+        {group && <ul role="group" id={group}>{render(branch.children)}</ul>}
+      </li>;
+    });
   }
   return <ul role="tree" aria-label="Scoped playbooks" className={styles.tree}>{render(roots)}</ul>;
 }

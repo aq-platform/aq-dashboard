@@ -1,6 +1,6 @@
 /** Scoped playbooks contract (0023). */
 export const scopedPlaybooks = import.meta.env.VITE_SCOPED_PLAYBOOKS === "true";
-export const scopedPlaybooksBase = "/api/playbooks";
+export { SCOPED_PLAYBOOKS_PATH as scopedPlaybooksBase } from "../../api/scopedPlaybookSettings";
 export type Shape = unknown;
 export type PlaybookNode = {
   id: string; name: string; scope: { kind: "server" } | { kind: "project"; project_id: string };
@@ -19,10 +19,11 @@ export type CompileDifference = {
   what: "call_input" | "outcome" | "missing_call" | "extra_call";
   field: string | null; expected: unknown; actual: unknown;
 };
+type Author = { kind: "owner" | "supervisor" | "agent"; name: string };
 export type ScopedCompileRecord = {
   id: string; status: "running" | "saved" | "needs_answer" | "refused" | "unable" | "failed";
   created_at_ms: number; finished_at_ms: number | null;
-  by: { kind: "owner" | "supervisor" | "agent"; name: string };
+  by: Author; edited_by?: Author | null;
   artifact: string | null; active: boolean; abilities_changed: boolean;
   message: string | null; differences: CompileDifference[];
 };

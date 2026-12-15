@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { handlersFor } from "../../mocks/handlers";
 import { scopedPlaybookSettingsHandlers } from "../../mocks/scopedPlaybookSettings";
-import { scoped_playbooks, PLAYBOOK_SETTINGS_PATH, SCOPED_PLAYBOOKS_PATH, readPlaybookSettings } from "../../api/scopedPlaybookSettings";
+import { scoped_playbooks, PLAYBOOK_SETTINGS_PATH, SCOPED_PLAYBOOKS_PATH, readPlaybookSettings, savePlaybookSettings } from "../../api/scopedPlaybookSettings";
 import { renderApp } from "../../test/renderApp";
 
 const server = setupServer(...handlersFor("default", { fixtures: true }));
@@ -27,7 +27,7 @@ async function project() {
 describe.skipIf(!scoped_playbooks)("scoped playbook Settings", () => {
   test("Default first, every usable playbook, own scope only, persists exact assignment and delivery keys", async () => {
     // Even if a mock server returns another project's node, it is never offered.
-    server.use(http.get(SCOPED_PLAYBOOKS_PATH, () => HttpResponse.json({ items: [
+    server.use(http.get(`${SCOPED_PLAYBOOKS_PATH}/`, () => HttpResponse.json({ items: [
       { id: "routing", scope: { kind: "server" } }, { id: "delivery", scope: { kind: "server" } },
       { id: "manual", scope: { kind: "server" } }, { id: "project-routing", scope: { kind: "project", project_id: "p1" } },
       { id: "other-project", scope: { kind: "project", project_id: "p2" } },
@@ -42,29 +42,29 @@ describe.skipIf(!scoped_playbooks)("scoped playbook Settings", () => {
     expect(screen.getByText(/This playbook does not react to results becoming ready/)).toBeVisible();
     await userEvent.click(screen.getByLabelText("Renumber migrations"));
     await save();
-    expect((await readPlaybookSettings()).values).toMatchObject({
+    expect((await readPlaybookSettings("p1")).values).toMatchObject({
       "project.p1.playbooks.routing": "project-routing", "project.p1.playbooks.delivery": "manual", "project.p1.delivery.renumber_migrations": true,
     });
     change("Routing playbook", ""); change("Delivery playbook", ""); await save();
-    expect((await readPlaybookSettings()).values).toMatchObject({ "project.p1.playbooks.routing": "", "project.p1.playbooks.delivery": "" });
+    expect((await readPlaybookSettings("p1")).values).toMatchObject({ "project.p1.playbooks.routing": "", "project.p1.playbooks.delivery": "" });
   });
 
   test("required checks round-trip names, empty list, and not set distinctly", async () => {
     const app = await project();
     expect(screen.getByLabelText("Required checks")).toHaveValue("unset");
     change("Required checks", "list"); change("Check names", "lint\nunit tests"); await save();
-    expect((await readPlaybookSettings()).values["project.p1.delivery.required_checks"]).toEqual(["lint", "unit tests"]);
+    expect((await readPlaybookSettings("p1")).values["project.p1.delivery.required_checks"]).toEqual(["lint", "unit tests"]);
     app.unmount(); app.router.dispose();
     const second = await project();
     expect(screen.getByLabelText("Check names")).toHaveValue("lint\nunit tests");
     change("Check names", ""); await save();
-    expect((await readPlaybookSettings()).values["project.p1.delivery.required_checks"]).toEqual([]);
+    expect((await readPlaybookSettings("p1")).values["project.p1.delivery.required_checks"]).toEqual([]);
     second.unmount(); second.router.dispose();
     const third = await project();
     expect(screen.getByLabelText("Required checks")).toHaveValue("list");
     expect(screen.getByLabelText("Check names")).toHaveValue("");
     change("Required checks", "unset"); await save();
-    expect((await readPlaybookSettings()).values["project.p1.delivery.required_checks"]).toBeNull();
+    expect((await readPlaybookSettings("p1")).values["project.p1.delivery.required_checks"]).toBeNull();
     third.unmount(); third.router.dispose();
     await project();
     expect(screen.getByLabelText("Required checks")).toHaveValue("unset");
@@ -92,7 +92,7 @@ describe.skipIf(!scoped_playbooks)("scoped playbook Settings", () => {
     expect(screen.queryByRole("option", { name: "Fixture project routing" })).not.toBeInTheDocument();
     change("Routing playbook", "manual"); change("Delivery playbook", "routing");
     change("Supervisor fix attempts", "4"); change("Maximum run depth", "5"); await save();
-    expect((await readPlaybookSettings()).values).toMatchObject({ "global.playbooks.routing": "manual", "global.playbooks.delivery": "routing", "global.playbooks.supervisor_fix_attempts": 4, "global.playbooks.max_run_depth": 5 });
+    expect((await readPlaybookSettings(null)).values).toMatchObject({ "global.playbooks.routing": "manual", "global.playbooks.delivery": "routing", "global.playbooks.supervisor_fix_attempts": 4, "global.playbooks.max_run_depth": 5 });
   });
 
   test("drafts survive section and project changes; routing editor is removed", async () => {
@@ -107,7 +107,25 @@ describe.skipIf(!scoped_playbooks)("scoped playbook Settings", () => {
     await act(() => router.navigate("/settings?tab=playbooks&scope=project:p1"));
     expect(screen.getAllByLabelText("Delivery playbook")[0]).toHaveValue("manual");
     await save();
-    expect((await readPlaybookSettings()).values["project.p1.playbooks.delivery"]).toBe("manual");
+    expect((await readPlaybookSettings("p1")).values["project.p1.playbooks.delivery"]).toBe("manual");
+  });
+
+  test("a partial save skips a matching receipt and preserves a conflicting change", async () => {
+    await project();
+    change("Routing playbook", "manual");
+    change("Delivery playbook", "manual");
+    const initial = await readPlaybookSettings("p1");
+    await savePlaybookSettings(initial, { "project.p1.playbooks.routing": "manual" });
+    await save();
+    const saved = await readPlaybookSettings("p1");
+    expect(saved.revisions["project.p1.playbooks.routing"]).toBe("1");
+    expect(saved.values["project.p1.playbooks.delivery"]).toBe("manual");
+    change("Delivery playbook", "routing");
+    await savePlaybookSettings(saved, { "project.p1.playbooks.delivery": "delivery" });
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed elsewhere");
+    expect(screen.getByLabelText("Delivery playbook")).toHaveValue("routing");
+    expect((await readPlaybookSettings("p1")).values["project.p1.playbooks.delivery"]).toBe("delivery");
   });
 
   test("refused save preserves draft and leave warning", async () => {

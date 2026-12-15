@@ -1,5 +1,10 @@
 /* Label summary on Work and the label progress view (design reference 02: task workspace density). */
-.summary { margin-block-end:var(--space-3); }
+.summary { margin-block-end:var(--space-2); min-inline-size:0; }
+.summary summary { cursor:pointer; padding:var(--space-2); color:var(--color-text-secondary); font-size:var(--font-size-meta); overflow-wrap:anywhere; }
+.summary summary:focus-visible { outline:3px solid var(--color-focus); }
+.completedPoints { white-space:nowrap; }
+.summary summary .labelName { color:var(--color-accent); }
+.summary details[open] { padding:var(--space-2); background:var(--color-panel); border:1px solid var(--color-border); border-radius:var(--radius-control); }
 .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:var(--space-3); margin-block-end:var(--space-3); }
 .stat { display:grid; gap:var(--space-1); min-inline-size:0; }
 .statHead { display:flex; justify-content:space-between; gap:var(--space-2); font-size:var(--font-size-meta); color:var(--color-text-secondary); }
@@ -24,13 +29,11 @@
 .labelled { display:flex; align-items:center; min-inline-size:0; }
 .labelled > a { flex:1 1 auto; min-inline-size:0; }
 .inspectorChips .chip { max-inline-size:none; overflow-wrap:anywhere; white-space:normal; }
-/* Toolbar: the active label and the way to the progress view. */
+/* A separate clear button stays available for combined text and label links. */
 .active { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); padding:var(--space-1) var(--space-2) var(--space-1) var(--space-3); border:1px solid var(--color-accent); border-radius:var(--radius-control); background:var(--color-raised); color:var(--color-accent); max-inline-size:100%; min-inline-size:0; }
 .active span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .clear { display:inline-flex; align-items:center; justify-content:center; inline-size:28px; block-size:28px; padding:0; border:0; border-radius:var(--radius-control); background:transparent; color:inherit; cursor:pointer; }
 .clear:focus-visible { outline:3px solid var(--color-focus); outline-offset:2px; }
-.toolLink { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); padding:var(--space-1) var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-panel); color:var(--color-text); text-decoration:none; }
-.toolLink:focus-visible { outline:3px solid var(--color-focus); outline-offset:3px; }
 /* Progress view rows. */
 .page { display:grid; gap:var(--space-3); }
 .filters { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-3); }

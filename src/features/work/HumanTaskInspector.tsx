@@ -15,12 +15,14 @@ import { TaskComments } from "./inspector/TaskComments";
 import { IdValue, ServerNow } from "./inspector/common";
 import { useStickyTop } from "./inspector/useStickyTop";
 import { Section } from "./inspector/Section";
-import { useSectionOpen } from "./inspector/sections";
+import { setSectionOpen, useSectionOpen } from "./inspector/sections";
 import { TaskStatusSection } from "./inspector/TaskStatus";
 import { StatusBadge } from "./inspector/TaskStatusBadge";
 import { endedHolder } from "./inspector/taskStatusLabels";
 import { TaskAttempts } from "./inspector/TaskAttempts";
 import { TaskHistory } from "./inspector/TaskHistory";
+import { CROSS_DEPENDENCIES } from "../../api/crossProjectDependencies";
+import { CrossProjectDependencies } from "./inspector/CrossProjectDependencies";
 import { TaskHierarchy } from "./inspector/TaskHierarchy";
 import { TaskResults } from "./inspector/TaskResults";
 import styles from "./HumanTaskInspector.module.css";
@@ -163,7 +165,7 @@ export function HumanTaskInspector({ record, search, backSearch, notice, classNa
   backSearch?: string;
   notice?: ReactNode; className?: string; focused?: boolean; onFocus?: (on: boolean) => void;
 }) {
-  const { bootstrap } = useSession();
+  const { bootstrap, queryContext } = useSession();
   const n = record.data, project = record.project.id, titleId = useId(), root = useRef<HTMLElement>(null);
   useDocumentTitle(n.title);
   useStickyTop(root);
@@ -173,6 +175,15 @@ export function HumanTaskInspector({ record, search, backSearch, notice, classNa
   const linkSearch = listSearch(search);
   const facts = executionFacts(w, attempts);
   const link = taskLink(record);
+  const crossEnabled = bootstrap.capability(CROSS_DEPENDENCIES).enabled;
+  function showCrossDependencies() {
+    setSectionOpen("hierarchy", true);
+    requestAnimationFrame(() => {
+      const heading = root.current?.querySelector<HTMLElement>("[data-cross-dependencies]");
+      heading?.scrollIntoView?.({ block: "center" });
+      heading?.focus({ preventScroll: true });
+    });
+  }
   return <ServerNow serverTime={record.observed_at}>
     <section ref={root} className={classes(styles.inspector, className)} aria-labelledby={titleId} data-task-inspector="" data-focused={focused || undefined}>
       {/* Wide layouts pin this whole block. On a phone it lays out as if absent, and only the title bar (title,
@@ -182,7 +193,7 @@ export function HumanTaskInspector({ record, search, backSearch, notice, classNa
         <header className={styles.bar} data-inspector-bar="">
           <div className={styles.titleRow}>
             <h2 id={titleId} data-inspector-title="" title={n.title}>{n.title}</h2>
-            <div className={styles.actions}><RecordActions record={record} variant={compact ? "menu" : "compact"} execution={facts} hasDraftDescendants={hasDraftDescendants} /></div>
+            <div className={styles.actions}><RecordActions record={record} variant={compact ? "menu" : "compact"} execution={facts} hasDraftDescendants={hasDraftDescendants} onCrossDependencies={crossEnabled ? showCrossDependencies : undefined} /></div>
           </div>
           <div className={styles.statusLine}>
             <StatusBadge query={work} lifecycle={n.task_state} ended={ended} search={linkSearch} />
@@ -194,6 +205,8 @@ export function HumanTaskInspector({ record, search, backSearch, notice, classNa
       {notice}
       <Section id="status" title="Status">
         <TaskStatusSection query={work} taskId={n.id} search={search} linkSearch={linkSearch} ended={ended} />
+        {crossEnabled && w?.state === "waiting" && !w.blockers.some(b => b.satisfied !== true)
+          && <button type="button" className={parts.linkButton} onClick={showCrossDependencies}>Review cross-project dependencies</button>}
         {n.requested_by && <p className={parts.meta} data-task-requester="">Requested by <strong>{n.requested_by.name}</strong> · {n.requested_by.email}</p>}
       </Section>
       {/* Comments come straight after Status: the part the owner reads most stays on the first screen (spec 0004 §3, P1-03). */}
@@ -204,7 +217,10 @@ export function HumanTaskInspector({ record, search, backSearch, notice, classNa
       <TaskDescription node={n} />
       <Section id="attempts" title="Attempts" summary={attemptSummary(history)}><TaskAttempts query={history} linkSearch={linkSearch} holding={w?.execution} /></Section>
       <Section id="results" title="Results"><TaskResults project={project} task={n.id} /></Section>
-      <Section id="hierarchy" title="Dependencies and hierarchy"><TaskHierarchy project={project} node={n} work={w} search={search} /></Section>
+      <Section id="hierarchy" title="Dependencies and hierarchy">
+        <TaskHierarchy project={project} node={n} work={w} search={search} />
+        {crossEnabled && <CrossProjectDependencies key={`${queryContext.principalId}/${queryContext.authorizationRevision}/${project}/${n.id}`} project={project} task={n.id} search={search} />}
+      </Section>
       <Section id="history" title="History"><TaskHistory query={history} /></Section>
       <details className={styles.disclosure}><summary>Record details and verification</summary><RecordFacts node={n} /></details>
       <p className={styles.footer}>

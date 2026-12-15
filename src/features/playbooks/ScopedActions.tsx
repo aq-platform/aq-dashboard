@@ -72,7 +72,7 @@ export function DeletePlaybook({ playbook }: { playbook: PlaybookNode }) {
       <Toolbar><ActionButton disabled={pending || assigned !== null} onClick={() => void remove()}>Delete</ActionButton><ActionButton disabled={pending} onClick={() => setOpen(false)}>Cancel</ActionButton></Toolbar>
       {error && <p role="alert">{error}</p>}
       {assigned && <ul aria-label="Playbook assignments">{assigned.map((assignment, index) => {
-        const query = new URLSearchParams({ tab: "roles", scope: assignment.project_id === null ? "all" : `project:${assignment.project_id}`, role: assignment.role });
+        const query = new URLSearchParams({ tab: "playbooks", scope: assignment.project_id === null ? "all" : `project:${assignment.project_id}`, role: assignment.role });
         const projectName = projects.data?.view.find(p => p.id === assignment.project_id)?.label ?? assignment.project_id;
         return <li key={index}><Link to={`/settings?${query}`}>{assignment.project_id === null ? "Server default" : projectName} · {assignment.role}</Link></li>;
       })}</ul>}

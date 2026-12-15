@@ -1,7 +1,9 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import bootstrap from "../../../contracts/proposed/bootstrap.json";
+import confirmed from "../../../contracts/live/dashboard-actions/fixtures/operation-confirmed.json";
 import { handlersFor } from "../../mocks/handlers";
 import { renderApp } from "../../test/renderApp";
 
@@ -15,15 +17,15 @@ afterAll(() => server.close());
 test("scoped tree nests children, exposes all statuses and supports arrow navigation", async () => {
   renderApp("/playbooks");
   const tree = await screen.findByRole("tree", { name: "Scoped playbooks" });
-  expect(within(tree).getAllByRole("treeitem").filter(el => el.parentElement === tree).map(el => el.getAttribute("aria-label"))).toEqual(["Server", "p1", "p2"]);
-  const recovery = within(tree).getByRole("treeitem", { name: "Recovery, Needs an answer" });
-  const child = within(recovery).getByRole("treeitem", { name: "Review child, Needs an answer, 2 differing cases" });
+  expect(within(tree).getAllByRole("treeitem").filter(el => el.parentElement?.parentElement === tree).map(el => el.getAttribute("aria-label"))).toEqual(["Server", "p1", "p2"]);
+  const recovery = within(tree).getByRole("treeitem", { name: "Recovery Needs an answer" });
+  const child = within(recovery.parentElement!).getByRole("treeitem", { name: "Review child Needs an answer · 2 differing cases" });
   for (const status of ["Compiling", "Edited and not compiled", "Failed", "Not compiled"]) expect(within(tree).getByText(status)).toBeInTheDocument();
   act(() => recovery.focus());
   await userEvent.keyboard("{ArrowDown}"); expect(child).toHaveFocus();
   await userEvent.keyboard("{ArrowUp}"); expect(recovery).toHaveFocus();
   await userEvent.keyboard("{Home}"); expect(within(tree).getByRole("treeitem", { name: "Server" })).toHaveFocus();
-  await userEvent.keyboard("{End}"); expect(within(tree).getByRole("treeitem", { name: "Second project policy, Compiled" })).toHaveFocus();
+  await userEvent.keyboard("{End}"); expect(within(tree).getByRole("treeitem", { name: "Second project policy Compiled" })).toHaveFocus();
   act(() => recovery.focus());
   await userEvent.keyboard("{ArrowRight}"); expect(child).toHaveFocus();
   await userEvent.keyboard("{ArrowLeft}"); expect(recovery).toHaveFocus();
@@ -41,7 +43,7 @@ test("selecting a child reads its own graph by ID; Back restores the parent", as
   expect(await screen.findByRole("button", { name: "return Child result" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "join First join" })).not.toBeInTheDocument();
   expect(router.state.location.search).toBe("?playbook=review");
-  expect(reads).toContain("/api/playbooks/review/graph");
+  expect(reads).toContain("/api/playbooks/library/review/graph");
   expect(reads.every(path => !path.includes("compile="))).toBe(true);
   await act(() => router.navigate(-1));
   expect(await screen.findByRole("button", { name: "join First join" })).toBeInTheDocument();
@@ -69,10 +71,10 @@ test("direct child URL loads the child; header has five linked lists and tabs", 
 test("project scope orders its group before Server and excludes other projects", async () => {
   renderApp("/playbooks?scope=project:p1");
   const tree = await screen.findByRole("tree");
-  const groups = within(tree).getAllByRole("treeitem").filter(el => el.parentElement === tree);
+  const groups = within(tree).getAllByRole("treeitem").filter(el => el.parentElement?.parentElement === tree);
   expect(groups).toHaveLength(2);
   expect(groups[1]).toHaveAccessibleName("Server");
-  expect(within(groups[0]!).getByText("Project child")).toBeInTheDocument();
+  expect(within(groups[0]!.parentElement!).getByText("Project child")).toBeInTheDocument();
   expect(within(tree).queryByText("Second project policy")).not.toBeInTheDocument();
 });
 
@@ -88,10 +90,10 @@ test("every join stays selectable inside a labelled chain", async () => {
 });
 
 test("empty and failed library reads have explicit states", async () => {
-  server.use(http.get("/api/playbooks/", () => HttpResponse.json({ items: [] })));
+  server.use(http.get("/api/playbooks/library/", () => HttpResponse.json({ items: [] })));
   const app = renderApp("/playbooks");
   await screen.findByText("No playbooks in this scope.");
-  server.use(http.get("/api/playbooks/", () => new HttpResponse(null, { status: 503 })));
+  server.use(http.get("/api/playbooks/library/", () => new HttpResponse(null, { status: 503 })));
   await act(() => app.queryClient.invalidateQueries());
   expect(await screen.findByRole("alert")).toBeInTheDocument();
 });
@@ -133,7 +135,7 @@ test.each([
   ["This change is intended", "intended", "Saved"],
 ])("%s sends a single answer and refreshes feedback and tree status", async (label, answer, status) => {
   const posted: unknown[] = [];
-  server.use(http.post("/api/playbooks/recovery/compiles/recovery-review/answer", async ({ request }) => {
+  server.use(http.post("/api/playbooks/library/recovery/compiles/recovery-review/answer", async ({ request }) => {
     posted.push(await request.clone().json());
   }));
   const { panel } = await openCompile();
@@ -141,12 +143,12 @@ test.each([
   expect(await panel.findByText(status)).toBeInTheDocument();
   expect(posted).toEqual([{ answer }]);
   expect(panel.queryByRole("article")).not.toBeInTheDocument();
-  expect(await screen.findByRole("treeitem", { name: "Review child, Compiled, 0 differing cases" })).toBeInTheDocument();
+  expect(await screen.findByRole("treeitem", { name: "Review child Compiled · 0 differing cases" })).toBeInTheDocument();
 });
 
 test("compile again sends the playbook revision and reports a running attempt", async () => {
   const posted: unknown[] = [];
-  server.use(http.post("/api/playbooks/recovery/compiles", async ({ request }) => {
+  server.use(http.post("/api/playbooks/library/recovery/compiles", async ({ request }) => {
     posted.push(await request.clone().json());
   }));
   const { panel } = await openCompile();
@@ -171,6 +173,7 @@ test("versions shows all attempts, reads the saved description and graph, and co
     expect(times).toEqual([...times].sort().reverse());
     expect(rows[0]).toHaveTextContent("Needs an answer");
     expect(rows[1]).toHaveTextContent("Active version");
+    expect(rows[1]).toHaveTextContent("Edited by Fixture editor (supervisor)");
     expect(rows[2]).toHaveTextContent("The proposed changes were declined.");
     expect(rows[3]).toHaveTextContent("The description did not provide enough detail to compile.");
     const older = within(rows[4]!);
@@ -186,7 +189,7 @@ test("versions shows all attempts, reads the saved description and graph, and co
     await userEvent.click(restore);
     expect(await older.findByText("Active version")).toBeInTheDocument();
     expect(confirmation).toHaveBeenCalledTimes(2);
-    expect(posts).toEqual(["/api/playbooks/recovery/compiles/recovery-original/restore"]);
+    expect(posts).toEqual(["/api/playbooks/library/recovery/compiles/recovery-original/restore"]);
     await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
     expect(await screen.findByRole("button", { name: "return Return original receipt" })).toBeInTheDocument();
   } finally {
@@ -199,10 +202,66 @@ test.each([
   ["unable", "Could not compile", "The description did not provide enough detail to compile."],
   ["failed", "Compile failed", "The compiler stopped before saving a workflow."],
 ])("shows the %s compile's message as text", async (status, label, message) => {
-  server.use(http.get("/api/playbooks/recovery/compiles", () => HttpResponse.json({ items: [{
+  server.use(http.get("/api/playbooks/library/recovery/compiles", () => HttpResponse.json({ items: [{
     id: "outcome", status, by: { kind: "owner", name: "Fixture owner" }, message, differences: [], abilities_changed: false,
   }] })));
   const { panel } = await openCompile();
   expect(await panel.findByText(message)).toBeInTheDocument();
   expect(panel.getByText(label)).toBeInTheDocument();
+});
+
+test("manual starts require an explicit project and pin the active source revision and digest", async () => {
+  const names = ["playbooks.inspect", "dashboard.actions", "playbooks.runs.start"];
+  const posts: unknown[] = [];
+  server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [
+    ...bootstrap.data.capabilities.filter(c => !names.includes(c.name)),
+    ...names.map(name => ({ name, version: "1", enabled: true })),
+  ] } })), http.post("/api/v1/actions", async ({ request }) => {
+    const body = await request.json() as { operation_id: string };
+    posts.push(body);
+    return HttpResponse.json({ ...confirmed, data: { ...confirmed.data, operation_id: body.operation_id,
+      subject_refs: [{ type: "playbook_binding", id: "recovery" }], receipt_refs: [{ type: "playbook_operation", id: body.operation_id }], affected_entities: [] } });
+  }));
+  const { router } = renderApp("/playbooks?playbook=recovery");
+  expect(await screen.findByRole("button", { name: "Start run" })).toBeDisabled();
+  const project = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  await act(() => router.navigate(`/playbooks?playbook=recovery&scope=project:${project}`));
+  await userEvent.click(await screen.findByRole("button", { name: "Start run" }));
+  const dialog = await screen.findByRole("dialog", { name: "Start run" });
+  expect(within(dialog).getByLabelText("Entry")).toHaveValue("main");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
+  expect(await within(dialog).findByText("Run start confirmed")).toBeInTheDocument();
+  expect(posts).toMatchObject([{ kind: "playbook.run.start", subject: { type: "playbook_binding", id: "recovery", revision: "1" },
+    expected_versions: { playbook_binding: "1" }, payload: { binding: "recovery", artifact: "recovery-current", entry: "main", inputs: {}, expected_version: "1", project_id: project } }]);
+});
+
+test("a source line opens the description and focuses the corresponding passage", async () => {
+  renderApp("/playbooks?playbook=recovery");
+  await userEvent.click(await screen.findByRole("button", { name: "join First join" }));
+  await userEvent.click(screen.getByRole("link", { name: "Line 3" }));
+  expect(await screen.findByText("Fixture description for Recovery.")).toHaveFocus();
+  expect(screen.getByRole("tab", { name: "Description" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("an uncompiled playbook stays readable without a missing graph request", async () => {
+  const reads: string[] = [];
+  server.events.on("request:start", ({ request }) => { if (request.url.endsWith("/graph")) reads.push(request.url); });
+  renderApp("/playbooks?playbook=new");
+  expect(await screen.findByText(/No compiled workflow yet/)).toBeVisible();
+  expect(reads).toEqual([]);
+});
+
+test("a direct Description step link loads its source on a cold cache", async () => {
+  renderApp("/playbooks?playbook=recovery&playbookTab=description&step=join-one");
+  await screen.findByText("Fixture description for Recovery.");
+  await waitFor(() => expect(screen.getByText("Fixture description for Recovery.")).toHaveFocus());
+  expect(screen.getByText("Fixture description for Recovery.")).toHaveAttribute("data-source-line", "3");
+});
+
+test("opening Description without a step does not fetch the graph", async () => {
+  const reads: string[] = [];
+  server.events.on("request:start", ({ request }) => { if (request.url.endsWith("/graph")) reads.push(request.url); });
+  renderApp("/playbooks?playbook=recovery&playbookTab=description");
+  expect(await screen.findByText("Fixture description for Recovery.")).toBeVisible();
+  expect(reads).toEqual([]);
 });

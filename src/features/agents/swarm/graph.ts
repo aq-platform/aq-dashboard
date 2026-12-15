@@ -2,7 +2,7 @@ import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
 import { agentClassLabel, type AgentView, type MachineView, type NodeView, type SwarmView } from "../../../api/adapters/swarm";
 import { formatAge } from "../../../components/time/relative";
-import { SLOT_LABEL, agentLines, agentState, busyOf, busyOnWorkers, heldCount, holdingNodes, levelKey, machineSlots, nodeBusy, nodeSlots, nodeStanding, overSlots, shownMachineState, slotCapacity, slotColumns, taskLabel, type Level, type NodeSlot } from "./slots";
+import { SLOT_LABEL, agentLines, agentState, busyOf, busyOnWorkers, heldCount, machineHold, levelKey, machineSlots, nodeBusy, nodeSlots, nodeStanding, overSlots, shownMachineState, slotCapacity, slotColumns, taskLabel, type Level, type NodeSlot } from "./slots";
 
 export type Selection =
   | { kind: "server" } | { kind: "machine"; machineId: string } | { kind: "node"; nodeId: string }
@@ -87,13 +87,6 @@ function machineSub(m: MachineView, now: string): string {
     default: return `${m.kind} · ${m.hardware?.logicalCpus ?? "?"} cores · ${busyOnWorkers(machineSlots(m))}`;
   }
 }
-/** A hold is the node's own: the machine names the nodes that hold in this response, and nothing when none does. */
-function machineHold(m: MachineView): string | null {
-  const holders = holdingNodes(m);
-  if (holders.length === 0) return null;
-  if (m.nodes.length === 1) return `holding: ${holders[0]!.holding[0]!.message}`;
-  return `holding: ${holders.slice(0, 2).map(n => n.name).join(", ")}${holders.length > 2 ? ` +${holders.length - 2} more` : ""}`;
-}
 const STANDING_TEXT = { holding: "holding", draining: "draining", stopped: "stopped", offline: "offline", booting: "booting", revoked: "revoked", unknown: "state unknown" } as const;
 const STANDING_STATE = { holding: "holding", draining: "holding", stopped: "stopped", offline: "offline", booting: "booting", revoked: "offline", unknown: "unknown" } as const;
 
@@ -166,7 +159,7 @@ function slotCard(slot: NodeSlot, worker: NodeView) {
 }
 function workerCard(machine: MachineView, worker: NodeView, opts: GraphOptions) {
   const why = nodeStanding(machine, worker), over = overSlots(machine, worker);
-  const reason = [worker.holding[0] ? `holding: ${worker.holding[0].message}` : null, over > 0 ? overText(machine, worker) : null].filter(Boolean).join("\n");
+  const reason = [why.reason ? `holding: ${why.reason}` : null, over > 0 ? overText(machine, worker) : null].filter(Boolean).join("\n");
   return node({
     ...base({ kind: "node", nodeId: worker.id }, worker.name), sub: nodeLine(machine, worker, opts.now),
     reason: reason || null, over: over > 0, state: why.standing ? STANDING_STATE[why.standing] : null,

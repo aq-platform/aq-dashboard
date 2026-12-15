@@ -7,6 +7,7 @@ import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
 import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
+import { taskSearch } from "../taskSearch";
 import { layoutGantt } from "./ganttLayout";
 import styles from "./Gantt.module.css";
 
@@ -90,13 +91,12 @@ function trackStatus(queries: ProjectQueries, projects: GanttProject[]) {
   const available = queries.flatMap(query => query.data ?? []);
   const pending = queries.some(query => query.isPending);
   const error = queries.find(query => query.isError);
-  const refresh = () => queries.forEach(query => void query.refetch());
   const missing = projects.filter((_, index) => queries[index]!.isError && !queries[index]!.data);
   const waiting = projects.filter((_, index) => queries[index]!.isPending);
   const partial = available.filter(snapshot => snapshot.partial);
   const loaded = queries.filter(query => query.data);
   const retained = loaded.find(query => query.isError) ?? loaded[0];
-  return { available, pending, error, refresh, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length), fetching: queries.some(query => query.isFetching) };
+  return { available, pending, error, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length) };
 }
 
 type TrackStatus = ReturnType<typeof trackStatus>;
@@ -106,13 +106,12 @@ function TrackMessage({ show, children }: { show: boolean; children: ReactNode }
 }
 
 function TrackNotices({ status, grouped, showOffline }: { status: TrackStatus; grouped: boolean; showOffline: boolean }) {
-  const { retained, pending, missing, waiting, partial, incomplete, refresh, fetching } = status;
+  const { retained, pending, missing, waiting, partial } = status;
   return <>
     {retained && <RetainedNotice query={retained} showOffline={showOffline} />}
     <TrackMessage show={pending}>{grouped ? `Loading dependency tracks for ${waiting.map(p => p.label).join(", ")}…` : "Loading more dependency tracks…"}</TrackMessage>
     <TrackMessage show={missing.length > 0}>Tracks unavailable for {missing.map(m => m.label).join(", ")}.</TrackMessage>
     <TrackMessage show={partial.length > 0}>{grouped ? `Partial dependency coverage for ${partial.map(s => s.project.label).join(", ")}.` : "Some tasks or dependencies are unavailable in this view."}</TrackMessage>
-    {incomplete && <ActionButton disabled={fetching} onClick={refresh}>Refresh tracks</ActionButton>}
   </>;
 }
 
@@ -131,16 +130,17 @@ function ProjectTracks(props: TracksProps) {
   const { projects, moreProjects } = props;
   // Task batches loaded per project (default 1); a partial project continues from its list cursor.
   const [batches, setBatches] = useState<Record<string, number>>({});
-  const queries = useGanttProjects(projects, batches);
+  const queries = useGanttProjects(projects, batches, taskSearch(new URLSearchParams(props.search)));
   const status = trackStatus(queries, projects);
   const moreTasks: MoreTasks = {
     load: project => setBatches(current => ({ ...current, [project]: (current[project] ?? 1) + 1 })),
     loading: project => Boolean(queries[projects.findIndex(p => p.id === project)]?.isPlaceholderData),
   };
-  const { available, pending, error, refresh } = status;
+  const { available, pending, error } = status;
+  const retry = () => queries.forEach(query => void query.refetch());
   const footer = moreProjects && <LoadMoreProjects more={moreProjects} busy={pending} />;
   if (!available.length) return <>
-    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={refresh} />
+    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={retry} />
     {!pending && footer}
   </>;
 
@@ -157,14 +157,20 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer } = props;
   const { available, pending } = status;
   const fullView = fullViewLink(props);
-  const filter = (new URLSearchParams(search).get("q") ?? "").trim().slice(0, 256).toLowerCase();
+  const selectedProject = grouped && new URLSearchParams(search).get("taskProject");
+  const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
+  const { q, label } = taskSearch(new URLSearchParams(search));
+  const filter = (q || label || "").toLowerCase();
   const layout = layoutGantt(available, grouped, filter);
+  const direct = layout.tasks.filter(task => task.searchMatch).length;
+  const related = layout.tasks.filter(task => task.searchMatch === false).length;
   // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
   const showCanvas = layout.tasks.length > 0 || layout.more.length > 0 || Boolean(footer);
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
+    <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
-    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selected}
+    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
       linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
       : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
     {!showCanvas && fullView}

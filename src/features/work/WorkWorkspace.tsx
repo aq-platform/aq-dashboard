@@ -155,12 +155,10 @@ function listTitle(model: Model) {
 }
 function ListPanel({ model }: { model: Model }) {
   const { query, label } = model;
-  const project = query.data?.pages[0]?.project;
-  const projectFor = (workspace: string) => project?.workspace_id === workspace ? project.id : undefined;
   return <>
-    {label && <LabelSummary label={label} projectFor={projectFor}/>}
+    <LabelSummary label={label} q={model.q} project={model.project}/>
     <Panel title={listTitle(model)} actions={<ActionButton disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh list</ActionButton>}>
-      {pendingList(model) ?? <LabelGate label={label}><LoadedRows model={model} /></LabelGate>}
+      {pendingList(model) ?? <LabelGate label={label} project={model.project}><LoadedRows model={model} /></LabelGate>}
     </Panel>
   </>;
 }
@@ -220,9 +218,12 @@ function InspectorPane({ model }: { model: Model }) {
 }
 
 function MainPane({ model, phone }: { model: Model; phone: boolean }) {
-  if (model.gantt) return <Panel title="Dependency tracks">
-    <DependencyGantt project={model.project} selected={model.id} search={model.search} focused={model.focused} />
-  </Panel>;
+  if (model.gantt) return <>
+    <LabelSummary label={model.label} q={model.q} project={model.project}/>
+    <Panel title="Dependency tracks">
+      <DependencyGantt project={model.project} selected={model.id} search={model.search} focused={model.focused} />
+    </Panel>
+  </>;
   if (model.graph) return <GraphPanel model={model} phone={phone} />;
   return <ListPanel model={model} />;
 }
@@ -234,13 +235,15 @@ function TaskWorkspace(props: WorkSpaceProps) {
   const phone = useMediaQuery(PHONE_QUERY);
   const workspace = useSelectionFocus({ id, graph, gantt, phone });
   return <div ref={workspace} className={styles.page} data-detail={!!id} data-view={gantt ? "gantt" : graph ? "graph" : "list"} data-focus={focused || undefined}>
-    <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
+    <div className={styles.header} data-work-header>
+      <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
+      <Toolbar className={styles.toolbar}>
+        <WorkView/>
+        <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
+        {graph && <div className={styles.graphActions} data-work-graph-actions/>}
+      </Toolbar>
+    </div>
     {project && !id && <IncomingWorkspaceRequests target={project} />}
-    <Toolbar className={styles.toolbar}>
-      <WorkView/>
-      <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
-      {graph && <div className={styles.graphActions} data-work-graph-actions/>}
-    </Toolbar>
     <div className={styles.panes}>
       <div className={styles.mainPane}>
         <MainPane model={model} phone={phone} />

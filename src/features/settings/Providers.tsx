@@ -1,3 +1,6 @@
+import { useModelSuggestions } from "../../api/roleSettings";
+import { ProviderAccounts, useProviderAccounts } from "./ProviderAccounts";
+import { accountAlias, providerChoices, providerLabel } from "../../api/providerLabels";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isHttpClientError, ApiError, isProtectedReadFailure } from "../../api/client";
@@ -14,7 +17,16 @@ function sameProviders(next: string[], saved: string[]) {
   return next.length === saved.length && next.every(id => saved.includes(id));
 }
 
+function LocalAccountDetails() {
+  const { data } = useModelSuggestions();
+  const inventory = data?.opencode?.filter(model => model.provider === "ollama") ?? [];
+  const engines = [...new Set(inventory.map(item => item.model.startsWith("magnitude/") ? "Magnitude" : "Ollama"))].sort();
+  if (!engines.length) return null;
+  return <>{engines.length === 1 ? "Inference engine" : "Inference engines"} · {engines.join(", ")}<br /></>;
+}
+
 export function Providers() {
+  const inventory = useProviderAccounts();
   const query = useProviderSettings(); const client = useQueryClient(); const { queryContext } = useSession();
   const [draft, setDraft] = useState<string[] | null>(null);
   const [age, setAge] = useState<string | null>(null);
@@ -69,31 +81,41 @@ export function Providers() {
       return run({ operation_id: crypto.randomUUID(), expected_revision: baseline.revision, expected_available_revision: baseline.available_revision, providers, ...(ageDirty ? { codex_login_max_age_days: ageValue } : {}) });
     } });
   const locked = drafts.saving || pending || unknown !== null || conflict;
-  const missing = (query.data?.available ?? []).filter(p => !providers.includes(p.id));
+  const missing = providerChoices(query.data?.available ?? [], providers);
   const choice = missing.some(p => p.id === selected) ? selected : missing[0]?.id ?? "";
   const rows = [...new Set([...(baseline?.providers ?? []), ...providers])];
+  const showProviders = !!query.data && !(query.isError && isProtectedReadFailure(query.error));
+  const otherAccounts = inventory.accounts.filter(account => !showProviders || !rows.includes(account.provider));
   return <Panel title="Providers" description="Add the providers you want to use in Intelligence profiles. Removing a provider lets running agents finish and keeps its credentials and Intelligence settings."
     actions={<ActionButton disabled={locked || dirty || query.isFetching} onClick={() => void query.refetch()}>Reload providers</ActionButton>}>
-    {!query.data || (query.isError && isProtectedReadFailure(query.error)) ? <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="providers" onRetry={() => void query.refetch()} /> : <div className={styles.content}>
+    {!showProviders ? <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="providers" onRetry={() => void query.refetch()} /> : <div className={styles.content}>
       <RetainedNotice query={query} />
       <ul className={styles.list} aria-label="Added providers">
         {rows.map(id => {
           const provider = query.data!.available.find(p => p.id === id); const removed = !providers.includes(id);
-          const name = provider?.name ?? id;
+          const name = providerLabel(id, provider?.name);
+          const accounts = inventory.accounts.filter(account => account.provider === id);
+          const extra = provider?.accounts.filter(ref => !accounts.some(account => account.account_reference === ref)) ?? [];
           return <li key={id} className={styles.row} data-removed={removed || undefined}>
-            <div><strong>{name}</strong>{!!provider?.accounts.length && <details className={styles.details}><summary>Account details</summary><p className={styles.meta}>Account references: {provider.accounts.join(", ")}</p></details>}</div>
+            <strong>{name}</strong>
             <div className={styles.state}>{removed ? "Removal pending" : !baseline?.providers.includes(id) ? "Addition pending" : "Added"}
               {!removed && <p className={styles.meta}>{!provider || provider.credential_status === "not_configured" ? "Setup required" : provider.credential_status === "present" ? "Server credentials present" : provider?.credential_status === "disabled" ? "Disabled on server" : "Server credentials unavailable"}</p>}
               {!removed && provider?.attention && <p className={styles.error}>Not used for new agents: {provider.attention}</p>}
             </div>
             <ActionButton disabled={locked} aria-label={`${removed ? "Undo removal of" : "Remove"} ${name}`} onClick={() => edit(removed ? [...providers, id] : providers.filter(p => p !== id))}>{removed ? "Undo removal" : "Remove"}</ActionButton>
+            {(accounts.length > 0 || extra.length > 0) && <details className={styles.details}>
+              <summary>Account details</summary>
+              {id === "ollama" && <LocalAccountDetails />}
+              {extra.length > 0 && <p className={styles.meta}>Accounts · {extra.map(ref => accountAlias(id, ref)?.name ?? ref).join(", ")}</p>}
+              <ProviderAccounts accounts={accounts} inventory={inventory} grouped />
+            </details>}
           </li>;
         })}
       </ul>
       {providers.length === 0 && <p className={styles.meta}>No providers added. New agents will wait until a provider is added and saved.</p>}
       <div className={styles.add}>
         <label>Provider to add<select aria-label="Provider to add" disabled={locked || !missing.length} value={choice} onChange={event => setSelected(event.target.value)}>
-          {missing.length ? missing.map(p => <option key={p.id} value={p.id}>{p.name}</option>) : <option value="">All available providers added</option>}
+          {missing.length ? missing.map(p => <option key={p.id} value={p.id}>{providerLabel(p.id, p.name)}</option>) : <option value="">All available providers added</option>}
         </select></label>
         <ActionButton disabled={locked || !choice || providers.length >= 32} onClick={() => edit([...providers, choice])}>Add provider</ActionButton>
       </div>
@@ -107,5 +129,11 @@ export function Providers() {
       {unknown && <div className={styles.add}><ActionButton disabled={pending} onClick={() => void run(unknown, true)}>Check provider save status</ActionButton>{retry && <ActionButton disabled={pending} onClick={() => void run(unknown)}>Retry same provider save</ActionButton>}</div>}
       {conflict && <ActionButton disabled={pending} onClick={async () => { const result = await query.refetch(); if (result.isSuccess) { setDraft(null); setAge(null); base.current = null; setConflict(false); setError(null); } }}>Discard provider edits and reload</ActionButton>}
     </div>}
+    {inventory.notice}
+    {otherAccounts.length > 0 && <>
+      <h3>{showProviders ? "Other configured accounts" : "Provider accounts"}</h3>
+      <ProviderAccounts accounts={otherAccounts} inventory={inventory} />
+    </>}
+    {inventory.accounts.some(account => account.profiles?.length) && <p className={styles.meta}>Reload checks the saved login with its provider. AQ never displays the login.</p>}
   </Panel>;
 }
