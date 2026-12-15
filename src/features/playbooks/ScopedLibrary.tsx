@@ -3,7 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { useScope } from "../../app/scope";
 import { useProjects } from "../../app/useProjects";
-import { Panel } from "../../components/layout/Workspace";
+import { ScopedStartRun } from "./StartRun";
+import { Panel, Toolbar } from "../../components/layout/Workspace";
 import { nextTab } from "../../components/nextTab";
 import type { PlaybookNode, ScopedPlaybook, ScopedGraph, ScopedStep, ScopedCompileRecord } from "./scopedContracts";
 import { ScopedReadState, useScopedCompileAction, useScopedRead } from "./scopedData";
@@ -41,7 +42,8 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
   const path = `/${encodeURIComponent(id)}`;
   const playbook = useScopedRead<ScopedPlaybook>(path);
   const data = playbook.data;
-  const graph = useScopedRead<ScopedGraph>(`${path}/graph`, tab === "Workflow");
+  const needsGraph = tab === "Workflow" || (tab === "Description" && !!step);
+  const graph = useScopedRead<ScopedGraph>(`${path}/graph`, needsGraph && !!data?.active_artifact);
   const compiles = useScopedRead<{ items: ScopedCompileRecord[] }>(`${path}/compiles`,
     data?.parent_id === null && (tab === "Compile" || tab === "Versions"));
   const action = useScopedCompileAction(path);
@@ -59,6 +61,13 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
     setSearch(caller, { replace: true });
     setSearch(destination);
   }
+  function sourceLink(step: string) {
+    const next = new URLSearchParams(search);
+    next.set("playbook", id);
+    next.set("playbookTab", "description");
+    next.set("step", step);
+    return `?${next}`;
+  }
   function setTab(next: Tab) {
     if (next === tab) return;
     setSearch(previous => {
@@ -71,11 +80,18 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
   if (!data || playbook.isError) return <ScopedReadState query={playbook} label="playbook" />;
 
   function content(data: ScopedPlaybook) {
-    if (tab === "Workflow") return graph.data && !graph.isError ? <><CallTrail trail={trail} name={data.name} link={(hop, index, step) => `?${withCallTrail(callSelection(hop.playbook, step), trail.slice(0, index))}`} /><ScopedWorkflow key={`${step}:${search.get("callTrail")}`} graph={graph.data} initialStep={step} onFollowCall={followCall} /></> : <ScopedReadState query={graph} label="compiled workflow" />;
+    if (tab === "Workflow") {
+      if (!data.active_artifact) return <p>No compiled workflow yet. Open Compile to see the latest attempt.</p>;
+      if (!graph.data || graph.isError) return <ScopedReadState query={graph} label="compiled workflow" />;
+      return <>
+        <CallTrail trail={trail} name={data.name} link={(hop, index, step) => `?${withCallTrail(callSelection(hop.playbook, step), trail.slice(0, index))}`} />
+        <ScopedWorkflow key={`${step}:${search.get("callTrail")}`} graph={graph.data} initialStep={step} onFollowCall={followCall} sourceLink={sourceLink} />
+      </>;
+    }
     if (tab === "Description") {
       const parent = data.parent_id ? playbookSelection(search, data.parent_id) : null;
       parent?.set("playbookTab", "description");
-      return <ScopedDescription playbook={data} parentLink={parent ? `?${parent}` : undefined} />;
+      return <ScopedDescription playbook={data} source={graph.data?.steps.find(s => s.id === step)?.source ?? null} parentLink={parent ? `?${parent}` : undefined} />;
     }
     if (data.parent_id) return <p>This child uses the compiles of <Link to={link(data.parent_id)}>{nodes.find(node => node.id === data.parent_id)?.name ?? "its parent"}</Link>.</p>;
     if (!compiles.data || compiles.isError) return <ScopedReadState query={compiles} label="compile history" />;
@@ -90,7 +106,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
           onRestore={compileId => action.mutate({ kind: "restore", compileId })} />}
     </>;
   }
-  return <Panel title={data.name} actions={<DeletePlaybook playbook={data} />}>
+  return <Panel title={data.name} actions={<Toolbar><ScopedStartRun playbook={data} reload={() => playbook.refetch()} /><DeletePlaybook playbook={data} /></Toolbar>}>
     <header className={styles.header}>
       <p>{data.scope.kind === "server" ? "Server" : `Project: ${data.scope.project_id}`}</p>
       <p>{data.purpose}</p>

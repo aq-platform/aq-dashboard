@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { Link } from "react-router";
 import Markdown from "react-markdown";
 import { X } from "lucide-react";
 import type { Chain, Field, Formula, ScopedStep, Value } from "../../api/adapters/scopedPlaybookGraph";
@@ -56,7 +57,7 @@ function Call({ step, values, onNavigate }: Props & { step: Extract<ScopedStep, 
 }
 function Join({ step, values, chains, onNavigate }: Props & { step: Extract<ScopedStep, { kind: "join" }> }) {
   const d = step.detail;
-  return <><Fact name="members" label="Members"><ul>{d.members.map((member, i) => <li key={i}><strong>{member.key}</strong>: reads <code>{member.value}</code>, written by <StepLink id={member.written_by} onNavigate={onNavigate} /><p>Command: {member.command ?? "None"}; Playbook: {member.playbook_id ?? "None"}</p></li>)}</ul></Fact>
+  return <><Fact name="members" label="Members"><ul>{d.members.map((member, i) => <li key={i}><strong>{member.key ?? `Member ${i + 1}`}</strong> reads <code>{member.value}</code>{member.written_by && <>, written by <StepLink id={member.written_by} onNavigate={onNavigate} /></>}<p>Command: {member.command ?? "None"}; Playbook: {member.playbook_id ?? "None"}</p></li>)}</ul></Fact>
     <Fact name="mode" label="Mode"><p>{d.mode}</p></Fact><Fact name="accepted_outcomes" label="Accepted outcomes"><Literal value={d.accepted_outcomes} /></Fact><Fact name="deadline_ms" label="Deadline (milliseconds)"><Literal value={d.deadline_ms} /></Fact><Fact name="remaining" label="Unfinished members"><p>{d.remaining}</p></Fact>
     {chains.filter(chain => chain.steps.includes(step.id)).map((chain, i) => <p key={i}>Step {chain.steps.indexOf(step.id) + 1} of {chain.steps.length} branching on the answer to {chain.label} (member {chain.member}).</p>)}
     <Writes bind={d.bind} values={values} onNavigate={onNavigate} /></>;
@@ -81,7 +82,7 @@ export function StepDetailFields(props: Props) {
     case "return": return <Return {...props} step={step} />;
   }
 }
-export function ScopedStepInspector({ step, values, chains, onNavigate, onClose, headingRef, onFollowCall }: Props & { onFollowCall?: (step: Extract<ScopedStep, { kind: "call" }>) => void; onClose: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
+export function ScopedStepInspector({ step, values, chains, onNavigate, onClose, headingRef, sourceLink, onFollowCall }: Props & { sourceLink?: string | undefined; onFollowCall?: (step: Extract<ScopedStep, { kind: "call" }>) => void; onClose: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [step.id]);
   return <aside className={styles.stepDetail} aria-label="Step details"><header className={styles.stepHeader}><div><span className={styles.stepKind}>{step.kind}</span><h3 ref={headingRef} tabIndex={-1}>{step.title}</h3></div><ActionButton aria-label="Close step details" onClick={onClose}><X size={16} aria-hidden /></ActionButton></header>
@@ -89,7 +90,7 @@ export function ScopedStepInspector({ step, values, chains, onNavigate, onClose,
       {step.kind === "call" && onFollowCall && <button type="button" onClick={() => onFollowCall(step)}>Open called playbook</button>}
       <StepDetailFields step={step} values={values} chains={chains} onNavigate={onNavigate} />
       <section className={styles.detailSection}><h4>Ways out</h4><ul>{step.exits.map((exit, i) => <li key={i}><strong>{exit.label}</strong>: {exit.when}; {exit.to === null ? "No target" : <StepLink id={exit.to} onNavigate={onNavigate} />}{exit.ends_run && "; Ends run"}</li>)}<li>Error: {step.error_exit ? <>When the step fails — <StepLink id={step.error_exit.to} onNavigate={onNavigate} /></> : "No error exit configured"}</li></ul></section>
-      <section className={styles.detailSection}><h4>From the document</h4>{step.source ? <><p>Line {step.source.line}</p><blockquote className={styles.formula}>{step.source.text}</blockquote></> : <p>No source recorded.</p>}</section>
+      <section className={styles.detailSection}><h4>From the document</h4>{step.source ? <><p>{sourceLink ? <Link to={sourceLink}>Line {step.source.line}</Link> : <>Line {step.source.line}</>}</p><blockquote className={styles.formula}>{step.source.text}</blockquote></> : <p>No source recorded.</p>}</section>
       <section className={`${styles.detailSection} ${styles.markdown}`}><h4>How a {step.kind} works</h4><Markdown skipHtml disallowedElements={["img"]} components={{ h1: "h5", h2: "h5", h3: "h5", h4: "h5" }}>{step.reference.summary_markdown}</Markdown><a href={step.reference.url}>Full reference</a></section>
       <section className={styles.detailSection}><h4>Compiled step</h4><ShapeView value={step.raw} /></section>
     </div>

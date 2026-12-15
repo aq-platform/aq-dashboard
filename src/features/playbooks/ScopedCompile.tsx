@@ -22,6 +22,7 @@ const differenceLabels: Record<CompileDifference["what"], string> = {
 export function CompileSummary({ compile }: { compile: ScopedCompileRecord }) {
   return <>
     <p><strong>{outcomes[compile.status]}</strong> · {compile.by.name} ({compile.by.kind})</p>
+    {compile.edited_by && <p>Edited by {compile.edited_by.name} ({compile.edited_by.kind})</p>}
     {compile.message && <p>{compile.message}</p>}
   </>;
 }
