@@ -66,6 +66,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("roll back is not offered at binding revision 1", async ({ page }) => {
+      test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       await firstActivation(page);
       await page.goto("/playbooks?view=activations");
       const list = page.getByRole("list", { name: "Current playbook activations" });

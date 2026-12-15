@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import { scoped_playbooks } from "../../api/scopedPlaybookSettings";
 import { handlersFor } from "../../mocks/handlers";
 import { routingDocumentHandlers } from "../../mocks/routingDocument";
 import { internalWorkHandlers } from "../../mocks/internalWork";
@@ -478,7 +479,12 @@ describe("Intelligence levels", () => {
     const panel = await screen.findByRole("region", { name: "Internal work" });
     const select = await within(panel).findByLabelText("Default profile");
     await waitFor(() => expect(within(select).getAllByRole("option").map(o => o.textContent)).toEqual(["Choose a profile", "Fixture standard, high", "Fixture standard, low"]));
-    expect(await screen.findByRole("region", { name: "Routing policy" })).toBeVisible();
+    if (scoped_playbooks) {
+      expect(screen.queryByRole("region", { name: "Routing policy" })).not.toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Playbooks" })).toBeVisible();
+    } else {
+      expect(await screen.findByRole("region", { name: "Routing policy" })).toBeVisible();
+    }
   });
 });
 
