@@ -246,6 +246,8 @@ for (const width of [1440, 390, 320]) {
     await page.getByRole("button", { name: "join First join" }).click();
     await page.getByRole("link", { name: "Line 3" }).click();
     await expect(page.getByText("Fixture description for Recovery.")).toBeFocused();
+    await page.reload();
+    await expect(page.getByText("Fixture description for Recovery.")).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });
 }

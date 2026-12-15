@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -248,5 +248,20 @@ test("an uncompiled playbook stays readable without a missing graph request", as
   server.events.on("request:start", ({ request }) => { if (request.url.endsWith("/graph")) reads.push(request.url); });
   renderApp("/playbooks?playbook=new");
   expect(await screen.findByText(/No compiled workflow yet/)).toBeVisible();
+  expect(reads).toEqual([]);
+});
+
+test("a direct Description step link loads its source on a cold cache", async () => {
+  renderApp("/playbooks?playbook=recovery&playbookTab=description&step=join-one");
+  await screen.findByText("Fixture description for Recovery.");
+  await waitFor(() => expect(screen.getByText("Fixture description for Recovery.")).toHaveFocus());
+  expect(screen.getByText("Fixture description for Recovery.")).toHaveAttribute("data-source-line", "3");
+});
+
+test("opening Description without a step does not fetch the graph", async () => {
+  const reads: string[] = [];
+  server.events.on("request:start", ({ request }) => { if (request.url.endsWith("/graph")) reads.push(request.url); });
+  renderApp("/playbooks?playbook=recovery&playbookTab=description");
+  expect(await screen.findByText("Fixture description for Recovery.")).toBeVisible();
   expect(reads).toEqual([]);
 });

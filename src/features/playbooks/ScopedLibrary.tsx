@@ -42,7 +42,8 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
   const path = `/${encodeURIComponent(id)}`;
   const playbook = useScopedRead<ScopedPlaybook>(path);
   const data = playbook.data;
-  const graph = useScopedRead<ScopedGraph>(`${path}/graph`, tab === "Workflow" && !!data?.active_artifact);
+  const needsGraph = tab === "Workflow" || (tab === "Description" && !!step);
+  const graph = useScopedRead<ScopedGraph>(`${path}/graph`, needsGraph && !!data?.active_artifact);
   const compiles = useScopedRead<{ items: ScopedCompileRecord[] }>(`${path}/compiles`,
     data?.parent_id === null && (tab === "Compile" || tab === "Versions"));
   const action = useScopedCompileAction(path);
