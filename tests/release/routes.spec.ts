@@ -179,7 +179,7 @@ test("provider settings show the target's inventory", async ({ page, request }) 
     const rows = panel.getByTestId("provider-account");
     await step(`inventory list did not show ${accounts.length} account(s)`, () => expect(rows).toHaveCount(accounts.length, { timeout: SETTLE_MS }));
     // Grouping by provider changes display order. Keep failure messages free of account names.
-    for (const summary of await panel.locator("details:not([open])").filter({ has: page.getByTestId("provider-account") }).locator("summary").all()) {
+    for (const summary of await panel.locator("details").filter({ has: page.getByTestId("provider-account") }).locator("summary").all()) {
       await step("account details did not open", () => summary.click());
     }
     for (const [index, account] of accounts.entries()) {
