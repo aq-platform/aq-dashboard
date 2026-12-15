@@ -15,7 +15,6 @@ export function useScopedRead<T>(path: string, enabled = true) {
     queryKey: scopedKey(queryContext, scope, resource, { path }),
     queryFn: ({ signal }) => apiGet<T>(`${base}${path}`, signal),
     enabled,
-    retry: false,
   });
 }
 
