@@ -1,3 +1,4 @@
+import { accountAlias, providerLabel } from "../providerLabels";
 import { ContractError, isRecord } from "./contract";
 type Revision = number | string;
 type Rejection = { reason: "invalid_grant" | "refresh_token_reused"; since_ms: number };
@@ -82,11 +83,20 @@ export function adaptConfiguredProviders(raw: unknown): ConfiguredProviders {
   return raw as ConfiguredProviders;
 }
 export function configuredProviderLabel(account: ConfiguredAccount): string {
-  if (account.provider === "ollama" && account.account_reference === "local-ollama") return "OpenCode";
-  return ({ openai: "OpenAI", anthropic: "Anthropic" } as Record<string, string>)[account.provider] ?? account.provider;
+  return providerLabel(account.provider);
 }
 export function configuredAccountLabel(account: ConfiguredAccount): string {
-  return `${configuredProviderLabel(account)} · ${account.account_reference}`;
+  const provider = configuredProviderLabel(account);
+  if (accountAlias(account.provider, account.account_reference) || account.account_reference === provider) return provider;
+  return `${provider} · ${account.account_reference}`;
+}
+
+export function profileLabel(account: ConfiguredAccount, profile: CredentialProfile) {
+  // Avoid ambiguous Reload controls if an account has multiple profiles.
+  if (account.profiles?.length === 1 && profile.id.startsWith("aq.provider-record/")) {
+    return accountAlias(account.provider, account.account_reference)?.profile ?? profile.id;
+  }
+  return profile.id;
 }
 export function configuredAccountStatus(account: ConfiguredAccount): string {
   return !account.enabled ? "Disabled" : account.provisionable ? "Enabled · server credentials present" : "Enabled · server credentials unavailable";

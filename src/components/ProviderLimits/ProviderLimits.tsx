@@ -15,7 +15,7 @@ import styles from "./ProviderLimits.module.css";
 type Drafts = Record<string, number | null>;
 type Membership = { configuredProviders?: string[]; addedProviders?: string[]; usageProviders: string[] };
 type LimitError = NonNullable<ReturnType<typeof useLimitDrafts>["error"]>;
-type Props = { compact?: boolean; providers?: string[]; renderProvider?: (provider: string) => ReactNode };
+type Props = { compact?: boolean; providers?: string[]; renderProvider?: (provider: string, hasSlider: boolean) => ReactNode };
 export const canonicalProvider = (provider: string) => provider === "codex" ? "openai" : provider === "claude" ? "anthropic" : provider;
 
 function useProviderMembership(): Membership {
@@ -111,7 +111,7 @@ function Limits({ compact, renderProvider, providers = [] }: Props) {
   return <section className={styles.status} data-compact={compact || undefined} data-dropdown={renderProvider ? "true" : undefined} aria-label={renderProvider ? "Provider agent limits" : "Swarm status"}>
     <ReadNotice draft={draft} />
     <div className={styles.providerGrid} onFocus={compact ? event => event.target.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}>
-      {[...names].map(provider => <div key={provider} className={styles.row}>{config?.provider_limits && <ProviderSlider provider={provider} config={config} membership={membership} draft={draft} />}{renderProvider?.(provider)}</div>)}
+      {[...names].map(provider => <div key={provider} className={styles.row}>{config?.provider_limits && <ProviderSlider provider={provider} config={config} membership={membership} draft={draft} />}{renderProvider?.(provider, !!config?.provider_limits)}</div>)}
     </div>
     {addedProviders?.length === 0 && <span>No providers added. Add a provider in Settings to allow new agents.</span>}
     {pending && <span className={styles.notice} role="status">Updating limits…</span>}

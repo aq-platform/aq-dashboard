@@ -1,3 +1,4 @@
+import { accountAlias } from "../providerLabels";
 import type { Envelope } from "../wire/proposed";
 import type { AntigravityQuotaWindow, ProviderUsage, QuotaWindow } from "../wire/overview";
 import { ContractError, isRecord, isStale } from "./contract";
@@ -229,7 +230,9 @@ export function adaptProviderUsage(envelope: Envelope<ProviderUsage[]>): Provide
       return {
         providerId: p.provider_id,
         accountRef: p.account_ref,
-        accountLabel: p.account_label,
+        accountLabel: p.account_label === p.account_ref
+          ? accountAlias(p.provider_id, p.account_ref)?.name ?? p.account_label
+          : p.account_label,
         scope: "provider_account",
         windows,
         preferredWindowId: preferred,
