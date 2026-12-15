@@ -8,6 +8,7 @@ import { canonicalUuid, timestampMs, ContractError, isRecord } from "./contract"
  */
 export const QUESTIONS_ROOT = "/api/questions/decisions";
 export const QUESTIONS_READ = "questions.read";
+export const QUESTIONS_DISMISS = "questions.dismiss";
 export const QUESTIONS_ANSWER = "questions.answer";
 /**
  * PROPOSED (contracts/proposed/question-options.md, aq-server task 562a70cc): the question
@@ -32,6 +33,7 @@ export type QuestionDelivery = { kind: "wait" } | { kind: "task_mail" | "supervi
 export type QuestionSummary = {
   decisionId: string; revision: string; state: "pending" | "answered";
   projectId: string; workspaceId: string; taskId: string | null; supervisor?: boolean; taskTitle: string | null;
+  dismissible?: boolean;
   question: string; askedAt: number; expires: number;
   answer: string | null; answeredAt: number | null; delivery: QuestionDelivery | null;
   /** Creator-defined choices in display order; null for a legacy free-text question. */
@@ -114,6 +116,7 @@ function question(v: unknown): QuestionSummary {
   return {
     decisionId: v.decision_id, revision: v.decision_revision, state: v.state, projectId: v.project_id, workspaceId: v.workspace_id, taskId: v.task_id, supervisor,
     taskTitle: taskTitle(v.task_title),
+    dismissible: supervisor && v.state === "pending" && v.checkpoint == null && v.result == null,
     question: v.question, askedAt: v.asked_at_ms, expires: v.expires_at_ms,
     ...answerFields(v),
     ...choiceFields(v),

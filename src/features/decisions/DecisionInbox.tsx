@@ -11,12 +11,13 @@ import { useDecisionClock } from "./decisionHooks";
 import { HostRow, InboxRow, QuestionRow } from "./InboxRows";
 import styles from "./DecisionInbox.module.css";
 
-export type InboxState = "open" | "closed";
-const STATE_LABEL: Record<InboxState, string> = { open: "Open", closed: "Resolved" };
+export type InboxState = "open" | "closed" | "dismissed";
+const STATE_LABEL: Record<InboxState, string> = { open: "Open", closed: "Resolved", dismissed: "Dismissed" };
 
 
 type Props = {
   state: InboxState;
+  canDismiss: boolean;
   onState(state: InboxState): void;
   /** Loaded, de-duplicated rows; undefined while the first page is pending or failed. */
   rows: DecisionSummary[] | undefined;
@@ -32,7 +33,7 @@ type Props = {
   onRefresh(): void;
   more: { available: boolean; loading: boolean; load(): void; limitReached: boolean };
   /** F5 agent questions in the same inbox; undefined when the server does not offer them. */
-  questions?: { rows: QuestionSummary[] | undefined; error: unknown; more: boolean; serverTime: number | undefined; updatedAt: number };
+  questions?: { rows: QuestionSummary[] | undefined; error: unknown; more: boolean; loading: boolean; load(): void; serverTime: number | undefined; updatedAt: number };
   host?: { rows: HostDecision[] | undefined; error: unknown };
   className?: string;
 };
@@ -46,9 +47,10 @@ function emptyInbox(state: InboxState, questions: boolean, host: boolean) {
 
 type RowLinks = { names: Map<string, string>; search: string; selected?: string };
 
-function StateControl({ state, onState, count }: Pick<Props, "state" | "onState"> & { count?: number }) {
-  return <div className={styles.segmented} role="group" aria-label="Review state">
-    {(["open", "closed"] as const).map(s => <button key={s} type="button" className={styles.segment} aria-pressed={s === state} onClick={() => onState(s)}>
+function StateControl({ state, onState, canDismiss, count }: Pick<Props, "state" | "onState" | "canDismiss"> & { count?: number }) {
+  const states: InboxState[] = canDismiss ? ["open", "closed", "dismissed"] : ["open", "closed"];
+  return <div className={styles.segmented} role="group" aria-label={canDismiss ? "Decision state" : "Review state"}>
+    {states.map(s => <button key={s} type="button" className={styles.segment} aria-pressed={s === state} onClick={() => onState(s)}>
       {STATE_LABEL[s]}{s === state && count !== undefined && <span className={styles.count}>{count}</span>}
     </button>)}
   </div>;
@@ -56,10 +58,10 @@ function StateControl({ state, onState, count }: Pick<Props, "state" | "onState"
 
 function InboxHeader({ inbox, count }: { inbox: Props; count: number }) {
   const { state, onState, rows, host, fetching, reviewsOffered, onRefresh } = inbox;
-  const refreshLabel = host ? "Refresh decisions" : "Refresh reviews";
-  return <div className={styles.header}>
-    <StateControl state={state} onState={onState} count={rows || host?.rows ? count : undefined} />
-    <button type="button" className={styles.refresh} aria-label={refreshLabel} title={refreshLabel} disabled={fetching || (!reviewsOffered && !host)} onClick={onRefresh}>
+  const refreshLabel = host || state === "dismissed" ? "Refresh decisions" : "Refresh reviews";
+  return <div className={styles.header} data-dismissal={inbox.canDismiss || undefined}>
+    <StateControl state={state} onState={onState} canDismiss={inbox.canDismiss} count={rows || host?.rows || (state === "dismissed" && inbox.questions?.rows) ? count : undefined} />
+    <button type="button" className={styles.refresh} aria-label={refreshLabel} title={refreshLabel} disabled={fetching || (!reviewsOffered && !host && !inbox.questions)} onClick={onRefresh}>
       <Icon icon={RefreshCw} size={18} />
     </button>
   </div>;
@@ -72,16 +74,18 @@ function InboxList<T>({ label, rows, rowKey, children }: { label: string; rows: 
   </ul>;
 }
 
-function QuestionList({ asked, questions, links }: { asked: QuestionSummary[]; questions: Props["questions"]; links: RowLinks }) {
+function QuestionList({ asked, questions, links, dismissed }: { dismissed: boolean; asked: QuestionSummary[]; questions: Props["questions"]; links: RowLinks }) {
   const { names, search, selected } = links;
   const { serverTime, updatedAt, error, more } = questions ?? {};
   const askedNow = useDecisionClock(serverTime, updatedAt);
   return <>
-    {error ? <p role="status" className={styles.notice}>Agent questions could not be loaded. Refresh to try again.</p> : null}
-    <InboxList label="Agent questions" rows={asked} rowKey={q => q.decisionId}>{q =>
+    {dismissed && !questions?.rows && !error && <p role="status" className={styles.notice}>Loading dismissed questions…</p>}
+    {error ? <p role="status" className={styles.notice}>{dismissed ? "Dismissed" : "Agent"} questions could not be loaded. Refresh to try again.</p> : null}
+    <InboxList label={dismissed ? "Dismissed questions" : "Agent questions"} rows={asked} rowKey={q => q.decisionId}>{q =>
       <QuestionRow row={q} selected={selected === q.decisionId} projectName={names.get(q.projectId)} now={askedNow} search={`${search}&kind=question`} />
     }</InboxList>
-    {more && <p className={styles.notice}>More questions are waiting. Answer these, then refresh.</p>}
+    {more && (dismissed ? <div className={styles.footer}><ActionButton disabled={questions?.loading} onClick={questions?.load}>Load more dismissed questions</ActionButton></div>
+      : <p className={styles.notice}>More questions are waiting. Answer these, then refresh.</p>)}
   </>;
 }
 
@@ -148,7 +152,7 @@ function useProjectNames() {
   return useMemo(() => new Map((projects.data?.view ?? []).map(p => [p.id, p.label])), [projects.data]);
 }
 
-/** Left column of reference 03: Open | Resolved segmented control, refresh, and the review rows. */
+/** Left column of reference 03 with the available states, refresh and inbox rows. */
 export function DecisionInbox(inbox: Props) {
   const { state, project, reviewsOffered, questions, className } = inbox;
   const { asked, playbooks, count } = inboxRows(inbox);
@@ -158,8 +162,9 @@ export function DecisionInbox(inbox: Props) {
   const links = (kind: Props["selectedKind"]): RowLinks => ({ names, search, selected: inbox.selectedKind === kind ? inbox.selected : undefined });
   return <section className={[styles.pane, className].filter(Boolean).join(" ")} aria-label="Decision inbox" data-inbox="">
     <InboxHeader inbox={inbox} count={count} />
-    <QuestionList asked={asked} questions={questions} links={links("question")} />
-    <PlaybookDecisions rows={playbooks} inbox={inbox} links={links("playbook")} />
+    <QuestionList dismissed={state === "dismissed"} asked={asked} questions={questions} links={links("question")} />
+    {state === "dismissed" && questions?.rows?.length === 0 && !questions.error && <p className={styles.empty}>No dismissed questions</p>}
+    {state !== "dismissed" && <PlaybookDecisions rows={playbooks} inbox={inbox} links={links("playbook")} />}
     {reviewsOffered && <ReviewList inbox={inbox} links={links("review")} now={now} />}
   </section>;
 }

@@ -1,17 +1,10 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiSend } from "../../api/client";
+import { ApiError } from "../../api/client";
+import { dismissAttention } from "../../api/dismissAttention";
 import type { AttentionView } from "../../api/adapters/inspection";
 import { useSession } from "../../app/session";
 import { refreshOverview } from "../decisions/decisionHooks";
-
-async function dismiss(item: AttentionView) {
-  const revision = item.subject.revision;
-  const result = await apiSend<{ dismissed: boolean; attention_id: string; expected_revision: string }>(
-    "POST", `/api/v1/attention/${encodeURIComponent(item.id)}/dismiss`, { expected_revision: revision },
-  );
-  return result.dismissed === true && result.attention_id === item.id && result.expected_revision === revision;
-}
 
 export function useClearAttention(items: AttentionView[]) {
   const { bootstrap, queryContext, reportAccessDenied } = useSession();
@@ -32,7 +25,7 @@ export function useClearAttention(items: AttentionView[]) {
     try {
       for (const item of selected) {
         try {
-          if (await dismiss(item)) confirmed++;
+          if (item.subject.revision && await dismissAttention(item.id, item.subject.revision)) confirmed++;
         } catch (cause) {
           if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
             reportAccessDenied(cause);

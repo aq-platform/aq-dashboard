@@ -25,3 +25,7 @@
 .notice { margin: 0; padding: var(--space-2) var(--space-4); color: var(--color-text-secondary); font-size: var(--font-size-meta); border-block-end: 1px solid var(--color-border); }
 .kindIcon { vertical-align: -2px; margin-inline-end: var(--space-1); }
 .excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--color-text); font-size: var(--font-size-meta); overflow-wrap: anywhere; }
+
+.header[data-dismissal] { gap: var(--space-1); padding: var(--space-2) var(--space-1); }
+.header[data-dismissal] .segmented { flex-wrap: wrap; min-inline-size: 0; }
+.header[data-dismissal] .segment { flex-basis: auto; gap: var(--space-1); padding-inline: 3px; }

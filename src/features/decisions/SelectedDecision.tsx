@@ -12,6 +12,7 @@ import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { DecisionAction } from "./DecisionAction";
 import { DecisionContext } from "./DecisionContext";
 import { DecisionEvidence } from "./DecisionEvidence";
+import { DismissQuestion } from "./DismissQuestion";
 import { QuestionAnswer, QuestionContext, QuestionPanel } from "./QuestionDetail";
 import { refreshOverview } from "./decisionHooks";
 
@@ -31,12 +32,15 @@ function useEvidenceRefresh(read: { refetch(): Promise<{ isError: boolean }> }, 
     if (!result.isError) setRefreshes(n => n + 1);
     return result;
   }
-  function recorded() {
-    void read.refetch();
+  function refreshLists() {
     for (const inbox of inboxes) void client.invalidateQueries({ queryKey: queryKey(queryContext, inbox, {}).slice(0, 5) });
     void refreshOverview(client, queryContext.principalId);
   }
-  return { refreshes, refresh, recorded };
+  function recorded() {
+    void read.refetch();
+    refreshLists();
+  }
+  return { refreshes, refresh, recorded, refreshLists };
 }
 
 function EvidenceStatus({ title, label, read }: { title: string; label: string; read: { isError: boolean; error: unknown; refetch(): Promise<unknown> } }) {
@@ -56,17 +60,18 @@ export function Selected({ id, project }: { id: string; project: string | undefi
 }
 
 /** An F5 agent question: its exact text, task and expiry, and the `question.answer` bar. */
-export function SelectedQuestion({ id, project }: { id: string; project: string | undefined }) {
+export function SelectedQuestion({ id, project, dismissedRevision }: { id: string; project: string | undefined; dismissedRevision?: string }) {
   const { queryContext, bootstrap } = useSession();
   const offered = bootstrap.capability(QUESTIONS_READ);
   const read = useQuery({ queryKey: queryKey(queryContext, "question-detail", { id }), enabled: offered.enabled,
     queryFn: async ({ signal }) => adaptQuestion(await apiGet(`${QUESTIONS_ROOT}/${encodeURIComponent(id)}`, signal), id) });
-  const { refreshes, refresh, recorded } = useEvidenceRefresh(read, ["question-inbox", QUESTION_RESULT_LINK_KEY]);
+  const { refreshes, refresh, recorded, refreshLists } = useEvidenceRefresh(read, ["question-inbox", QUESTION_RESULT_LINK_KEY]);
   if (!offered.enabled) return <StatusPanel title="Agent question">{offered.reason}</StatusPanel>;
   if (!read.data || read.isError) return <EvidenceStatus title="Agent question" label="agent question" read={read} />;
   const { item: q, serverTime } = read.data;
   if (project && q.projectId !== project) return <Panel title="Question outside selected scope"><p>Select its project or return to All projects to answer this question.</p></Panel>;
   return <><QuestionPanel question={q} serverTime={serverTime} updatedAt={read.dataUpdatedAt}>
+      {q.dismissible && <DismissQuestion key={q.revision} question={q} dismissed={dismissedRevision === q.revision} refreshLists={refreshLists} onRefresh={refresh} />}
       <QuestionAnswer question={q} serverTime={serverTime} updatedAt={read.dataUpdatedAt} refreshes={refreshes} onRefresh={refresh} onRecorded={recorded} />
     </QuestionPanel>
     <QuestionContext question={q} serverTime={serverTime} updatedAt={read.dataUpdatedAt} className={styles.context} /></>;
