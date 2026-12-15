@@ -56,7 +56,7 @@ export function QuestionPanel({ question: q, serverTime, updatedAt, children }: 
   const { expired, until, stateLabel } = questionStatus(q, now);
   return <section className={styles.panel} aria-labelledby={headingId} data-question="">
     <header className={styles.header}>
-      <p className={styles.kicker}><Icon icon={MessageCircleQuestion} size={18} />Agent question</p>
+      <p className={styles.kicker}><Icon icon={MessageCircleQuestion} size={18} />{q.supervisor ? "Supervisor" : "Agent question"}</p>
       <h2 id={headingId} className={styles.title}>{task.title ?? (q.taskId ? `Task ${shortId(q.taskId)}` : "Supervisor question")}</h2>
       <p className={styles.meta}>{task.project ?? `Project ${shortId(q.projectId)}`}{until && ` · ${until}`}</p>
       <span className={stateLabel === "Awaiting your answer" ? styles.chipAttention : styles.chipNeutral} data-question-expired={expired || undefined}>{stateLabel}</span>

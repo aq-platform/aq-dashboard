@@ -92,6 +92,8 @@ The Gantt uses dashed arrows between loaded project groups. A link icon marks ta
 
 **Decisions.** One inbox can discover reviews, questions and failure interventions, but each retains its domain-specific form and permission. Show exact source/task/result revision, requested judgment, evidence availability, previous responses and downstream effect. Approve/reject/answer binds that revision. A newer subject shows a superseded warning; no automatic retargeting. The mobile action bar must not hide evidence or keyboard focus. Submission remains pending until the server confirms; a conflict retains the draft and presents a deliberate refresh/review path.
 
+On servers offering `questions.dismiss`, select an eligible supervisor question and choose **Dismiss for me** to hide that revision from Open and Overview. The question remains pending for everyone. Find it under **Dismissed** to answer it before expiry. Ordinary agent questions, checkpoints, result links and pending reviews keep their existing controls. A new question revision or pending review can bring the question back to Open.
+
 **Owner update, November 10, 2026:** Work offers Delete task with only “Are you sure?” confirmation. Deletion has no workflow gate or dependency refusal: incident links are removed and other tasks survive. Cancel task needs no entered reason and immediately records canceled task lifecycle; the server and worker complete native stop/disposition automatically.
 
 Cancellation is an intent, not proof the process stopped. Source retained, result submitted, result accepted, task complete, candidate published and change merged/deployed are distinct facts wherever shown.
