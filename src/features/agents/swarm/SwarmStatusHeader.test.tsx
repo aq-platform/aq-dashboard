@@ -15,7 +15,7 @@ afterEach(() => vi.useRealTimers());
 test("unlimited is the last detent and slider edits are debounced", async () => {
   mock.mutateAsync.mockResolvedValue({ ...mock.settings, revision: "2" });
   render(<SwarmStatusHeader />);
-  const slider = screen.getByRole("slider", { name: "openai concurrent agents" });
+  const slider = screen.getByRole("slider", { name: "Codex concurrent agents" });
   expect(slider).toHaveAttribute("aria-valuetext", "No limit");
   expect(slider).toHaveValue("33");
   fireEvent.change(slider, { target: { value: "5" } });
@@ -29,7 +29,7 @@ test("unlimited is the last detent and slider edits are debounced", async () => 
 test("unknown outcome retries the exact operation", async () => {
   mock.mutateAsync.mockRejectedValueOnce(new ApiError("transport", "network", { effectUnknown: true })).mockResolvedValueOnce({ ...mock.settings, revision: "2" });
   render(<SwarmStatusHeader />);
-  fireEvent.change(screen.getByRole("slider", { name: "openai concurrent agents" }), { target: { value: "5" } });
+  fireEvent.change(screen.getByRole("slider", { name: "Codex concurrent agents" }), { target: { value: "5" } });
   await act(async () => { await vi.advanceTimersByTimeAsync(350); });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry same update" })); });
   expect(mock.mutateAsync.mock.calls[1]![0]).toEqual(mock.mutateAsync.mock.calls[0]![0]);
@@ -38,8 +38,8 @@ test("unknown outcome retries the exact operation", async () => {
 test("configured providers are preferred while saved limits and activity remain visible", () => {
   mock.configured = { accounts: [{ provider: "openai", enabled: true }] };
   render(<SwarmStatusHeader />);
-  expect(screen.getByRole("slider", { name: "openai concurrent agents" })).toBeInTheDocument();
-  expect(screen.getByRole("slider", { name: "anthropic concurrent agents" })).toBeInTheDocument();
+  expect(screen.getByRole("slider", { name: "Codex concurrent agents" })).toBeInTheDocument();
+  expect(screen.getByRole("slider", { name: "Claude concurrent agents" })).toBeInTheDocument();
   expect(screen.queryByRole("slider", { name: "unused concurrent agents" })).not.toBeInTheDocument();
 });
 
@@ -47,8 +47,8 @@ test("serializes providers and sends the latest pending value with the confirmed
   let complete!: (value: unknown) => void;
   mock.mutateAsync.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; })).mockResolvedValueOnce({ ...mock.settings, revision: "3" });
   render(<SwarmStatusHeader />);
-  const first = screen.getByRole("slider", { name: "openai concurrent agents" });
-  const second = screen.getByRole("slider", { name: "anthropic concurrent agents" });
+  const first = screen.getByRole("slider", { name: "Codex concurrent agents" });
+  const second = screen.getByRole("slider", { name: "Claude concurrent agents" });
   fireEvent.change(first, { target: { value: "5" } });
   fireEvent.pointerUp(first);
   expect(mock.mutateAsync).toHaveBeenCalledTimes(1);

@@ -7,7 +7,6 @@ import { ProjectBindings } from "./ProjectBindings";
 import { FrameworkStatus } from "./FrameworkStatus";
 import { DisplayPreferences } from "./DisplayPreferences";
 import { Providers } from "./Providers";
-import { ProviderAccounts } from "./ProviderAccounts";
 import { Roles } from "./Roles";
 import { IntelligenceLevels } from "./IntelligenceLevels";
 import { ExecutionProfiles } from "./ExecutionProfiles";
@@ -58,7 +57,7 @@ function Identity() {
 }
 
 const tabContents: Record<Tab, ReactElement> = {
-  providers: <><Providers /><ProviderAccounts /></>,
+  providers: <Providers />,
   roles: <><Roles /><ProfileSnapshotNote scope="roles" /></>,
   intelligence: <><h2 className={styles.sectionTitle}>Intelligence</h2>
           <IntelligenceLevels /><SelectionDefaults /><ProfileSnapshotNote scope="intelligence" />

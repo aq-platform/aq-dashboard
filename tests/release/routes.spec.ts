@@ -164,7 +164,7 @@ test("provider settings show the target's inventory", async ({ page, request }) 
     }
     await page.goto("/settings?tab=providers");
     const panel = page.getByRole("tabpanel", { name: "Providers" });
-    await step("Providers tab did not render", () => landed(page, panel.getByRole("heading", { name: "Provider accounts" })));
+    await step("Providers tab did not render", () => landed(page, panel.getByRole("heading", { name: "Providers", exact: true })));
     await settle(page);
     await step("dashboard did not stay connected after its reads settled", () => noGate(page));
     if (!readable) {
@@ -176,11 +176,14 @@ test("provider settings show the target's inventory", async ({ page, request }) 
       await step("empty inventory showed account rows", () => expect(panel.getByRole("list", { name: "Provider accounts" })).toHaveCount(0));
       return;
     }
-    const list = panel.getByRole("list", { name: "Provider accounts" });
-    await step(`inventory list did not show ${accounts.length} account(s)`, () => expect(list.locator(":scope > li")).toHaveCount(accounts.length, { timeout: SETTLE_MS }));
-    // Rows follow the inventory order; positions, never account names, identify a failing row.
+    const rows = panel.getByTestId("provider-account");
+    await step(`inventory list did not show ${accounts.length} account(s)`, () => expect(rows).toHaveCount(accounts.length, { timeout: SETTLE_MS }));
+    // Grouping by provider changes display order. Keep failure messages free of account names.
+    for (const summary of await panel.locator("details:not([open])").filter({ has: page.getByTestId("provider-account") }).locator("summary").all()) {
+      await step("account details did not open", () => summary.click());
+    }
     for (const [index, account] of accounts.entries()) {
-      const row = list.locator(":scope > li").nth(index);
+      const row = panel.locator(`[data-inventory-index="${index}"]`);
       const profiles = Array.isArray(account.profiles) ? account.profiles.length : null;
       if (profiles === null) {
         await step(`account ${index + 1} did not show its profile count`, () => expect(row.getByText(/^\d+ credential profiles?$/)).toBeVisible());

@@ -7,7 +7,7 @@ for (const width of [1440, 390, 320]) {
     await page.goto("/settings");
     await page.getByRole("tab", { name: "Intelligence", exact: true }).click();
     const levels = page.getByRole("table", { name: "Levels", exact: true });
-    await expect(levels.getByRole("row", { name: "Fixture standard, high" })).toContainText("anthropic · fixture-model-large · high · claude");
+    await expect(levels.getByRole("row", { name: "Fixture standard, high" })).toContainText("Claude · fixture-model-large · high · claude");
     await page.getByRole("button", { name: "Edit Fixture standard, high" }).click();
     const editor = page.getByRole("region", { name: "Edit Fixture standard, high" });
     await expect(editor.getByLabel("Model of candidate 1")).toHaveValue("fixture-model");
@@ -91,7 +91,7 @@ test("a reordered candidates table is saved and is still in that order after a r
   await expect(editor.getByRole("status")).toHaveText("Saved.");
   await page.reload();
   const items = page.getByRole("table", { name: "Levels", exact: true }).getByRole("row", { name: "Fixture standard, high" }).getByRole("listitem");
-  await expect(items).toHaveText(["anthropic · fixture-model-large · high · claude", "fixture-provider · fixture-model · high · opencode"]);
+  await expect(items).toHaveText(["Claude · fixture-model-large · high · claude", "fixture-provider · fixture-model · high · opencode"]);
   await expect(page.getByText(/· revision 2$/)).toBeVisible();
 });
 

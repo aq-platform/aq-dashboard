@@ -57,7 +57,7 @@ test("configured inventory shows enabled and missing-key facts without percent b
     { provider: "openai", account_reference: "team", enabled: true, provisionable: false, credential_profiles: 1 },
     { provider: "anthropic", account_reference: "other", enabled: false, provisionable: false, credential_profiles: 1 },
   ] } }} />);
-  expect(region()).toHaveTextContent("OpenAI · team");
+  expect(region()).toHaveTextContent("Codex · team");
   expect(region()).toHaveTextContent("Enabled · server credentials unavailable");
   expect(region()).toHaveTextContent("Disabled");
   expect(region()).not.toHaveTextContent("% used");
@@ -199,7 +199,7 @@ test('does not select an arbitrary window when the owner has no preference', () 
 test('shows a missing reset explicitly', () => {
  render(<ProviderUsageStrip state={{status:'ready',data:data([win({resetsAt:null})])}}/>);
  expect(within(region()).getByTestId('quota-primary')).toHaveTextContent('reset unknown');
- expect(region()).toHaveTextContent('anthropic');
+ expect(region()).not.toHaveTextContent('anthropic');
 });
 
 test("header summary labels each quota bar with its percent and drops the raw provider id", () => {

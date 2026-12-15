@@ -239,7 +239,7 @@ describe("Intelligence levels", () => {
   test("lists each level's candidates in order", async () => {
     const table = await openTab("intelligence", "Levels");
     const row = within(table).getByRole("row", { name: "Fixture standard, high" });
-    expect(within(row).getAllByRole("listitem").map(li => li.textContent)).toEqual(["fixture-provider · fixture-model · high · opencode", "anthropic · fixture-model-large · high · claude"]);
+    expect(within(row).getAllByRole("listitem").map(li => li.textContent)).toEqual(["fixture-provider · fixture-model · high · opencode", "Claude · fixture-model-large · high · claude"]);
   });
 
   test("moving a candidate rewrites the Candidates table in the Markdown, and Save sends it", async () => {
@@ -257,7 +257,7 @@ describe("Intelligence levels", () => {
     await userEvent.click(within(editor).getByRole("button", { name: "Save level" }));
     expect(await within(editor).findByText("Saved.")).toBeVisible();
     expect(sent).toEqual([{ method: "PUT", path: "/api/settings/intelligence-profiles/standard-high", search: "", body: { markdown: reordered, expected_revision: "1", operation_id: expect.any(String) } }]);
-    await waitFor(() => expect(within(screen.getByRole("row", { name: "Fixture standard, high" })).getAllByRole("listitem")[0]).toHaveTextContent("anthropic · fixture-model-large · high · claude"));
+    await waitFor(() => expect(within(screen.getByRole("row", { name: "Fixture standard, high" })).getAllByRole("listitem")[0]).toHaveTextContent("Claude · fixture-model-large · high · claude"));
   });
 
   test("candidates are added, edited and removed through the table; reasoning follows the harness", async () => {
@@ -292,12 +292,12 @@ describe("Intelligence levels", () => {
     const model = (n: number) => within(editor).getByLabelText(`Model of candidate ${n}`) as HTMLInputElement;
     const offered = (n: number) => Array.from(model(n).list?.querySelectorAll("option") ?? []).map(option => [option.value, option.label]);
     // Candidate 2 runs on claude; candidate 1 on opencode, for which the fixture has no suggestions.
-    await waitFor(() => expect(offered(2)).toEqual([["fixture-model-large", "anthropic · Fixture discovery"], ["fixture-model-small", "anthropic"]]));
+    await waitFor(() => expect(offered(2)).toEqual([["fixture-model-large", "Claude · Fixture discovery"], ["fixture-model-small", "Claude"]]));
     expect(model(1).list).toBeNull();
     expect(within(editor).getByText(/The model field suggests the models AQ found for the row’s harness; any other model may be typed\./)).toBeVisible();
     // The suggestions follow the harness.
     await userEvent.selectOptions(within(editor).getByLabelText("Harness of candidate 1"), "codex");
-    expect(offered(1)).toEqual([["fixture-codex-model", "openai · Fixture discovery"]]);
+    expect(offered(1)).toEqual([["fixture-codex-model", "Codex · Fixture discovery"]]);
     // Not a gate: a model nobody suggested is accepted and saved.
     fireEvent.change(model(2), { target: { value: "a-model-nobody-suggested" } });
     expect(model(2)).toBeValid();
@@ -401,7 +401,7 @@ describe("Intelligence levels", () => {
       // The fixture limits every listed level to 2.
       expect(low).toHaveValue("2"); expect(low).toHaveAttribute("placeholder", "Unlimited");
       expect(within(table).getByRole("row", { name: "Fixture standard, high" })).toHaveTextContent("fixture-provider");
-      const high = await input("Max agents for Fixture standard, high on anthropic");
+      const high = await input("Max agents for Fixture standard, high on Claude");
       expect(screen.queryByRole("button", { name: "Save max agents" })).toBeNull();
       await userEvent.clear(low); await userEvent.type(low, "3"); await userEvent.clear(high); await userEvent.type(high, "0");
       expect(screen.getByText(/Blank means unlimited; 0 pauses new launches\. Running agents finish\./)).toBeVisible();

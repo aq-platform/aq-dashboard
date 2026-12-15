@@ -1,3 +1,4 @@
+import { providerLabel } from "../../api/providerLabels";
 import { ProviderLimits, canonicalProvider } from "../ProviderLimits/ProviderLimits";
 import { useId, useState } from "react";
 import { hasUnlimitedQuota } from "../../api/adapters/providerUsage";
@@ -92,7 +93,7 @@ function ReadySummary({ data }: { data: ProviderUsageResult }) {
         return <PoolSummary key={key} provider={provider}/>;
       }
       return <span key={key} className={styles.summaryEntry}>
-        <span className={styles.summaryName} title={unlimited ? "Local inference with OpenCode" : `Provider: ${provider.providerId}`}>{unlimited ? "OpenCode" : provider.accountLabel}</span>
+        <span className={styles.summaryName}>{unlimited ? "OpenCode" : provider.accountLabel}</span>
         {unlimited ? <UnlimitedQuota/> : primary
           ? <WindowSummary win={primary} serverTime={serverTime} variant="strip" name={provider.accountLabel} />
           : <span className={styles.summaryStatus}>{missingWindow(provider)}</span>}
@@ -166,12 +167,12 @@ function QuotaPools({ provider, serverTime }: { provider: ProviderUsageView; ser
   </ul>;
 }
 
-function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; serverTime: string }) {
+function ProviderEntry({ provider, serverTime, heading }: { provider: ProviderUsageView; serverTime: string; heading: boolean }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   if (hasUnlimitedQuota(provider.providerId, provider.accountRef)) {
     return <div className={styles.entry}>
-      <span className={styles.name}>OpenCode <span className={styles.providerId}>(local)</span></span>
+      {heading && <span className={styles.name}>OpenCode</span>}
       <div className={styles.window} data-testid="quota-primary"><UnlimitedQuota/></div>
     </div>;
   }
@@ -180,8 +181,8 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
 
   return (
     <div className={styles.entry}>
-      <div className={styles.head}>
-        <span className={styles.name} title={`Provider: ${provider.providerId}`}>{provider.accountLabel} <span className={styles.providerId}>({provider.providerId})</span></span>
+      {(heading || many) && <div className={styles.head}>
+        {heading && <span className={styles.name}>{provider.accountLabel}</span>}
         {many && (
           <button
             type="button"
@@ -194,7 +195,7 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
             {provider.windows.length} windows
           </button>
         )}
-      </div>
+      </div>}
       {primary ? (
         <div className={styles.window} data-testid="quota-primary">
           <WindowSummary win={primary} serverTime={serverTime} />
@@ -217,10 +218,10 @@ function ProviderEntry({ provider, serverTime }: { provider: ProviderUsageView; 
   );
 }
 
-function ConfiguredAccounts({ state }: { state: ConfiguredUsage }) {
+function ConfiguredAccounts({ state, hasSlider }: { state: ConfiguredUsage; hasSlider: boolean }) {
   return state.data.accounts.length === 0 ? <span className={styles.notice}>No providers configured</span> : <>
         {state.data.accounts.map(account => <div className={styles.entry} key={JSON.stringify([account.provider, account.account_reference])}>
-          <span className={styles.name}>{configuredAccountLabel(account)}</span>
+          {(!hasSlider || state.data.accounts.length > 1 || configuredAccountLabel(account) !== configuredProviderLabel(account)) && <span className={styles.name}>{configuredAccountLabel(account)}</span>}
           <span className={styles.meta}>{configuredAccountStatus(account)}</span>
           {hasUnlimitedQuota(account.provider, account.account_reference) ? <UnlimitedQuota/> : <span className={styles.unknown}>Quota unavailable</span>}
         </div>)}
@@ -237,15 +238,15 @@ function UsageNotice({ state }: { state: Exclude<ProviderUsageState, { status: "
   }
 }
 
-function ProviderQuota({ provider, state }: { provider: string; state: ProviderUsageState }) {
+function ProviderQuota({ provider, state, hasSlider }: { provider: string; state: ProviderUsageState; hasSlider: boolean }) {
   if (state.status === "ready") {
     const accounts = state.data.providers.filter(account => canonicalProvider(account.providerId) === provider);
     if (!accounts.length) return null;
-    return <div className={styles.accounts}>{accounts.map(account => <ProviderEntry key={`${account.providerId}:${account.accountRef}`} provider={account} serverTime={state.data.serverTime} />)}</div>;
+    return <div className={styles.accounts}>{accounts.map(account => <ProviderEntry key={`${account.providerId}:${account.accountRef}`} provider={account} heading={!hasSlider || accounts.length > 1 || account.accountLabel !== providerLabel(provider)} serverTime={state.data.serverTime} />)}</div>;
   }
   if (state.status === "configured") {
     const accounts = state.data.accounts.filter(account => account.provider === provider);
-    return accounts.length ? <div className={styles.accounts}><ConfiguredAccounts state={{ ...state, data: { ...state.data, accounts } }} /></div> : null;
+    return accounts.length ? <div className={styles.accounts}><ConfiguredAccounts hasSlider={hasSlider} state={{ ...state, data: { ...state.data, accounts } }} /></div> : null;
   }
   return null;
 }
@@ -258,7 +259,7 @@ export function ProviderUsageStrip({ state }: { state: ProviderUsageState }) {
       {state.status !== "ready" && state.status !== "configured" && <UsageNotice state={state} />}
       <ProviderLimits
         providers={state.status === "ready" ? state.data.providers.map(p => canonicalProvider(p.providerId)) : state.status === "configured" ? state.data.accounts.map(a => a.provider) : []}
-        renderProvider={provider => <ProviderQuota provider={provider} state={state} />}
+        renderProvider={(provider, hasSlider) => <ProviderQuota provider={provider} state={state} hasSlider={hasSlider} />}
       />
       {state.status === "ready" && !state.data.providers.length && <span className={styles.notice}>No provider accounts reported</span>}
       {state.status === "configured" && !state.data.accounts.length && <span className={styles.notice}>No providers configured</span>}

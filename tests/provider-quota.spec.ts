@@ -74,6 +74,8 @@ for (const width of [1440, 768, 390, 320]) {
     await expect(summary.getByText("5h used")).toBeVisible();
     await expect(summary.getByText("Week used")).toBeVisible();
     await checkBars(summary);
+    await expect(summary.getByText(/^Antigravity\s+2 quota pools$/)).toBeVisible();
+    await expect(summary).not.toContainText("owner-antigravity");
     await expect(summary.getByText("42% used")).toBeVisible();
     await expect(summary.getByText("85% used")).toBeVisible();
     await expect(page.getByRole("heading", {name: "Overview", exact: true})).toBeVisible();
@@ -86,7 +88,12 @@ for (const width of [1440, 768, 390, 320]) {
     await expect(local).not.toContainText(/reset|updated|ago|stale/i);
     await expect(details.getByText("Unlimited quota", { exact: true })).toBeVisible();
     await expect(details.getByRole("slider", { name: "OpenCode concurrent agents" })).toBeVisible();
-    const pools = details.getByRole("list", { name: "owner-antigravity quota pools" });
+    for (const name of ["Claude", "OpenCode", "Codex", "Antigravity"]) {
+      await expect(details.getByRole("slider", { name: `${name} concurrent agents`, exact: true })).toBeVisible();
+      await expect(details.getByText(name, { exact: true })).toHaveCount(1);
+    }
+    await expect(details).not.toContainText(/owner-antigravity|\(local\)|anthropic|openai|google/i);
+    const pools = details.getByRole("list", { name: "Antigravity quota pools", exact: true });
     await expect(pools).toContainText("Gemini Models");
     await expect(pools).toContainText("Claude and GPT models");
     await checkBars(details);

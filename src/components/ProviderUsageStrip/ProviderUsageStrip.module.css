@@ -113,11 +113,6 @@
   }
 }
 
-.providerId {
-  font-weight: 400;
-  color: var(--color-text-secondary);
-}
-
 .bar[data-stale] {
   opacity: 0.6;
 }
