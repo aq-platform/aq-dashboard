@@ -1,4 +1,5 @@
-import { documentId, frontmatterValue, newDocument, readCandidates, reasoningChoices, setFrontmatterValue, writeCandidates, frontmatterText, setFrontmatterText } from "./profileMarkdown";
+import { harnessPatch, updateCandidate } from "./candidateEditing";
+import { candidateProblem, guardCandidateEdit, documentId, frontmatterValue, newDocument, readCandidates, reasoningChoices, setFrontmatterValue, writeCandidates, frontmatterText, setFrontmatterText } from "./profileMarkdown";
 
 const LEVEL = "---\nid: standard-high\nname: Standard, high\n---\n## Candidates\n| provider | model | reasoning | harnesses |\n|---|---|---|---|\n| anthropic | claude-sonnet-5-5 | high | claude |\n| openai | gpt-6 | high | codex |\n";
 const first = { provider: "anthropic", model: "claude-sonnet-5-5", reasoning: "high", harnesses: ["claude"] };
@@ -74,4 +75,46 @@ test("new documents start from the grammar of their kind", () => {
   expect(newDocument("role", { execution: "sandbox" })).toContain("execution: sandbox\n");
   expect(readCandidates(newDocument("intelligence"))).toEqual([]);
   expect(newDocument("execution")).toContain("## Limits\n- wall_time_ms: 900000\n");
+});
+
+const approval = { max_risk: "very_high", capabilities: ["git_history", "postgres_17"] };
+const approved = { ...first, routing: approval };
+test("routing columns come as a pair and blank cells restore the original unapproved row", () => {
+  const extended = writeCandidates(LEVEL, [approved, second]);
+  expect(extended).toContain("| harnesses | max_risk | capabilities |\n|---|---|---|---|---|---|");
+  expect(extended).toContain("| claude | very_high | git_history, postgres_17 |");
+  expect(readCandidates(extended)).toEqual([approved, second]);
+  expect(readCandidates(extended.replace(" max_risk |", ""))).toBeNull();
+  expect(readCandidates(extended.replace(" capabilities |", ""))).toBeNull();
+  expect(readCandidates(extended.replace("very_high | git_history, postgres_17", " | "))).toEqual([first, second]);
+  expect(writeCandidates(extended, [first, second])).toBe(LEVEL);
+  const noTools = { ...approved, routing: { max_risk: "low", capabilities: [] } };
+  expect(readCandidates(writeCandidates(LEVEL, [noTools]))).toEqual([noTools]);
+});
+
+test("routing approvals require a maximum risk, one harness and at most 12 distinct ASCII capabilities", () => {
+  expect(candidateProblem([approved, second])).toBeUndefined();
+  for (const harnesses of [[], ["claude", "codex"]]) expect(candidateProblem([{ ...approved, harnesses }])).toMatch(/one harness/);
+  for (const max_risk of ["", "very high", "other"]) expect(candidateProblem([{ ...first, routing: { ...approval, max_risk } }])).toMatch(/maximum risk/);
+  const names = Array.from({ length: 12 }, (_, i) => "a".repeat(30) + i);
+  expect(candidateProblem([{ ...first, routing: { ...approval, capabilities: names } }])).toBeUndefined();
+  for (const capabilities of [["git", "git"], ["git", ""], ["Tool"], ["x-y"], ["é"], ["_foo"], ["2"], ["x".repeat(33)], [...names, "extra"]]) {
+    expect(candidateProblem([{ ...first, routing: { ...approval, capabilities } }])).toBeDefined();
+  }
+});
+
+test("identity edits clear inherited routing in both editors and moving rows preserves approvals", () => {
+  const before = [approved, second];
+  for (const patch of [{ provider: "other" }, { model: "new" }, { reasoning: "low" }, { harnesses: ["opencode"] }, second]) {
+    expect(updateCandidate(before, 0, patch)[0]?.routing).toBeUndefined();
+    const text = writeCandidates(LEVEL, [{ ...approved, ...patch }, second]);
+    const changed = guardCandidateEdit(before, text);
+    expect(changed.cleared).toBe(true);
+    expect(readCandidates(changed.markdown)?.[0]?.routing).toBeUndefined();
+    expect(guardCandidateEdit(changed.rows, text).rows[0]?.routing).toEqual(approval);
+  }
+  const antigravity = updateCandidate(before, 0, harnessPatch(approved, "antigravity"));
+  expect(antigravity[0]).toEqual({ ...first, harnesses: ["antigravity"], provider: "google", reasoning: "default" });
+  expect(updateCandidate(before, 0, first)).toEqual(before);
+  expect(guardCandidateEdit(before, writeCandidates(LEVEL, [second, approved]))).toMatchObject({ rows: [second, approved], cleared: false });
 });

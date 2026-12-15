@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isHttpClientError, ApiError } from "../../api/client";
 import { queryKey } from "../../api/queryKeys";
-import { deleteDocument, problemsOf, problemText, ROLE_SETTINGS, saveDocument, useDocuments, useProfileLimits, useProfileSnapshot, type DocumentFields, type DocumentKind, type Problem, type SettingsDocument } from "../../api/roleSettings";
+import { deleteDocument, problemsOf, problemText, ROLE_SETTINGS, saveDocument, useDocuments, useProfileLimits, useProfileSnapshot, type Candidate, type DocumentFields, type DocumentKind, type Problem, type SettingsDocument } from "../../api/roleSettings";
 import { useSession } from "../../app/session";
 import { ActionButton } from "../../components/layout/Workspace";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { useIntelligenceDraft } from "./IntelligenceDrafts";
-import { documentId, frontmatterValue, isDocumentId, setFrontmatterValue } from "./profileMarkdown";
+import { candidateProblem, documentId, frontmatterValue, guardCandidateEdit, readCandidates, isDocumentId, setFrontmatterValue } from "./profileMarkdown";
 import { ProfileStoreLimits } from "./ProfileStoreLimits";
 import { Timestamp } from "./Timestamp";
 import { actionError, conflictNotice, isConflict, saveRefusal, type DocumentAction, type Pending, type RowAlert, type Status } from "./profileDocumentStatus";
@@ -64,7 +64,8 @@ export function ProfileDocuments<K extends DocumentKind>({ config }: { config: D
   const limits = useProfileLimits();
   const [open, setOpen] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [statuses, setStatuses] = useState<Record<string, Status>>({});
+  const [statuses, setStatuses] = useState<Record<string, Status & { approvalCleared?: boolean }>>({});
+  const previousRows = useRef(new Map<string, Candidate[]>());
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [alert, setAlert] = useState<RowAlert | null>(null);
@@ -79,7 +80,10 @@ export function ProfileDocuments<K extends DocumentKind>({ config }: { config: D
   const isDirty = (key: string) => drafts[key] !== undefined && (key === NEW || drafts[key] !== byId.get(key)?.markdown);
   const dirtyKeys = Object.keys(drafts).filter(isDirty);
   const setStatus = (key: string, status: Status) => setStatuses(old => ({ ...old, [key]: status }));
-  const dropDraft = (key: string) => setDrafts(old => { const next = { ...old }; delete next[key]; return next; });
+  function dropDraft(key: string) {
+    previousRows.current.delete(key);
+    setDrafts(old => { const next = { ...old }; delete next[key]; return next; });
+  }
   useEffect(() => { if (focusEditor.current && open) { focusEditor.current = false; editorHeading.current?.focus(); editorHeading.current?.scrollIntoView?.({ block: "nearest" }); } }, [open]);
   useEffect(() => { if (confirming) confirmButton.current?.focus(); }, [confirming]);
 
@@ -91,6 +95,10 @@ export function ProfileDocuments<K extends DocumentKind>({ config }: { config: D
   }
   function pendingFor(key: string): Pending | string {
     const markdown = drafts[key] ?? byId.get(key)?.markdown ?? "";
+    if (kind === "intelligence") {
+      const problem = candidateProblem(readCandidates(markdown) ?? []);
+      if (problem) return problem;
+    }
     if (key !== NEW) return { key, id: key, request: { markdown, expected_revision: byId.get(key)?.revision ?? "0", operation_id: crypto.randomUUID() } };
     const id = documentId(markdown);
     if (!id || !isDocumentId(id)) return `Give the ${noun} an id on its “id:” line: a lowercase letter followed by lowercase letters, digits or “-”.`;
@@ -156,7 +164,18 @@ export function ProfileDocuments<K extends DocumentKind>({ config }: { config: D
     void act(document, { verb: enabled ? "enable" : "disable", run: fence => saveDocument(kind, document.id, { ...fence, markdown }), done: null });
   }
   function show(key: string) { focusEditor.current = true; setOpen(key); if (key === open) editorHeading.current?.focus(); }
-  function edit({ key, markdown }: { key: string; markdown: string }) { setDrafts(old => ({ ...old, [key]: markdown })); setStatuses(old => ({ ...old, [key]: {} })); }
+  function edit({ key, markdown }: { key: string; markdown: string }) {
+    let approvalCleared = false;
+    if (kind === "intelligence") {
+      const prior = previousRows.current.get(key) ?? readCandidates(byId.get(key)?.markdown ?? "") ?? [];
+      const edit = guardCandidateEdit(prior, markdown);
+      previousRows.current.set(key, edit.rows);
+      markdown = edit.markdown;
+      approvalCleared = edit.cleared || (!edit.approved && !!statuses[key]?.approvalCleared);
+    }
+    setDrafts(old => ({ ...old, [key]: markdown }));
+    setStatuses(old => ({ ...old, [key]: { approvalCleared } }));
+  }
 
   const coordinator = useIntelligenceDraft({ id: `documents:${kind}`, label: title.toLowerCase(), dirty: dirtyKeys.length > 0, locked: busy !== null, save: saveAll, order: config.order });
   const locked = busy !== null || coordinator.saving;
@@ -210,6 +229,7 @@ export function ProfileDocuments<K extends DocumentKind>({ config }: { config: D
         <SubHeading ref={editorHeading} tabIndex={-1}>{openName}</SubHeading>
         {open !== NEW && !openDocument && <p className={styles.warning} role="status">This {noun} is no longer saved in AQ. Saving your text creates it again.</p>}
         {config.structured?.({ markdown: text, disabled: locked, onChange: markdown => edit({ key: open, markdown }) })}
+        {status.approvalCleared && <p className={styles.warning} role="status">Routing approval cleared because the candidate changed. Review the new candidate before approving it.</p>}
         <div className={styles.beside}>
           <div className={styles.document}>
             {config.enabledSwitch && frontmatterValue(text, "id") !== null && <label className={styles.switch}>

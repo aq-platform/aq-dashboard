@@ -53,6 +53,7 @@ function startupOverLimit(r: Record<string, unknown>): StartupOverLimit | undefi
 export type TaskBlocker = { edge_id: string; id: string; title: string | null; task_state: string | null; satisfied: boolean | null };
 /** `reported` is the server's readiness value as sent: for `unrecognized`, the value to show. */
 export type TaskWork = { state: WorkReadiness; reported: string; role?: TaskRole; reasons: HoldReason[]; execution: TaskExecution | null; blockers: TaskBlocker[]; complete: boolean; parent: GraphParent | null; routing?: TaskRouting;
+  version?: string;
   holdObservation?: AdaptedHoldObservation;
   recovery?: TaskRecovery;
   /** AQ's default policy completed the task and found no file change (`completed_without_changes`, owner ruling 4b). */
@@ -150,6 +151,7 @@ export function adaptTaskWork(raw: unknown, project: string, id: string) {
     const observation = adaptHoldObservation(value.hold_observation);
     if (observation) work.holdObservation = observation;
     if (route) work.routing = route;
+    if (typeof value.version === "string") work.version = value.version;
     if (role) work.role = role;
     if (value.completed_without_changes && work.state === "completed") work.noChanges = true;
     return work;

@@ -166,3 +166,16 @@ test("model suggestions are read by harness as the server answers them, and noth
     .toEqual({ codex: [{ provider: "openai", model: "gpt-x", source: null, observed_at: null }] });
   expect(Object.keys(await readModelSuggestions())).toEqual(["claude", "codex"]);
 });
+
+test("level responses preserve explicit candidate approvals and reject malformed approval data", () => {
+  const parse = (routing: unknown, harnesses = ["claude"]) => adaptDocument("intelligence", {
+    ...level, fields: { ...level.fields, candidates: [{ ...level.fields.candidates[0], harnesses, routing }] },
+  }).fields?.candidates[0]?.routing;
+  const valid = { max_risk: "medium", capabilities: ["git_history"] };
+  expect(parse(valid)).toEqual(valid);
+  expect(parse({ ...valid, capabilities: [] })?.capabilities).toEqual([]);
+  expect(() => parse(valid, ["opencode", "claude"])).toThrow(ContractError);
+  for (const invalid of [null, {}, { ...valid, max_risk: "unknown" }, { ...valid, capabilities: "git" }, { ...valid, capabilities: ["git", "git"] }]) {
+    expect(() => parse(invalid)).toThrow(ContractError);
+  }
+});
