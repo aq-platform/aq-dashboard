@@ -1,3 +1,4 @@
+import { readRetry } from "../../api/retry";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -264,4 +265,19 @@ test("opening Description without a step does not fetch the graph", async () => 
   renderApp("/playbooks?playbook=recovery&playbookTab=description");
   expect(await screen.findByText("Fixture description for Recovery.")).toBeVisible();
   expect(reads).toEqual([]);
+});
+
+test("scoped library reads recover from capacity limits and stop on denial", async () => {
+  let reads = 0;
+  server.use(http.get("/api/playbooks/library/", () => {
+    reads++;
+    return reads === 2 ? HttpResponse.json({ items: [] }) : new HttpResponse(null, { status: reads === 1 ? 429 : 403 });
+  }));
+  const { queryClient } = renderApp("/playbooks");
+  queryClient.setDefaultOptions({ queries: { ...readRetry, retryDelay: 0 } });
+  await screen.findByText("No playbooks in this scope.");
+  expect(reads).toBe(2);
+  await act(() => queryClient.invalidateQueries());
+  await screen.findByRole("alert");
+  expect(reads).toBe(3);
 });

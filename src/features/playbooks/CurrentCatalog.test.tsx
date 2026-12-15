@@ -1,3 +1,4 @@
+import { readRetry } from "../../api/retry";
 import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -225,4 +226,18 @@ test("one playbook groups retained digests under the version chosen by its bindi
   await userEvent.click(within(roster).getByRole("button",{name:/Retained version/}));
   expect(router.state.location.search).toContain(encodeURIComponent(old.key));
   expect(await screen.findByText("Previous policy")).toBeVisible();
+});
+
+test("a busy catalog recovers on the same scoped request without refreshing", async () => {
+  capability();
+  const reads: string[] = [];
+  server.use(http.get("/api/playbooks/inspection/catalog/definitions", ({ request }) => {
+    reads.push(request.url);
+    return reads.length <= 2 ? HttpResponse.json({}, { status: 503 }) : HttpResponse.json(definitionCatalog());
+  }));
+  const { queryClient } = renderApp("/playbooks?view=definitions");
+  queryClient.setDefaultOptions({ queries: { ...readRetry, retryDelay: 0 } });
+  await screen.findByRole("list", { name: "Current playbook definitions" });
+  expect(reads).toHaveLength(3);
+  expect(new Set(reads).size).toBe(1);
 });
