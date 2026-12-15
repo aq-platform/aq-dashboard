@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dagre from "@dagrejs/dagre";
 import type { ScopedGraph, ScopedStep } from "./scopedContracts";
 import { ScopedStepInspector } from "./ScopedStepInspector";
@@ -11,8 +11,17 @@ export function ScopedWorkflow({ graph, initialStep, historical = false, sourceL
   const linkedStep = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null);
-  // Keep the graph node under the pointer between the two clicks of a double-click.
+  const pendingScroll = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(pendingScroll.current), []);
   useEffect(() => { if (selected) heading.current?.focus({ preventScroll: true }); }, [selected]);
+  function inspect(node: ScopedStep, pointer: boolean) {
+    setSelected(node.id);
+    window.clearTimeout(pendingScroll.current);
+    // Keep call nodes under the pointer long enough to follow a double-click.
+    pendingScroll.current = window.setTimeout(() => {
+      if (document.activeElement === heading.current) heading.current?.scrollIntoView?.({ block: "center" });
+    }, pointer && node.kind === "call" && onFollowCall ? 450 : 0);
+  }
   useEffect(() => {
     linkedStep.current?.focus();
     linkedStep.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -42,6 +51,17 @@ export function ScopedWorkflow({ graph, initialStep, historical = false, sourceL
     dagre.layout(diagram);
     return diagram;
   }, [graph]);
+  // A wide workflow may have many empty columns before its entry point.
+  useLayoutEffect(() => {
+    const diagram = diagramRef.current;
+    const entry = Object.values(graph.entries)[0];
+    if (!diagram || !entry || initialStep) return;
+    const start = layout.node(`step:${typeof entry === "string" ? entry : entry.start}`);
+    if (start) {
+      diagram.scrollLeft = Math.max(0, start.x - diagram.clientWidth / 2);
+      diagram.scrollTop = Math.max(0, start.y - 85);
+    }
+  }, [graph, layout, initialStep]);
   const step = graph.steps.find(s => s.id === selected);
   return <>
     {historical ? <h3>Saved workflow</h3> : <div className={styles.primer}>
@@ -70,8 +90,8 @@ export function ScopedWorkflow({ graph, initialStep, historical = false, sourceL
         </svg>
         {graph.steps.map(node => {
           const position = layout.node(`step:${node.id}`);
-          return <button key={node.id} ref={node.id === initialStep ? linkedStep : undefined} className={styles.graphNode} data-step-id={node.id} data-value-related={related.has(node.id)} style={{ left: position.x - 110, top: position.y - 40 }} aria-label={`${node.kind} ${node.title}`} aria-pressed={selected === node.id} onClick={() => setSelected(node.id)}
-            onDoubleClick={() => { if (node.kind === "call") onFollowCall?.(node); }}
+          return <button key={node.id} ref={node.id === initialStep ? linkedStep : undefined} className={styles.graphNode} data-step-id={node.id} data-value-related={related.has(node.id)} style={{ left: position.x - 110, top: position.y - 40 }} aria-label={`${node.kind} ${node.title}`} aria-pressed={selected === node.id} onClick={event => inspect(node, event.detail > 0)}
+            onDoubleClick={() => { if (node.kind === "call" && onFollowCall) { window.clearTimeout(pendingScroll.current); onFollowCall(node); } }}
             onKeyDown={event => { if (event.key === "Enter" && node.kind === "call" && onFollowCall) { event.preventDefault(); onFollowCall(node); } }}>
             <small>{node.kind}</small>{" "}<strong>{node.title}</strong>
           </button>;

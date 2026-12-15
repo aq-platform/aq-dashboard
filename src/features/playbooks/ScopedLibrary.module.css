@@ -21,7 +21,7 @@
 .tabs [aria-selected="true"] { color:var(--color-accent);border-color:var(--color-accent); }
 .primer { margin-block:var(--space-4);color:var(--color-text-secondary); }
 .primer p { margin:0 0 var(--space-1); }
-.graphScroll { overflow:auto;max-inline-size:100%;border:1px solid var(--color-border);border-radius:var(--radius-control); }
+.graphScroll { overflow:auto;max-block-size:min(65dvh,720px);max-inline-size:100%;border:1px solid var(--color-border);border-radius:var(--radius-control); }
 .graph { position:relative;min-inline-size:280px; }
 .graph svg { position:absolute;inset:0; }
 .graph path { stroke:var(--color-text-secondary);stroke-width:2;fill:none; }

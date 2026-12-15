@@ -30,6 +30,7 @@ for (const width of [1440, 390, 320]) for (const kind of ["invoke", "decide", "w
     const inspector = page.getByRole("complementary", { name: "Step details" });
     await diagram.getByRole("button", { name: `${kind} ${kind === "invoke" ? "Publish" : `Inspect ${kind}`}`, exact: true }).click();
     await expect(inspector.getByRole("heading", { name: kind === "invoke" ? "Publish" : `Inspect ${kind}`, exact: true })).toBeVisible();
+    await expect(inspector.getByRole("heading", { name: kind === "invoke" ? "Publish" : `Inspect ${kind}`, exact: true })).toBeInViewport();
     await expect(inspector.locator("details")).toHaveCount(0);
     const audit = await new AxeBuilder({ page }).include('[aria-label="Step details"]').include('[aria-label="Values in this run"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(audit.violations).toEqual([]);
