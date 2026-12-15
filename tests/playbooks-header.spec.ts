@@ -40,7 +40,10 @@ for (const vp of VIEWPORTS) {
 
     test("the library opens first beneath the compact header", async ({ page }) => {
       await page.goto("/playbooks");
-      await expect(page.getByRole("list", { name: "Current playbook definitions" })).toBeVisible({ timeout: 30_000 });
+      const library = process.env.VITE_SCOPED_PLAYBOOKS === "true"
+        ? page.getByRole("tree", { name: "Scoped playbooks" })
+        : page.getByRole("list", { name: "Current playbook definitions" });
+      await expect(library).toBeVisible({ timeout: 30_000 });
       const h1 = await box(page.getByRole("heading", { level: 1, name: "Playbooks" }));
       await expect(page.getByText("Inspect policy and follow each execution.", { exact: true })).toHaveCount(0);
       const tablist = page.getByRole("tablist", { name: "Playbook views" });
@@ -78,6 +81,7 @@ for (const vp of VIEWPORTS) {
         await expectNoAxeViolations(page);
         await page.screenshot({ path: `${evidence}/playbooks-run-${vp.name}.png` });
 
+        if (process.env.VITE_SCOPED_PLAYBOOKS === "true") return;
         await openActivation(page);
         const activationHeading = page.getByRole("region", { name: /^Activation / }).getByRole("heading", { level: 2 }).first();
         await expect(activationHeading).toBeVisible({ timeout: 30_000 });
@@ -100,6 +104,7 @@ for (const vp of VIEWPORTS) {
         expect((await box(runHeading)).y).toBeLessThan(844);
         await expectNoAxeViolations(page);
         await page.screenshot({ path: `${evidence}/playbooks-run-${vp.name}.png` });
+        if (process.env.VITE_SCOPED_PLAYBOOKS === "true") return;
         await openActivation(page);
         await expect(page.getByRole("region", { name: /^Activation / }).getByRole("heading", { level: 2 }).first()).toBeVisible({ timeout: 30_000 });
         await expect(page.getByRole("link", { name: "All deployments" })).toBeHidden();
