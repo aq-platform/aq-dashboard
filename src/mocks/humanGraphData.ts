@@ -332,6 +332,9 @@ export type FixtureRouteEntry = {
     harnesses: string[];
     providers: string[];
     prefer: string[];
+    balancing?: { qualification: { risk: string; locality: string; capabilities: string[] } };
+    required_harnesses?: string[];
+    required_providers?: string[];
     prefer_harnesses?: string[];
     prefer_providers?: string[];
     lane: string | null;

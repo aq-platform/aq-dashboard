@@ -173,7 +173,7 @@ export function RecordActions(props:{record:ActionContext;author?:boolean;pinned
 function Actions({record,author=false,pinned,kinds:only,variant="default",execution,hasDraftDescendants,onCrossDependencies}:{record:ActionContext;author?:boolean;pinned?:string;kinds?:ActionKind[];variant?:Variant;execution?:TaskExecutionFacts;hasDraftDescendants?:boolean;onCrossDependencies?:()=>void}) {
   const {bootstrap,queryContext,reportAccessDenied,reportIncompatible}=useSession();const cache=useQueryClient(), navigate=useNavigate();
   const canSetStoryPoints=bootstrap.capability("tasks.story_points").enabled;
-  const canPrefer = bootstrap.capability(TASK_ROUTE_PREFERENCES).enabled;
+  const canRestrict = bootstrap.capability(TASK_ROUTE_PREFERENCES).enabled;
   const routeKinds:ActionKind[]=!execution?.routing?[]:execution.routing.state==="routed"?["task.route.set","task.route.clear"]:["task.route.set"];
   const [kind,setKind]=useState<ActionKind|null>(null),[open,setOpen]=useState(false),[draft,setDraft]=useState(()=>draftFor(record,author));
   const [baseline,setBaseline]=useState(record),[intent,setIntent]=useState<FrozenAction|null>(null),[operation,setOperation]=useState<ActionOperation|null>(null);
@@ -236,8 +236,8 @@ function Actions({record,author=false,pinned,kinds:only,variant="default",execut
     if(unsettled){if(k===kind)setOpen(true);return;}
     frozen.current=null;setIntent(null);setOperation(null);setRetired(false);setUnknown(false);setError(null);setRebased(null);setRefusal(null);setBaseline(record);setDraft(draftFor(record,author));setRoute(k === "task.route.set" && execution?.routing?.route ? {
       class: execution.routing.route.class,
-      preferredHarnesses: canPrefer ? execution.routing.route.prefer_harnesses ?? [] : [],
-      preferredProviders: canPrefer ? execution.routing.route.prefer_providers ?? [] : [],
+      requiredHarnesses: canRestrict ? execution.routing.route.required_harnesses ?? [] : [],
+      requiredProviders: canRestrict ? execution.routing.route.required_providers ?? [] : [],
     } : NO_ROUTE);setRole(execution?.role?.source==="task"?execution.role.id:"");setKind(k);setOpen(true);
   }
   function fields(k: ActionKind): ActionFields {
@@ -274,8 +274,8 @@ function Actions({record,author=false,pinned,kinds:only,variant="default",execut
         if (!route.class) throw new Error("Choose a level.");
         return { payload: {
           class: route.class,
-          ...(canPrefer && route.preferredHarnesses.length > 0 && { harnesses: route.preferredHarnesses }),
-          ...(canPrefer && route.preferredProviders.length > 0 && { providers: route.preferredProviders }),
+          ...(canRestrict && route.requiredHarnesses.length > 0 && { harnesses: route.requiredHarnesses }),
+          ...(canRestrict && route.requiredProviders.length > 0 && { providers: route.requiredProviders }),
         } };
       case "task.reprioritize": {
         const priority = draft.priority.trim();
@@ -335,7 +335,10 @@ function Actions({record,author=false,pinned,kinds:only,variant="default",execut
         {kind==="task.reprioritize"&&<><label>Priority<input required inputMode="numeric" pattern="-?[0-9]*" maxLength={8} value={draft.priority} onChange={e=>update("priority",e.target.value)}/></label><p className={styles.meta}>A whole number from -1000000 to 1000000. AQ starts higher-priority tasks first. This dashboard can't read the current priority yet.</p></>}
         {kind==="task.role.set"&&<><RoleSelect project={record.project.id} value={role} onChange={setRole} current={execution?.role?.source==="task"?execution.role.id:undefined} hintClassName={styles.meta}/>
           <p className={styles.meta}>The role can be changed until one of the task's attempts has started.</p></>}
-        {kind==="task.route.set"&&<RouteFields value={route} canPrefer={canPrefer} onChange={setRoute}/>}
+        {kind==="task.route.set"&&<>
+          <RouteFields value={route} canRestrict={canRestrict} onChange={setRoute}/>
+          {execution?.routing?.route?.qualification && <p>Setting a route replaces the automatic risk, capability and locality rules for this task. Project permissions, execution limits and worker requirements still apply.</p>}
+        </>}
         {kind==="task.route.clear"&&<p>Remove this task's route. Under an automatic router the task then waits for routing until it is routed again.</p>}
         {kind==="task.activate.subtree"&&<p>Make every draft descendant of this task eligible for scheduling.</p>}
         {kind==="task.activate"&&<><p>Change this task from Draft to Active.</p>

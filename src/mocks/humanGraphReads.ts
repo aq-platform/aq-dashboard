@@ -248,9 +248,21 @@ export function graphReadHandlers(reads: GraphReads, state: GraphState) {
 export function graphDetailHandlers(reads: GraphReads, state: GraphState) {
   const { routeLog, descendants } = state;
   return [
-    http.get("/api/tasks/:id/routes", ({ params }) =>
-      HttpResponse.json({ items: routeLog.get(String(params.id)) ?? [] }),
-    ),
+    http.get("/api/tasks/:id/routes", ({ params }) => {
+      const task = String(params.id);
+      const items = routeLog.get(task) ?? [];
+      const current = items[0];
+      if (task !== ID.replay || current?.route?.source !== "router") return HttpResponse.json({ items });
+      const { harness, provider, model } = RAN_WITH;
+      return HttpResponse.json({ items, selection: {
+        route_sequence: current.sequence, at_ms: current.at_ms, attempt_id: holdingExecution({ id: task })!.attempt_id,
+        selected: { harness, provider, model }, reason: "Fixture: the preferred harness had capacity.",
+        excluded: [
+          { harness: "opencode", provider: "ollama", model: "local-fixture", reason: "Fixture: all slots were busy." },
+          { harness: "antigravity", provider: "google", model: "cloud-fixture", reason: "Fixture: no valid credential was available." },
+        ],
+      } });
+    }),
     http.get(`${path}/tasks/:id/summary`, ({ params }) =>
       withTask(params, reads, state, (node) => {
         const kids = descendants(node.id);

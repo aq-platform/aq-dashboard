@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { handlersFor } from "../../../mocks/handlers";
 import { FIXTURE_IDS } from "../../../mocks/humanGraph";
 import { renderApp } from "../../../test/renderApp";
+import { adaptTaskRoutes, adaptTaskRouting } from "../taskRouting";
 import { classLabel, elapsed, routePreferenceSummary } from "./TaskRoute";
 
 // Spec 0011 §8 against the labelled routing fixtures (src/mocks/humanGraph.ts): "Approve recovery plan" is ready and waits
@@ -35,7 +36,7 @@ test("labels: a class reads in the owner's words and the wait in minutes by the 
   const legacy = { class: "standard-high", harnesses: ["codex"], providers: ["openai"], prefer: [], lane: null, provider_intent: "any", source: "owner", policy_digest: null };
   expect(routePreferenceSummary(legacy)).toBe("");
   expect(routePreferenceSummary({ ...legacy, prefer_harnesses: ["codex", "claude"], prefer_providers: ["openai", "anthropic"] }))
-    .toBe("Preferred harness: Codex, then Claude · Preferred provider: OpenAI, then Anthropic");
+    .toBe("Preferred harness: Codex, then Claude · Preferred provider: Codex, then Claude");
 });
 
 test("a ready task under an automatic router with no route says it is waiting for routing and for how long", async () => {
@@ -61,6 +62,13 @@ test("a routed task shows its class, lane and preferences, with the reasons behi
   await userEvent.click(within(box as HTMLElement).getByText("Why this route"));
   const history = await within(box as HTMLElement).findByRole("list", { name: "Route history" });
   expect(reads).toBe(1);
+  expect(box).toHaveTextContent("Selected Claude Code · claude-opus-5-5");
+  expect(box).toHaveTextContent("High risk · Balanced inference");
+  expect(box).toHaveTextContent("Required capabilities · git_history");
+  expect(box).toHaveTextContent("Fixture: the preferred harness had capacity.");
+  const excluded = within(region).getByRole("list", { name: "Excluded candidates" });
+  expect(excluded).toHaveTextContent("OpenCode · local-fixture · Fixture: all slots were busy.");
+  expect(excluded).toHaveTextContent("Antigravity · cloud-fixture · Fixture: no valid credential was available.");
   expect(within(history).getAllByRole("listitem").map(li => li.textContent)).toEqual(expect.arrayContaining([
     "Fixture: the task touches the backend lane.", "Fixture: risk was assessed as high, so the class was raised to high effort."]));
 });
@@ -90,7 +98,7 @@ test("a failed history read says so inside the disclosure and the rest of Status
   expect(within(region).getByText("Standard · High")).toBeVisible();
 });
 
-test("Set route lists the saved levels by id and sends the level as the class with its preferences; the work read then shows the route", async () => {
+test("Set route lists the saved levels by id and sends the level as the class with its requirements; the work read then shows the route", async () => {
   const sent: { kind: string; payload: Record<string, unknown> }[] = [];
   server.events.on("request:start", async ({ request }) => { if (request.method === "POST" && new URL(request.url).pathname === "/api/v1/actions") sent.push(await request.clone().json()); });
   const region = await open(FIXTURE_IDS.approve);
@@ -103,7 +111,7 @@ test("Set route lists the saved levels by id and sends the level as the class wi
   expect(sent).toEqual([]);
   await userEvent.selectOptions(select, "standard-high");
   expect(within(dialog).queryByRole("checkbox")).toBeNull();
-  await userEvent.selectOptions(within(dialog).getByLabelText("Preferred provider"), "fixture-provider");
+  await userEvent.selectOptions(within(dialog).getByLabelText("Required provider"), "fixture-provider");
   await userEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
   expect(await within(dialog).findByText("Route set to Standard · High")).toBeVisible();
   expect(sent).toHaveLength(1);
@@ -111,8 +119,11 @@ test("Set route lists the saved levels by id and sends the level as the class wi
   expect(sent[0]!.payload).not.toHaveProperty("harnesses");
   await userEvent.click(within(dialog).getByRole("button", { name: "Close action" }));
   expect(await within(region).findByText("Standard · High", { selector: "[data-task-route] strong" })).toBeVisible();
-  expect(within(region).getByText(/Preferred provider: fixture-provider/)).toBeVisible();
+  expect(within(region).getByText(/Required provider: fixture-provider/)).toBeVisible();
   expect(within(region).queryByText("Waiting for routing")).toBeNull();
+  expect(within(region).queryByText(/Preferred provider/)).toBeNull();
+  const edit = await action(region, "Set route");
+  expect(await within(edit).findByLabelText("Required provider")).toHaveValue("fixture-provider");
 });
 
 test("an older server receives a class-only route", async () => {
@@ -124,8 +135,8 @@ test("an older server receives a class-only route", async () => {
   const region = await open(FIXTURE_IDS.approve);
   const dialog = await action(region, "Set route");
   await userEvent.selectOptions(await within(dialog).findByLabelText("Level"), "standard-high");
-  expect(within(dialog).queryByLabelText("Preferred provider")).toBeNull();
-  expect(within(dialog).queryByLabelText("Preferred harness")).toBeNull();
+  expect(within(dialog).queryByLabelText("Required provider")).toBeNull();
+  expect(within(dialog).queryByLabelText("Required harness")).toBeNull();
   await userEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
   await within(dialog).findByText("Route set to Standard · High");
   expect(sent).toHaveLength(1);
@@ -179,4 +190,62 @@ test("Set route offers every saved level, whatever its id, in the order simple t
   await userEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toMatchObject({ kind: "task.route.set", payload: { class: "research" } });
+});
+
+test("a router preference never becomes an owner requirement when the form opens", async () => {
+  const region = await open(FIXTURE_IDS.replay);
+  const edit = await action(region, "Set route");
+  expect(await within(edit).findByLabelText("Required harness")).toHaveValue("");
+  expect(within(edit).getByLabelText("Required provider")).toHaveValue("");
+  expect(edit).toHaveTextContent("AQ waits if no candidate meets every requirement you set.");
+  expect(edit).toHaveTextContent("Setting a route replaces the automatic risk, capability and locality rules");
+});
+
+test("route requirements take precedence over duplicate legacy preferences", () => {
+  const route = { class: "standard-high", source: "router", lane: null, provider_intent: "any", policy_digest: null,
+    harnesses: [], providers: [], prefer: [], prefer_harnesses: ["opencode", "antigravity"], prefer_providers: ["ollama"],
+    balancing: { required_harnesses: ["opencode"], required_providers: ["ollama"] } };
+  const adapt = (fields: object) => adaptTaskRouting({ state: "routed", since_ms: 1, route: { ...route, ...fields } })!.route!;
+  expect(routePreferenceSummary(adapt({}))).toBe("Preferred harness: Antigravity");
+  expect(routePreferenceSummary(adapt({ required_harnesses: [] }))).toBe("Preferred harness: OpenCode, then Antigravity");
+  expect(() => adapt({ required_providers: "ollama" })).toThrow();
+  expect(() => adapt({ sequence: -1 })).toThrow();
+  expect(() => adapt({ balancing: { qualification: null } })).toThrow();
+  expect(() => adapt({ balancing: { qualification: { risk: "low", locality: "local_only", capabilities: ["a", "a"] } } })).toThrow();
+});
+
+const selection = { route_sequence: 1, attempt_id: "00000000-0000-0000-0000-000000000301", at_ms: 1,
+  selected: { provider: "google", harness: "antigravity", model: "model-a" }, reason: "Fixture selection", excluded: [] };
+test("old responses omit selection, malformed candidate data never becomes an explanation", () => {
+  expect(adaptTaskRoutes({ items: [] }).selection).toBeNull();
+  for (const change of [{ attempt_id: null }, { route_sequence: 0 }, { selected: {} }, { reason: 5 },
+    { excluded: [{ ...selection.selected, reason: null }] }, { excluded: "missing" }]) {
+    expect(() => adaptTaskRoutes({ items: [], selection: { ...selection, ...change } })).toThrow();
+  }
+});
+
+test.each([{ route_sequence: 2 }, { attempt_id: "00000000-0000-0000-0000-000000000305" }])(
+  "selection from a different route or attempt is hidden %o", async change => {
+    server.use(http.get("/api/tasks/:id/routes", () => HttpResponse.json({
+      items: [{ sequence: 1, at_ms: 1, route: { class: "standard-high", source: "router", lane: null, provider_intent: "any",
+        policy_digest: null, harnesses: [], providers: [], prefer: [], reasons: [] } }],
+      selection: { ...selection, ...change },
+    })));
+    const region = await open(FIXTURE_IDS.replay);
+    await userEvent.click(await within(region).findByText("Why this route"));
+    await within(region).findByRole("list", { name: "Route history" });
+    expect(within(region).queryByText("Fixture selection")).toBeNull();
+  });
+
+test.each([1, 2])("shows an unrouted decision only for the same task version (%i)", async version => {
+  server.use(http.get("/api/tasks/:id/routes", () => HttpResponse.json({ items: [], unrouted: {
+    outcome: "unroutable", task_version: version, reasons: [{ code: "policy", detail: "Fixture policy limits this task." }],
+  } })));
+  const region = await open(FIXTURE_IDS.approve);
+  await userEvent.click(await within(region).findByText("Why it’s waiting"));
+  if (version === 1) expect(await within(region).findByText("Fixture policy limits this task.")).toBeVisible();
+  else {
+    expect(await within(region).findByText("No explanation recorded for this task version.")).toBeVisible();
+    expect(within(region).queryByText("Fixture policy limits this task.")).toBeNull();
+  }
 });
