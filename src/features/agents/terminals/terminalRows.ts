@@ -3,7 +3,7 @@ import type { ManualAgent, ManualFleet } from "../swarm/manualFleet";
 
 export type Row = {
   key: string; id: string; project: string; projectId: string; worker: string;
-  model: string; status: string; terminal: string | null; manual: boolean;
+  model: string; harness?: string | null; status: string; terminal: string | null; manual: boolean;
 };
 
 const validKey = (key: unknown) => typeof key === "string" && /^(manual|native):.{1,256}$/.test(key);
@@ -14,7 +14,7 @@ export function validIds(value: unknown): value is string[] {
 function nativeRow(agent: AgentView, worker: NodeView): Row {
   return {
     key: `native:${agent.sessionId}`, id: agent.sessionId, project: agent.task?.title ?? agent.project.label, projectId: agent.project.id,
-    worker: worker.name, model: [agent.provider, agent.model].filter(Boolean).join(" · "), status: "Listed in Swarm", terminal: agent.terminalId, manual: false,
+    worker: worker.name, harness: agent.ranWith?.harness ?? agent.harness, model: [agent.provider, agent.model].filter(Boolean).join(" · "), status: "Listed in Swarm", terminal: agent.terminalId, manual: false,
   };
 }
 function manualRow(agent: ManualAgent, names: Record<string, string>): Row {

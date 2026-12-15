@@ -2,9 +2,10 @@ import { type ReactNode } from "react";
 import { FileText, MessageSquare, PanelRight } from "lucide-react";
 import { type SessionView } from "../../api/adapters/inspection";
 import { formatAge } from "../../components/time/relative";
-import { executionAuthorityText, profileText } from "./labels";
+import { executionAuthorityText, isAntigravity, observedEnded, profileText } from "./labels";
 import { ObservationLabel } from "./ObservationState";
 import styles from "./Agents.module.css";
+import { SessionAnswer } from "./SessionAnswer";
 import { InteractiveTerminal } from "./InteractiveTerminal";
 import { Icon } from "../../components/icons";
 import { ActionButton, Toolbar } from "../../components/layout/Workspace";
@@ -15,15 +16,18 @@ function providerText(s: SessionView) {
 }
 
 function SessionFacts({ s, serverTime }: Pick<SessionWorkspace, "s" | "serverTime">) {
+  const started = s.lifecycle?.startedAt;
   const lastActivityAt = s.observation.lastObservationAt ?? s.lastActivityAt;
   return (
     <>
       <span>
         <ObservationLabel session={s} />
       </span>
-      <span className={styles.footerCentral}>
-        Central state: {executionAuthorityText(s.executionAuthority)}
-      </span>
+      {started && !s.lifecycle?.stoppedAt && s.executionAuthority === "granted" ? (
+        <span>Started <time dateTime={started} title={started}>{formatAge(serverTime, started)}</time></span>
+      ) : (
+        <span className={styles.footerCentral}>Execution authority: {executionAuthorityText(s.executionAuthority)}</span>
+      )}
       <span>
         {lastActivityAt ? `Last activity ${formatAge(serverTime, lastActivityAt)}` : "Last activity unknown"}
       </span>
@@ -32,6 +36,7 @@ function SessionFacts({ s, serverTime }: Pick<SessionWorkspace, "s" | "serverTim
 }
 function PrimaryPane({ model, facts }: { model: SessionWorkspace; facts: ReactNode }) {
   const { s, split, live, terminal, feed, drawer, openDrawer, messageBlocked } = model;
+  const antigravity = isAntigravity(s.ranWith?.harness ?? s.profile.harness);
   return (
     <div className={styles.paneSlot}>
       {split && (
@@ -45,9 +50,12 @@ function PrimaryPane({ model, facts }: { model: SessionWorkspace; facts: ReactNo
           key={s.terminal!.id}
           terminalId={s.terminal!.id}
           name={s.label}
+          watchByDefault={antigravity}
+          inputEnabled={!antigravity || !(s.lifecycle?.stoppedAt || observedEnded(s.observation.state))}
+          progress={s.observation.lastProgressAt ? formatAge(model.serverTime, s.observation.lastProgressAt) : undefined}
           feed={feed}
           facts={facts}
-          label={split ? `Interactive agent terminal, ${s.label}` : undefined}
+          label={antigravity ? `Agent terminal, ${s.label}` : split ? `Interactive agent terminal, ${s.label}` : undefined}
           transcriptOpen={drawer === "transcript"}
           onTranscript={(from) => openDrawer("transcript", from)}
           onDetails={(from) => openDrawer("details", from)}
@@ -71,6 +79,7 @@ function PrimaryPane({ model, facts }: { model: SessionWorkspace; facts: ReactNo
 }
 function SecondaryPane({ split, second, others, onViewChange }: SessionWorkspace) {
   if (!split || !second?.terminal) return null;
+  const antigravity = isAntigravity(second.profile.harness);
   return (
     <div className={styles.paneSlot}>
       <div className={styles.paneCaption}>
@@ -90,7 +99,9 @@ function SecondaryPane({ split, second, others, onViewChange }: SessionWorkspace
         key={second.terminal.id}
         terminalId={second.terminal.id}
         name={second.label}
-        label={`Interactive agent terminal, ${second.label}`}
+        watchByDefault={antigravity}
+        inputEnabled={!antigravity || !(second.lifecycle?.stoppedAt || observedEnded(second.observation.state))}
+        label={antigravity ? `Agent terminal, ${second.label}` : `Interactive agent terminal, ${second.label}`}
       />
     </div>
   );
@@ -149,6 +160,7 @@ export function SessionPanes({ model, taskLink }: { model: SessionWorkspace; tas
         <Toolbar className={styles.outputHeading}>
           <strong title={providerText(s)}>{providerText(s)}</strong>
           {phone && taskLink}
+          <SessionAnswer model={model} />
         </Toolbar>
       )}
       {/* Split (spec §6): at most two panes, offered only while each fits 80 columns at the readable font size. */}
