@@ -26,6 +26,7 @@
 .graph svg { position:absolute;inset:0; }
 .graph path { stroke:var(--color-text-secondary);stroke-width:2;fill:none; }
 .graph text { fill:var(--color-text);font-size:13px; }
+.graph svg > text { paint-order:stroke fill;stroke:var(--color-panel);stroke-width:5px;stroke-linejoin:round; }
 .graph .chain { stroke:var(--color-accent);stroke-width:2;stroke-dasharray:6 3;fill:var(--color-raised); }
 .graphNode { position:absolute;inline-size:220px;block-size:80px;display:grid;align-content:center;gap:4px;padding:8px;font:inherit;color:var(--color-text);background:var(--color-panel);border:1px solid var(--color-border);border-radius:var(--radius-control);cursor:pointer; }
 .graphNode strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }

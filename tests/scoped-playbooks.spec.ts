@@ -52,6 +52,9 @@ for (const width of [1440, 390, 320]) {
     const first = page.getByRole("button", { name: "join First join" });
     await expect(first).toBeVisible();
     await expect(page.locator("svg text").filter({ hasText: "Recovery attempts" })).toBeVisible();
+    const diagram = page.getByRole("region", { name: "Workflow diagram" });
+    await expect(diagram.locator("svg > text").first()).toHaveCSS("paint-order", /^stroke/);
+    await expect(diagram.locator("svg > text ~ path")).toHaveCount(0);
     for (const label of ["Calls", "Reacts to", "Takes", "Ends with", "Called by"]) await expect(page.locator("dt").getByText(label, { exact: true })).toBeVisible();
     await first.click();
     await expect(page.getByRole("region", { name: "Step details" })).toContainText("join-one");

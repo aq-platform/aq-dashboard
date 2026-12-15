@@ -83,9 +83,11 @@ export function ScopedWorkflow({ graph, initialStep, historical = false, sourceL
             const bottom = Math.max(...members.map(n => n.y + 55));
             return <g key={index}><rect x={x} y={y} width={right - x} height={bottom - y} rx={12} className={styles.chain} /><text x={x + 8} y={y + 18}>{chain.label}</text></g>;
           })}
+          {/* Paint all connectors before the exit labels in dense workflows. */}
+          {layout.edges().map(edge => <path key={edge.name} d={layout.edge(edge).points.map((p: { x: number; y: number }, i: number) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} />)}
           {layout.edges().map(edge => {
             const route = layout.edge(edge);
-            return <g key={edge.name}><path d={route.points.map((p: { x: number; y: number }, i: number) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ")} /><text x={route.x} y={route.y} textAnchor="middle">{route.label} ↓</text></g>;
+            return <text key={edge.name} x={route.x} y={route.y} textAnchor="middle">{route.label} ↓</text>;
           })}
         </svg>
         {graph.steps.map(node => {
