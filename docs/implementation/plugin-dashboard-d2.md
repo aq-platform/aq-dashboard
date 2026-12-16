@@ -116,6 +116,49 @@ review, native focus containment and browser axe results remain pending. The
 reference image, manifest and product design sections 3–4 were reviewed again.
 No live server or served production-bundle visual acceptance is claimed.
 
+## Fetch-cycle repair (2026-12-16, second browser-gate retry)
+
+The earlier accessor fixture kept a mutable `inner` fetch. An interceptor such
+as MSW captures the previous fetch before assigning its replacement; that previous
+fixture then called the replacement again on every non-discovery request. This
+formed a cycle before bootstrap could complete. Discovery alone did not expose it.
+
+Changed files in this retry:
+
+- `tests/plugin-dashboard.spec.ts`: use the shared serializable discovery installer.
+- `tests/support/plugin-discovery.ts`: capture each wrapper's delegate separately
+  when fetch is assigned, preserving held discovery and old-server responses.
+- `src/plugins/browserFixtures.test.ts`: reproduce the interceptor retaining the
+  previous fetch, verify ordinary bootstrap delegation exactly once at root and
+  `/aq`, and verify held discovery and the old-server 404.
+- This handoff record.
+
+The regression was run against the previous mutable-delegate implementation:
+`pnpm test src/plugins/browserFixtures.test.ts --maxWorkers=1` failed twice with
+`Recursive fetch fixture` (root and `/aq`), while its 404 case passed. The helper
+was restored to the fixed implementation; the same command then passed all three
+cases as part of the focused run below. This is a deterministic reproduction of
+a fixture defect, not proof that it explains every failure in the supplied CI
+run, whose gate-only log still has no scenario diagnostics.
+
+Checks on the fixed tree:
+
+- `pnpm install --frozen-lockfile --store-dir /tmp/aq-pnpm-store`: passed, pinned pnpm 10.34.5.
+- `pnpm test src/plugins src/app/navigation.test.tsx src/app/Shell.test.tsx src/features/work/Work.test.tsx --maxWorkers=1`:
+  passed, 7 files, 108 tests passed and 3 existing skips; existing jsdom canvas warnings.
+- `pnpm typecheck`: passed.
+- `pnpm lint`: passed.
+- `pnpm exec vite build --outDir /tmp/aq-dashboard-dist`: passed; existing chunk-size warning.
+- `node scripts/check-bundle.mjs /tmp/aq-dashboard-dist`: passed; no mocks or fixtures.
+- `pnpm exec playwright test tests/plugin-dashboard.spec.ts --list`: passed, 24 cases.
+- `pnpm exec playwright test tests/plugin-dashboard.spec.ts --workers=1 --max-failures=1 --output=/tmp/aq-plugin-playwright`:
+  failed at launch because Chromium is absent; 23 cases did not run. No browser
+  scenario, axe result or desktop/phone capture is claimed.
+
+Reviewed the fixture extraction diff and the complete new helper and regression
+test. Production sources and layout remain unchanged in this retry. The exact
+operator browser command, expected scenarios and pending visual review described
+above still apply. Full browser and visual acceptance remains open.
 ## Host browser verification on 16 December 2026
 
 Chromium ran the plugin suite on the host against the mock Vite server at
