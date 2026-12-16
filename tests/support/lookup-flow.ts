@@ -5,7 +5,11 @@ export async function lookupNavigation(page: Page) {
   if (page.viewportSize()!.width < 768) {
     const nav = page.getByRole("navigation", { name: "Primary (compact)" });
     const more = nav.getByRole("button", { name: /^More(?:\s*, current section)?$/ });
-    if (await more.getAttribute("aria-expanded") !== "true") await more.click();
+    // A destination change closes More in an effect. Wait for that close
+    // before reopening, even when consecutive plugin pages share a heading.
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
     return nav;
   }
   return page.getByRole("navigation", { name: "Primary", exact: true });
@@ -94,8 +98,12 @@ export async function lookupFlow(page: Page, info: TestInfo, options: {
     await expect(page.getByText("Subpath: AQ-23", { exact: true })).toBeVisible();
     await lookupCapture(page, info, "lookup-page");
     await (await lookupNavigation(page)).getByRole("link", { name: "Example lookup", exact: true }).click();
+    await expect(page).toHaveURL(`${new URL(options.baseURL).origin}${base}/plugins/example/lookup`);
     await expect(page.getByRole("heading", { name: "Example lookup", exact: true })).toBeVisible();
-    await (await lookupNavigation(page)).getByRole("link", { name: "Work", exact: true }).click();
+    const work = (await lookupNavigation(page)).getByRole("link", { name: "Work", exact: true });
+    await expect(work).toBeVisible();
+    if (page.viewportSize()!.width < 768) await lookupCapture(page, info, "lookup-mobile-exit");
+    await work.click();
   }
   await expect(page.getByRole("heading", { name: "Work", exact: true })).toBeVisible();
   expect(commands).toHaveLength(options.statuses.length);
