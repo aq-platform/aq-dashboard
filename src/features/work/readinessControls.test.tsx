@@ -21,6 +21,13 @@ const rows = states.map((state, i) => ({ ...task.data, id: `00000000-0000-0000-0
 }));
 const integers = { ready: 1, running: 1, waiting: 1, held: 1, draft: 1, open: 5, complete: true };
 const decimals = { ...Object.fromEntries(Object.entries(integers).map(([k, v]) => [k, typeof v === "number" ? String(v) : v])) };
+// A selected state narrows server totals too. Only the separate unfiltered read
+// can keep all six chip counts visible while changing the selection.
+function countsFor(state: string | null, decimal: boolean) {
+  if (!state) return decimal ? decimals : integers;
+  return { ...Object.fromEntries(OPEN_STATES.map(key => [key, decimal ? String(Number(key === state)) : Number(key === state)])),
+    open: decimal ? "1" : 1, complete: true };
+}
 const requests: URL[] = [];
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -34,14 +41,15 @@ function install() {
       const url = new URL(request.url); requests.push(url);
       const state = url.searchParams.get("state");
       const items = state ? rows.filter(row => row.state === state) : url.searchParams.get("sort") === "readiness" ? rows.slice(0, 5) : rows;
-      return HttpResponse.json({ ...task, data: { items, executions: [], next_cursor: null, state_counts: decimals } });
+      return HttpResponse.json({ ...task, data: { items, executions: [], next_cursor: null, state_counts: countsFor(state, true) } });
     }),
     http.get("/api/human/work/tasks", ({ request }) => {
       const url = new URL(request.url); requests.push(url);
       const state = url.searchParams.get("state");
       const items = (state ? rows.filter(row => (row.state ?? row.task_state) === state) : url.searchParams.get("sort") === "readiness" ? rows.slice(0, 5) : rows)
         .map(row => ({ ...row, workspace_id: task.project.workspace_id }));
-      return HttpResponse.json({ contract: "human-work-task-list-1", items, projects: items.length ? [task.project] : [], next_cursor: null, unavailable_projects: 0, state_counts: integers });
+      return HttpResponse.json({ contract: "human-work-task-list-1", items, projects: items.length ? [task.project] : [], next_cursor: null, unavailable_projects: 0,
+        state_counts: OPEN_STATES.includes(state as typeof OPEN_STATES[number]) ? countsFor(state, false) : integers });
     }),
     http.get(`/api/human/projects/${task.project.id}/tasks/:id/work`, ({ params }) => {
       const row = rows.find(row => row.id === params.id)!;

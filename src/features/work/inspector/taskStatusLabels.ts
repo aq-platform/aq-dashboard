@@ -1,4 +1,3 @@
-import { nodeLabel } from "../../../api/adapters/humanGraph";
 import { TASK_STATUS_LABEL, attemptEnded, unrecognizedLabel, type TaskStatus } from "../labels";
 import type { StartupOverLimit, TaskAttempt, TaskBlocker, TaskWork, WorkReadiness } from "../taskWork";
 
@@ -15,12 +14,12 @@ export function endedHolder(work: TaskWork | undefined, attempts?: readonly Task
 }
 
 /**
- * Readiness from the work read, or the Graph lifecycle state while it is unknown. AQ says `held` itself since
+ * Readiness from the work read, or a terminal/draft lifecycle state while it is unknown. AQ says `held` itself since
  * aq-server #99; for an older server, "running" with an ended holder is still shown as held (the P1-01 fallback).
  */
 export function headerStatus(work: TaskWork | undefined, lifecycle: string | null, ended: string | null = null): TaskStatus {
   if (work) return work.state === "running" && ended ? "held" : work.state;
-  const known = ["draft", "completed", "canceled", "active"] as const;
+  const known = ["draft", "completed", "canceled"] as const;
   return known.find(state => state === lifecycle) ?? "unknown";
 }
 /** True when the client-side fallback, not AQ, decided the task is held (a server without `held`). */
@@ -61,7 +60,7 @@ export function holdEvidence(work: TaskWork) {
 
 export function badgeText(work: TaskWork | undefined, lifecycle: string | null, ended: string | null) {
   const status = headerStatus(work, lifecycle, ended);
-  if (!work) return { status, label: nodeLabel(lifecycle) };
+  if (!work) return { status, label: TASK_STATUS_LABEL[status] };
   if (status === "unrecognized") return { status, label: unrecognizedLabel(work.reported) };
   const label = status === "completed" && work.noChanges ? "Completed, no changes" : TASK_STATUS_LABEL[status];
   return { status, label };

@@ -16,3 +16,18 @@ Verification (Codex, 2026-12-16):
 - `python3 scripts/check-G3-contracts.py`: unavailable because this sandbox lacks Python's `jsonschema` module (and pip); the independent source/hash checks above passed.
 
 Desktop and phone captures: unavailable; no browser is installed in this sandbox. The production bundle was built under `/tmp`, but browser rendering and live-server behavior were not reviewed. Source and jsdom review do not establish full-page visual acceptance; that review remains open.
+
+## Required-check repair (2026-12-16)
+
+The successor checkout retained the implementation above. This increment updates readiness fixtures and request assertions in `LabelProgress.test.tsx`, supplies matching list/work Held responses in `TaskInspector.test.tsx`, and removes the inspector's Active badge fallback when its work read is unavailable. The label adapter is unchanged. Readiness count fixtures now narrow totals for selected-state requests, verifying that the separate count read preserves other chip counts.
+
+Checks run in this checkout:
+
+- `pnpm test -- src/features/work/TaskInspector.test.tsx src/features/work/LabelProgress.test.tsx src/features/work/Work.test.tsx src/features/work/readinessControls.test.tsx src/features/work/gantt/ganttLayout.test.ts src/api/adapters/humanGraph.test.ts`: initially 6 failed / 125 passed; after the fixture changes, 1 failed / 130 passed. All five files other than TaskInspector passed. The remaining failure was an overly broad new assertion matching lifecycle text elsewhere in the inspector; it was scoped to the status badge and rechecked below.
+- `pnpm test -- src/features/work/TaskInspector.test.tsx src/features/work/inspector/taskRecovery.test.tsx src/features/work/taskWork.test.ts`: 77 passed after the assertion correction.
+- `pnpm test -- src/features/work/readinessControls.test.tsx`: 12 passed after strengthening the count fixtures. Covers both scopes, every filter, state agreement, Ready ordering, legacy URLs, accessible counts, keyboard navigation and view switching.
+- `pnpm exec tsc -p tsconfig.app.json --tsBuildInfoFile /tmp/aq-app.tsbuildinfo && pnpm exec tsc -p tsconfig.node.json --tsBuildInfoFile /tmp/aq-node.tsbuildinfo`: passed. An initial attempt to use `tsc -b --tsBuildInfoFile` was rejected (TS5094); these project checks use the supported option combination and keep build information under `/tmp`.
+- `pnpm exec vite build --outDir /tmp/aq-dashboard-dist && node scripts/check-bundle.mjs /tmp/aq-dashboard-dist`: passed, with the existing large-chunk warning; no mock code or fixtures in the production bundle.
+- A Python standard-library check compared all 11 files recorded in `contracts/live/human-graph/source.json` with both their recorded SHA-256 hashes and the authorized read-only server source: all matched. The contract files needed no further changes.
+
+Reviewed this increment's source/test diffs. No browser is installed at `/opt/aq-browser`, `/usr/bin/chromium` or `/usr/bin/google-chrome`; desktop/phone visual acceptance and live-server verification remain open. `/aq/main` is absent, so comparison with that baseline was unavailable. No commit, push or result submission was performed.
