@@ -115,3 +115,18 @@ No screenshots were produced or reviewed in this retry; desktop/phone visual
 review, native focus containment and browser axe results remain pending. The
 reference image, manifest and product design sections 3–4 were reviewed again.
 No live server or served production-bundle visual acceptance is claimed.
+
+## Host browser verification on 16 December 2026
+
+Chromium ran the plugin suite on the host against the mock Vite server at
+both / and /aq/. The combined run of plugin-dashboard.spec.ts and
+agents-key-bar.spec.ts passed all 30 cases with two workers. The checks
+cover 1440, 390 and 320 px plugin layouts, keyboard focus, navigation,
+failure isolation, axe assertions and the older-server discovery 404.
+The desktop Work capture shows both actions beside Create task and the
+phone capture shows the focused Close control inside the dialog.
+
+The default mock returns an empty plugin list. Returning a 404 on every
+page caused Chromium to log an error in the terminal controller test.
+The older-server case explicitly serves the 404. Production verification
+with installed plugin assets remains a separate integration check.

@@ -109,7 +109,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
   };
 
   return [
-    http.get("*/api/plugins", () => new HttpResponse(null, { status: 404 })),
+    http.get("*/api/plugins", () => HttpResponse.json({ plugins: [] })),
     ...(scoped_playbooks ? scopedPlaybookSettingsHandlers() : []),
     ...(fixtures ? performanceHandlers(name) : []),
     ...(workspaceResources ? workspaceResourceHandlers() : []),
