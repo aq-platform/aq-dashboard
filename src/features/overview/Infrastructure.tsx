@@ -111,14 +111,24 @@ function CapacityRead({ view, coverage }: Read<SwarmView>) {
   </>;
 }
 
-export function Infrastructure() {
-  const { bootstrap, queryContext } = useSession();
-  const [scope] = useScope();
+/**
+ * The Overview's one swarm read. Capacity and the running-tasks list share its query key,
+ * so both render from the same poll.
+ */
+export function useOverviewSwarm() {
+  const { bootstrap } = useSession();
   const capability = bootstrap.capability("swarm.read");
   const swarm = useRead<Swarm, SwarmView>({
     resource: "swarm", path: "/api/v1/swarm", adapt: adaptSwarm, pollMs: 4_000,
     enabled: capability.enabled, meta: PANEL_READ,
   });
+  return { capability, swarm };
+}
+
+export function Infrastructure() {
+  const { queryContext } = useSession();
+  const [scope] = useScope();
+  const { capability, swarm } = useOverviewSwarm();
 
   return <aside className={styles.secondary} aria-label="Infrastructure observations">
     <section className={`${styles.panel} ${styles.capacityPanel}`} aria-labelledby="overview-capacity-heading">

@@ -86,11 +86,12 @@ for (const vp of VIEWPORTS) {
         for (const top of below) expect(top).toBeGreaterThanOrEqual(row.y + row.height - 1);
         // Phones keep a full touch target with the label as the accessible name only.
         if (vp.width < 768) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-        await expectNoOcclusionWhileScrolling(page);
+        // Measure whole targets before scrolling clips links at the sticky header.
         const results = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
           .analyze();
         expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+        await expectNoOcclusionWhileScrolling(page);
       });
     }
   });
