@@ -1,3 +1,4 @@
+import { apiPath } from "../../api/mount";
 import { ApiError, isErrorEnvelope } from "../../api/client";
 import { ContractError, isRecord } from "../../api/adapters/contract";
 import { type GraphEnvelope, type GraphNode } from "../../api/adapters/humanGraph";
@@ -44,10 +45,10 @@ export function freezeAction(kind: ActionKind, context: ActionContext, fields: R
 }
 function fetchAction(intent: FrozenAction, lookup: boolean, signal: AbortSignal) {
   const shared = { credentials: "same-origin" as const, signal };
-  if (lookup) return fetch(`/api/v1/operations/${encodeURIComponent(intent.id)}`, {
+  if (lookup) return fetch(apiPath(`/api/v1/operations/${encodeURIComponent(intent.id)}`), {
     ...shared, method: "GET", headers: { Accept: "application/json" },
   });
-  return fetch("/api/v1/actions", { ...shared, method: "POST",
+  return fetch(apiPath("/api/v1/actions"), { ...shared, method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-AQ-Request": "1" }, body: intent.bytes,
   });
 }

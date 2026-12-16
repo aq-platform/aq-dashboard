@@ -1,3 +1,4 @@
+import { apiPath } from "../../api/mount";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
@@ -59,7 +60,7 @@ export function DeletePlaybook({ playbook }: { playbook: PlaybookNode }) {
   async function remove() {
     setPending(true); setError(null); setAssigned(null);
     try {
-      const response = await fetch(`${base}/${encodeURIComponent(playbook.id)}?${new URLSearchParams({ expected_revision: String(playbook.revision) })}`, { method: "DELETE", credentials: "same-origin", headers: { Accept: "application/json", "X-AQ-Request": "1" } });
+      const response = await fetch(apiPath(`${base}/${encodeURIComponent(playbook.id)}?${new URLSearchParams({ expected_revision: String(playbook.revision) })}`), { method: "DELETE", credentials: "same-origin", headers: { Accept: "application/json", "X-AQ-Request": "1" } });
       if (!response.ok) throw httpError(response, await response.json().catch(() => undefined));
       setOpen(false);
       setSearch(previous => { const next = new URLSearchParams(previous); next.delete("playbook"); next.delete("playbookTab"); next.delete("step"); return next; });

@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { readyFrame, fixedGrid, rawChunks, snapshotPaint } from "./manualTerminalFrames";
 /** A disposable raw tmux attachment. Input is never queued or replayed across connections. */
 import { apiSend } from './client';
@@ -163,7 +164,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
 
   function openSocket() {
     if (closed || paused) return;
-    const url = new URL(`${path}/live`, window.location.href);
+    const url = new URL(apiPath(`${path}/live`), window.location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const params = new URLSearchParams({ client_id: client, generation: String(generation) });
     if (fixed) params.set('read_only', String(readOnly));
