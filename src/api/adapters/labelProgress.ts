@@ -2,15 +2,15 @@ import { ContractError, isRecord } from "./contract";
 import { validGraphId } from "./humanGraph";
 
 /**
- * Owner-only label progress read (`human-work-label-progress-1`), as agreed between Server and
- * Dashboard for parallel work. Everything wire-specific about label filtering lives here so a
+ * Owner-only label progress read (`human-work-label-progress-1`), published by AQ Server #572 at
+ * ec2f4a7e8543 (protocol/human-graph/v1). Everything wire-specific about label filtering lives here so a
  * revision of the published Server contract changes one module. Labels are opaque strings.
  */
 export const LABEL_PROGRESS_CONTRACT = "human-work-label-progress-1";
 export const LABEL_PROGRESS_PATH = "/api/human/work/label-progress";
 /** Server bound for `limit` is 1–100 groups. */
 export const LABEL_PROGRESS_LIMIT = 100;
-/** URL and request parameter names: `?label=` on Work lists, `?label_prefix=&open_only=1` on the progress view. */
+/** URL and request parameter names: `?label=` on Work lists, `?label_prefix=&open_only=true` on the progress view. */
 export const LABEL_PARAM = "label";
 export const LABEL_PREFIX_PARAM = "label_prefix";
 export const OPEN_ONLY_PARAM = "open_only";
