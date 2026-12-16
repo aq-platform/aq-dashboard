@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { validGraphId } from "../../../api/adapters/humanGraph";
 import { useProjects, useProjectsCapability } from "../../../app/useProjects";
@@ -6,9 +6,9 @@ import { ActionButton } from "../../../components/layout/Workspace";
 import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
-import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
+import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject, type GanttSnapshot } from "./ganttData";
 import { taskSearch } from "../taskSearch";
-import { layoutGantt } from "./ganttLayout";
+import { layoutGantt, type PositionedTask } from "./ganttLayout";
 import styles from "./Gantt.module.css";
 
 export function ganttTaskTarget(project: string, id: string, search = "", keepAllProjects = false) {
@@ -41,19 +41,29 @@ type MoreProjects = { remaining: number; load: () => void };
 /**
  * Loads the next batch when it scrolls into view at the end of the tracks, once the
  * loaded projects have settled. It stays a visible button for keyboard and touch users.
+ *
+ * The button is observed only while the loaded projects are settled. Projects arrive one at a time,
+ * and while only some have arrived the short tracks leave the button in view. An observation made
+ * then must not load more after the rest arrive and push the button out of view. Observing again
+ * once settled gives a fresh first observation of the final layout.
  */
-function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
+export function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [inView, setInView] = useState(false);
   const { load, remaining } = more;
   useEffect(() => {
     const target = button.current;
-    if (!target || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => setInView(entries.some(entry => entry.isIntersecting)));
+    if (busy || !target || typeof IntersectionObserver === "undefined") return;
+    let loaded = false;
+    const observer = new IntersectionObserver(entries => {
+      if (loaded || !entries.some(entry => entry.isIntersecting)) return;
+      // One batch per observation: the next batch observes again once it settles.
+      loaded = true;
+      observer.disconnect();
+      load();
+    });
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
-  useEffect(() => { if (inView && !busy) load(); }, [inView, busy, load]);
+  }, [busy, load, remaining]);
   return <div className={styles.loadMore}>
     <ActionButton ref={button} disabled={busy} onClick={load} data-gantt-load-projects>
       {busy ? "Loading projects…" : `Load more projects (${remaining} more)`}
@@ -86,6 +96,14 @@ function AllProjectTracks({ compact, selected, search, focused, runningProjects,
 }
 
 type ProjectQueries = ReturnType<typeof useGanttProjects>;
+
+/** The previous list while it holds the same snapshots, so memoized layout survives a re-render. */
+function useSameSnapshots(snapshots: GanttSnapshot[]) {
+  const [kept, keep] = useState(snapshots);
+  const same = kept.length === snapshots.length && kept.every((snapshot, index) => snapshot === snapshots[index]);
+  if (!same) keep(snapshots);
+  return same ? kept : snapshots;
+}
 
 function trackStatus(queries: ProjectQueries, projects: GanttProject[]) {
   const available = queries.flatMap(query => query.data ?? []);
@@ -161,7 +179,12 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
   const { q, label } = taskSearch(new URLSearchParams(search));
   const filter = (q || label || "").toLowerCase();
-  const layout = layoutGantt(available, grouped, filter);
+  // Polls re-render the tracks; unchanged snapshots keep the same layout and link targets, so the
+  // canvas's memoized rows do not re-render.
+  const snapshots = useSameSnapshots(available);
+  const layout = useMemo(() => layoutGantt(snapshots, grouped, filter), [snapshots, grouped, filter]);
+  const keepAllProjects = grouped && !compact;
+  const linkTo = useCallback((task: PositionedTask) => ganttTaskTarget(task.project, task.id, search, keepAllProjects), [search, keepAllProjects]);
   const direct = layout.tasks.filter(task => task.searchMatch).length;
   const related = layout.tasks.filter(task => task.searchMatch === false).length;
   // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
@@ -171,7 +194,7 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
     <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
     {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
-      linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
+      linkTo={linkTo} moreTasks={moreTasks} footer={footer} />
       : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
     {!showCanvas && fullView}
   </>;
