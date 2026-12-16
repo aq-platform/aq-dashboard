@@ -47,3 +47,27 @@ CSS (`WorkWorkspace.module.css`):
 - Row status text no longer shrinks or breaks inside words. The title truncates instead. At 600px and below, the status drops to a second line under the title.
 
 Checks: `pnpm test` (201 files, 2309 passed, 10 skipped); `pnpm exec tsc -p tsconfig.app.json --noEmit` and `-p tsconfig.test.json --noEmit` passed; `pnpm lint` passed; `pnpm exec vite build --outDir /tmp/aq-dashboard-dist && node scripts/check-bundle.mjs /tmp/aq-dashboard-dist` passed. There is still no browser, so the 1440/390/320px layout fixes have not been checked visually.
+
+## Browser recovery on current main, December 16
+
+The second browser shard on 551cd6fa failed on the Work header, task state
+selectors and partial Gantt data. The repair integrates the neighborhood
+limiter from #235 and preserves the server state when filling missing neighbors.
+After integration, 23 focused Chromium checks passed, along with 26 focused
+Gantt and readiness unit tests, typecheck and script lint. The browser run used
+a manually started mock Vite server on loopback.
+
+I checked List, Gantt and All projects with fixtures at 1440, 390 and 320 px.
+The page kept the viewport width at all nine sizes. On desktop the project
+search field is 418 px wide. On phones the search field gets its own row
+and the status filters scroll horizontally. Reverse tabbing from All history
+reached Canceled. The All projects fixture supplies the cross-project read
+capability. These checks cover the Work controls. Live counts and placement
+still need a check on the deployed dashboard.
+
+All eleven human-graph files matched the SHA-256 pins and the exact bytes at
+server ec2f4a7e854379950d935d76fd1daf8e896ed8a2. The G3 wrapper on main still
+feeds the newer G2 schema into an older actions checker. In a temporary
+protocol tree I used the read schema from f0c2ae9971df21c44cdf859a8e6fdabc2812ca8e
+with the unchanged actions checker. All its compatibility fixtures passed.
+The current G2, actions and human-graph pins passed their separate hash checks.
