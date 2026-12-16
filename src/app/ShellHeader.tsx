@@ -9,6 +9,7 @@ import type {useProviderUsage} from "./useProviderUsage";
 import type {Badge} from "./usePendingBadge";
 import type {useShellSearch} from "./useShellSearch";
 import styles from "./Shell.module.css";
+import { PluginNavLinks } from "../plugins/PluginShell";
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const first = (w: string | undefined) => (w ? Array.from(w)[0]!.toUpperCase() : "");
@@ -128,6 +129,7 @@ export function Rail({
                 <DestinationLink dest={d} search={search} badge={d.id === "decisions" ? badge : null} />
               </li>
             ))}
+          <PluginNavLinks search={search} />
         </ul>
         <ul className={styles.railFooter}>
           <li>

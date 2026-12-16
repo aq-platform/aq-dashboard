@@ -29,8 +29,8 @@ afterEach(() => {
   renderedApps.clear();
 });
 
-export function renderApp(path = "/") {
-  const router = createMemoryRouter(testRoutes, { initialEntries: [path] });
+export function renderApp(path = "/", basename = "/") {
+  const router = createMemoryRouter(testRoutes, { initialEntries: [path], basename });
   // Mirror production cache timing (App.tsx) so tests see the same cache reuse.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5_000 } } });
   renderedApps.add({ router, queryClient });

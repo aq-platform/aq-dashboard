@@ -16,8 +16,7 @@ import { HumanTaskGraph, PHONE_QUERY, PhoneGraphView, graphListTarget } from "./
 import { DependencyGantt } from "./gantt/DependencyGantt";
 import { GANTT_POLL_MS } from "./gantt/ganttData";
 import { HumanTaskInspector, TaskInspectorUnavailable } from "./HumanTaskInspector";
-import { listReason } from "../../api/adapters/taskListReadiness";
-import { listStatus, recordMarker, TASK_STATUS_LABEL } from "./labels";
+import { listStatus, recordMarker, rowStatus } from "./labels";
 import { StatusIcon } from "./StatusIcon";
 import { AllProjectWorkList, type AllProjectSelection } from "./AllProjectWorkList";
 import { useEscapeFocus, useSelectionFocus } from "./useSelectionFocus";
@@ -194,7 +193,7 @@ function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
     <Link className={styles.row} aria-current={selected ? "page" : undefined} title={node.title} to={link}>
       <StatusIcon status={listStatus(node)} />
       <span className={styles.rowTitle}>{node.title}</span>
-      <span className={styles.rowStatus}>{TASK_STATUS_LABEL[listStatus(node)]}{node.reason && ` · ${listReason(node.reason)}`}</span>
+      <span className={styles.rowStatus}>{rowStatus(listStatus(node), node.reason)}</span>
       {marker && <span className={styles.marker}>{marker}</span>}
     </Link>
     <LabelChips labels={node.labels} search={link.search} current={model.label} max={3} className={rowChipStyles.list}/>

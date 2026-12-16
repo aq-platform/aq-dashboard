@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { parseUnsignedJson } from "./unsignedJson";
 import { collectResponseBytes } from "./responseBytes";
 import { ApiError, retryAfterMs } from "./client";
@@ -11,7 +12,7 @@ function untilAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 async function requestCatalog(path: string, signal: AbortSignal): Promise<Response> {
-  const pending = fetch(path, {
+  const pending = fetch(apiPath(path), {
     method: "GET", credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store",
     signal, headers: { Accept: "application/json" },
   });

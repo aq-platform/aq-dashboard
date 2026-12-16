@@ -1,3 +1,4 @@
+import { apiPath } from "../../../api/mount";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "../../../app/session";
 import { isRecord } from "../../../api/adapters/contract";
@@ -36,7 +37,7 @@ export function useWorkerInstaller(refresh?: unknown): { origin: unknown; digest
   const [published, setPublished] = useState<Published | null>(null);
   useEffect(() => {
     let live = true;
-    fetch("/api/status", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    fetch(apiPath("/api/status"), { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(response => response.ok ? response.json() : null)
       .then((raw: unknown) => {
         const installer = publishedInstaller(raw);
@@ -85,7 +86,7 @@ function decodeEnrollment(raw: unknown): Enrollment | null {
   return { code: raw.code, expiresAt: raw.expires_at };
 }
 async function createEnrollment() {
-  const response = await fetch("/api/enrollments", {
+  const response = await fetch(apiPath("/api/enrollments"), {
     method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-AQ-Request": "1" },
   });
   if (response.status !== 201) return null;

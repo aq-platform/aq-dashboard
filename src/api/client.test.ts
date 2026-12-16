@@ -73,3 +73,18 @@ test("Retry-After seconds and dates become a bounded retry hint", async () => {
   expect(retryAfterMs({ headers: new Headers({ "Retry-After": at }) })).toBe(60_000);
   expect(retryAfterMs({ headers: new Headers({ "Retry-After": "soon" }) })).toBeUndefined();
 });
+
+test("bootstrap and Work mutations stay inside the dashboard mount", async () => {
+  vi.stubEnv("BASE_URL", "/aq/team/");
+  try {
+    server.use(
+      http.get("/aq/team/api/v1/bootstrap", () => HttpResponse.json({ loaded: true })),
+      http.post("/aq/team/api/v1/actions", ({ request }) =>
+        HttpResponse.json({ csrf: request.headers.get("X-AQ-Request") })),
+    );
+    await expect(apiGet("/api/v1/bootstrap")).resolves.toEqual({ loaded: true });
+    await expect(apiSend("POST", "/api/v1/actions", {})).resolves.toEqual({ csrf: "1" });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

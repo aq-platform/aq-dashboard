@@ -8,8 +8,7 @@ import { apiGet } from "../../api/client";
 import { queryKey } from "../../api/queryKeys";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, Panel, Toolbar } from "../../components/layout/Workspace";
-import { listStatus, TASK_STATUS_LABEL, workStateFilter, type WorkStateFilter } from "./labels";
-import { listReason } from "../../api/adapters/taskListReadiness";
+import { listStatus, rowStatus, workStateFilter, type WorkStateFilter } from "./labels";
 import { StatusIcon } from "./StatusIcon";
 import { WorkFilters } from "./WorkFilters";
 import { LabelGate, LabelSummary } from "./LabelProgress";
@@ -112,13 +111,14 @@ function TaskRows({ visible, params, selected }: { visible: TaskRow[]; params: U
     <ul className={styles.rows} aria-label="Tasks">
       {visible.flatMap(({ task, projects }) => {
         const status = listStatus(task);
+        const description = rowStatus(status, task.reason);
         return projects.map(project => <li key={`${task.id}:${project.id}`} data-selected={isSelected(selected, task.id, project.id)}>
-          <Link className={styles.row} aria-label={`${task.title}, ${project.name}, ${TASK_STATUS_LABEL[status]}${task.reason ? `, ${listReason(task.reason)}` : ""}`}
+          <Link className={styles.row} aria-label={`${task.title}, ${project.name}, ${description}`}
             aria-current={isSelected(selected, task.id, project.id) ? "page" : undefined}
             to={allProjectTaskLink(params, task.id, project.id)}>
             <StatusIcon status={status}/>
             <span className={styles.rowTitle} title={task.title}>{task.title}</span>
-            <span className={styles.rowStatus}>{TASK_STATUS_LABEL[status]}{task.reason && ` · ${listReason(task.reason)}`}</span>
+            <span className={styles.rowStatus}>{description}</span>
             <span className={styles.rowProject} title={project.name}>{project.name}</span>
           </Link>
         </li>);

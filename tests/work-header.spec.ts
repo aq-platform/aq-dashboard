@@ -19,8 +19,22 @@ for (const width of [1440, 1200, 1199, 1024, 768, 390, 320]) {
     await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     const height = (await header.boundingBox())!.height;
-    expect(height).toBeLessThanOrEqual(width >= 1200 ? 50 : width >= 390 ? 160 : 220);
-    if (width === 1440) {
+    const states = header.getByRole("group", { name: "Task state", exact: true });
+    const buttons = states.getByRole("button");
+    await expect(buttons).toHaveCount(9);
+    const tops = await buttons.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+    // Keep the original compact controls plus one row of state filters.
+    expect(height).toBeLessThanOrEqual(width >= 1200 ? 96 : width >= 768 ? 160 : width >= 390 ? 212 : 220);
+    await buttons.first().focus();
+    for (let i = 1; i < 9; i++) await page.keyboard.press("Tab");
+    await expect(buttons.last()).toBeFocused();
+    await expect(buttons.last()).toBeInViewport();
+    if (width >= 1200) {
+      const strip = await states.boundingBox();
+      expect(strip!.height).toBeLessThanOrEqual(44);
+      expect(height - strip!.height - 8).toBeLessThanOrEqual(50);
+      expect((await header.getByRole("searchbox").boundingBox())!.width).toBeGreaterThanOrEqual(210);
       const views = (await header.getByRole("navigation", { name: "Work view" }).boundingBox())!;
       const search = (await header.getByRole("searchbox", { name: "Search tasks" }).boundingBox())!;
       expect(Math.abs(views.y + views.height / 2 - search.y - search.height / 2)).toBeLessThan(4);

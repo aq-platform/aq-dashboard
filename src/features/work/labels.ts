@@ -1,3 +1,4 @@
+import { listReason, type ListReason } from "../../api/adapters/taskListReadiness";
 import type { ReadinessView, TaskDetailView } from "../../api/adapters/inspection";
 
 export const READINESS_LABEL: Record<ReadinessView["state"], string> = {
@@ -88,6 +89,13 @@ function inactiveStatus(state: string | null): TaskStatus {
 }
 
 /** The list and Gantt use AQ's row readiness, never attempt or dependency guesses. */
+export function rowStatus(status: TaskStatus, reason?: ListReason): string {
+  const label = TASK_STATUS_LABEL[status];
+  const detail = listReason(reason);
+  if (!detail) return label;
+  return detail.startsWith(`${label} `) ? detail : `${label} · ${detail}`;
+}
+
 export function listStatus(task: { task_state: string | null; state?: string }, _holding?: unknown, _readiness?: string): TaskStatus {
   if (task.task_state !== "active") return inactiveStatus(task.task_state);
   return ["ready", "running", "waiting", "held"].includes(task.state ?? "") ? task.state as TaskStatus : "unknown";

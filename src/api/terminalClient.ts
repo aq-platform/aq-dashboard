@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { ApiError, httpError } from "./client";
 import { readBoundedBody } from "./responseBytes";
 
@@ -26,7 +27,7 @@ async function terminalRequest(path: string, signal: AbortSignal, body: unknown)
       request.headers = { Accept: "application/json", "Content-Type": "application/json", "X-AQ-Request": "1" };
       request.body = JSON.stringify(body);
     }
-    return await fetch(path, request);
+    return await fetch(apiPath(path), request);
   } catch (e) {
     if (signal.aborted) throw e;
     throw new ApiError("transport", "Terminal request could not reach AQ", { effectUnknown: body !== undefined });

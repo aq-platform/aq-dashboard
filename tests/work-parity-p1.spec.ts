@@ -242,21 +242,24 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     });
 
     test("task list: one line per task, status icon coloured and shaped, announced, denser", async ({ page }) => {
-      await page.goto(`/work?${scope}&state=all&view=list`);
+      await page.goto(`/work?${scope}&view=list`);
       const rows = page.getByRole("list", { name: "Tasks" }).getByRole("link");
-      await expect(rows).toHaveCount(10);
-      for (const text of await rows.allTextContents()) expect(text).not.toMatch(/Active|Completed|Draft|Canceled| · r\d/);
+      await expect(rows).toHaveCount(7);
       const running = rows.filter({ hasText: "Fixture: Replay reconciliation" });
       await expect(running.getByRole("img", { name: "Running" })).toHaveAttribute("title", "Running");
       // Shape and colour differ by status.
       const look = (name: string) => rows.getByRole("img", { name }).first().evaluate((el) => ({ color: getComputedStyle(el).color, shape: el.querySelector("svg")!.getAttribute("class") }));
-      const [r, c, d, x] = await Promise.all(["Running", "Complete", "Draft", "Canceled"].map(look));
+      const r = await look("Running");
+      await page.getByRole("button", { name: "All history" }).click();
+      await expect(rows).toHaveCount(10);
+      for (const text of await rows.allTextContents()) expect(text).not.toMatch(/ · r\d/);
+      const [c, d, x] = await Promise.all(["Complete", "Draft", "Canceled"].map(look));
       expect(new Set([r!.color, c!.color, d!.color, x!.color]).size).toBe(4);
       expect(new Set([r!.shape, c!.shape, d!.shape, x!.shape]).size).toBe(4);
       const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
       for (const h of heights) desktop ? expect(h).toBeLessThanOrEqual(40) : expect(h).toBeGreaterThanOrEqual(44);
       // Single line: the title never wraps.
-      const title = await rows.first().locator("span").last().evaluate((el) => ({ wrap: getComputedStyle(el).whiteSpace, overflow: getComputedStyle(el).textOverflow }));
+      const title = await running.getByText("Fixture: Replay reconciliation", { exact: true }).evaluate((el) => ({ wrap: getComputedStyle(el).whiteSpace, overflow: getComputedStyle(el).textOverflow }));
       expect(title).toEqual({ wrap: "nowrap", overflow: "ellipsis" });
       if (evidence) await page.screenshot({ path: `${evidence}/p1-list-${vp.name}.png` });
       await noHorizontalScroll(page);
