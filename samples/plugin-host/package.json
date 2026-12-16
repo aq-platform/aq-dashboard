@@ -1,0 +1,11 @@
+{
+  "name": "plugin-host-author-sample",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@aq/plugin-host": "file:../../packages/plugin-host",
+    "@types/react": "19.3.0",
+    "lucide-react": "1.59.0",
+    "typescript": "7.0.2"
+  }
+}

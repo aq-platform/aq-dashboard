@@ -1,0 +1,13 @@
+{
+  "name": "@aq/plugin-host",
+  "version": "1.0.0",
+  "private": true,
+  "types": "./types/src/plugins/hostApi.d.ts",
+  "files": [
+    "types"
+  ],
+  "peerDependencies": {
+    "@types/react": "^19.0.0",
+    "lucide-react": ">=1.59.0 <2"
+  }
+}
