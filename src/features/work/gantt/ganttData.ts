@@ -16,8 +16,11 @@ import { listStatus, type TaskStatus, type WorkStateFilter } from "../labels";
 export type GanttTask = { id: string; title: string; status: TaskStatus; storyPoints: number | null; searchMatch?: boolean };
 export type GanttDependency = { id: string; source: string; target: string };
 export type GanttProject = { id: string; label: string };
-/** Where a partial task list continues: the pages read so far and the list cursor after them. */
-type TaskContinuation = { pages: GraphEnvelope<GraphPage>[]; cursor: string };
+/**
+ * Where a partial task list continues: the pages read so far, the list cursor after them and the
+ * task neighborhoods already read, so a larger batch reads only the tasks it adds.
+ */
+type TaskContinuation = { pages: GraphEnvelope<GraphPage>[]; cursor: string; neighborhoods?: ReadonlyMap<string, Neighborhood> };
 export type GanttSnapshot = {
   project: GanttProject; tasks: GanttTask[]; dependencies: GanttDependency[]; partial: boolean;
   cross?: ProjectDependency[];
@@ -30,6 +33,47 @@ export const GANTT_POLL_MS = 20_000;
 export const GANTT_PROJECT_BATCH = 4;
 /** Tasks one batch of a project reads; a partial project loads another batch on request. */
 export const GANTT_TASK_BATCH = GRAPH_PAGE_SIZE * GRAPH_MAX_PAGES;
+/**
+ * Human Graph reads the Gantt keeps in flight at once, across all loaded projects. AQ runs four
+ * human Graph requests at a time and answers 503 to requests that queue too long, so more would
+ * not finish sooner (contracts/live/human-graph).
+ */
+export const GANTT_GRAPH_CONCURRENCY = 4;
+
+/** A first-in, first-out bound on concurrent reads; a released slot passes straight to the next waiter. */
+export function readLimiter(limit: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  const acquire = () => {
+    if (running < limit) {
+      running++;
+      return Promise.resolve();
+    }
+    return new Promise<void>(resolve => waiting.push(resolve));
+  };
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  };
+  return async <T>(read: () => Promise<T>): Promise<T> => {
+    await acquire();
+    try {
+      return await read();
+    } finally {
+      release();
+    }
+  };
+}
+
+const graphReads = readLimiter(GANTT_GRAPH_CONCURRENCY);
+
+function limitedGet(path: string, signal: AbortSignal) {
+  return graphReads(() => {
+    signal.throwIfAborted();
+    return apiGet<unknown>(path, signal);
+  });
+}
 
 const inTrack = (node: GraphNode | undefined): node is GraphNode => !!node && !node.deleted && !node.retired;
 const taskOrder: Partial<Record<TaskStatus, number>> = { ready: 0, running: 1, waiting: 2, held: 3, draft: 4, completed: 6, canceled: 7 };
@@ -45,7 +89,7 @@ async function readTaskPages({ project, path, signal, taskLimit, filter }: Proje
   do {
     const params = workListParams(filter.state ?? "open", filter.q, filter.label, GRAPH_PAGE_SIZE);
     if (cursor) params.set("cursor", cursor);
-    const page = adaptGraphPage(await apiGet<unknown>(`${path}?${params}`, signal), project, "task");
+    const page = adaptGraphPage(await limitedGet(`${path}?${params}`, signal), project, "task");
     const label = filter.label;
     if (label && page.data.items.some(node => !node.labels.includes(label))) {
       throw new ContractError("Gantt list ignored the label filter");
@@ -65,12 +109,13 @@ async function readTaskPages({ project, path, signal, taskLimit, filter }: Proje
 async function continueTaskPages(read: ProjectRead, from?: TaskContinuation) {
   if (from) {
     try {
-      return await readTaskPages(read, from);
+      return { ...await readTaskPages(read, from), neighborhoods: from.neighborhoods };
     } catch {
       read.signal.throwIfAborted();
     }
   }
-  return readTaskPages(read);
+  // A restarted list may have a new binding, so it reuses no neighborhoods either.
+  return { ...await readTaskPages(read), neighborhoods: undefined };
 }
 
 function scanState(pages: GraphEnvelope<GraphPage>[], rows: GraphNode[], taskLimit: number) {
@@ -116,29 +161,58 @@ function recordNeighborhood(snapshot: Neighborhood, state: ScanState) {
   return snapshot.data.truncated;
 }
 
-async function visitNeighborhood(seed: string, read: ProjectRead, state: ScanState) {
+/** One seed's neighborhood, or "incomplete" when it cannot be read now. Protected failures are thrown. */
+async function fetchNeighborhood(seed: string, read: ProjectRead): Promise<Neighborhood | "incomplete"> {
   const { signal, path, project } = read;
-  signal.throwIfAborted();
   try {
-    const data = await apiGet<unknown>(`${path}/${seed}/graph`, signal);
-    return recordNeighborhood(adaptGraphNeighborhood(data, project, seed), state);
+    return adaptGraphNeighborhood(await limitedGet(`${path}/${seed}/graph`, signal), project, seed);
   } catch (error) {
     signal.throwIfAborted();
     if (isProtectedReadFailure(error)) throw error;
-    return true;
+    return "incomplete";
   }
 }
 
-async function readNeighborhoods(read: ProjectRead, state: ScanState) {
+/**
+ * Visits the queued seeds in queue order, as one serial scan would, while their reads run
+ * concurrently: every seed known within the budget is requested at once (the shared limiter
+ * bounds what runs), and results are applied in order, so the scan's outcome does not depend on
+ * which response arrives first. Neighborhoods a smaller batch already read are reused.
+ */
+async function readNeighborhoods(read: ProjectRead, state: ScanState, reuse?: ReadonlyMap<string, Neighborhood>) {
+  const visits = new Map<string, Promise<Neighborhood | "incomplete">>();
+  const applied = new Map<string, Neighborhood>();
+  let requested = 0;
+  const budget = () => Math.min(state.queue.length, state.taskLimit);
+  const visit = (seed: string) => {
+    let pending = visits.get(seed);
+    if (!pending) {
+      const known = reuse?.get(seed);
+      pending = known ? Promise.resolve(known) : fetchNeighborhood(seed, read);
+      // Failures surface when the scan reaches the seed; an unreached one is never unhandled.
+      pending.catch(() => undefined);
+      visits.set(seed, pending);
+    }
+    return pending;
+  };
   let partial = false;
-  for (let index = 0; index < Math.min(state.queue.length, state.taskLimit); index++) {
+  for (let index = 0; index < budget(); index++) {
+    for (; requested < budget(); requested++) {
+      const next = state.queue[requested]!, known = state.known.get(next);
+      if (!known || inTrack(known)) void visit(next);
+    }
     const seed = state.queue[index]!;
     const known = state.known.get(seed);
     if (known && !inTrack(known)) continue;
-    const incomplete = await visitNeighborhood(seed, read, state);
-    partial ||= incomplete;
+    const snapshot = await visit(seed);
+    if (snapshot === "incomplete") {
+      partial = true;
+      continue;
+    }
+    applied.set(seed, snapshot);
+    partial = recordNeighborhood(snapshot, state) || partial;
   }
-  return partial || state.queue.length > state.taskLimit;
+  return { partial: partial || state.queue.length > state.taskLimit, neighborhoods: applied };
 }
 
 function visibleTasks(state: ScanState, matches?: Set<string>, filter: WorkStateFilter = "open") {
@@ -165,46 +239,61 @@ async function crossEdges(project: string, batches: number, signal: AbortSignal)
   }
 }
 
-async function readGantt(project: string, batches: number, signal: AbortSignal, crossEnabled: boolean, filter: Search, from?: TaskContinuation): Promise<GanttSnapshot> {
-  const read = { project, signal, filter, path: graphPath(project, "task"), taskLimit: batches * GANTT_TASK_BATCH };
-  const list = await continueTaskPages(read, from);
-  const state = scanState(list.pages, list.rows, read.taskLimit);
-  const matches = filter.q || filter.label ? new Set(list.rows.map(row => row.id)) : undefined;
-  const cross = crossEnabled ? await crossEdges(project, batches, signal) : { items: [], partial: false };
-  // A filtered task list can omit every prerequisite in a neighboring project.
-  // Seed those local endpoints within the existing scan budget. The shared
-  // timeline includes only components connected to an actual search result.
-  if (matches) {
-    for (const edge of cross.items) {
-      if (edge.satisfied || !edge.other?.enabled || state.queued.has(edge.task_id)) continue;
-      state.queued.add(edge.task_id);
-      state.queue.push(edge.task_id);
+/** Reads one project's tracks; `from` continues a smaller batch of the same project. */
+export async function readGantt(project: string, batches: number, outer: AbortSignal, crossEnabled: boolean, filter: Search, from?: TaskContinuation): Promise<GanttSnapshot> {
+  // Reads still in flight when the scan ends early (a failure, a seed that left the tracks) are cancelled.
+  const controller = new AbortController();
+  const cancel = () => controller.abort(outer.reason);
+  outer.addEventListener("abort", cancel);
+  const signal = controller.signal;
+  try {
+    if (outer.aborted) cancel();
+    const read = { project, signal, filter, path: graphPath(project, "task"), taskLimit: batches * GANTT_TASK_BATCH };
+    // The project's cross-project edges do not depend on its task list: read both at once.
+    const [list, cross] = await Promise.all([
+      continueTaskPages(read, from),
+      crossEnabled ? crossEdges(project, batches, signal) : { items: [], partial: false },
+    ]);
+    const state = scanState(list.pages, list.rows, read.taskLimit);
+    const matches = filter.q || filter.label ? new Set(list.rows.map(row => row.id)) : undefined;
+    // A filtered task list can omit every prerequisite in a neighboring project.
+    // Seed those local endpoints within the existing scan budget. The shared
+    // timeline includes only components connected to an actual search result.
+    if (matches) {
+      for (const edge of cross.items) {
+        if (edge.satisfied || !edge.other?.enabled || state.queued.has(edge.task_id)) continue;
+        state.queued.add(edge.task_id);
+        state.queue.push(edge.task_id);
+      }
     }
+    const scan = await readNeighborhoods(read, state, list.neighborhoods);
+    // Neighbors found only through graph edges lack list readiness. Fetch those
+    // facts through the same shared limiter as the rest of the chart.
+    await Promise.all(state.queue.slice(0, read.taskLimit).map(async id => {
+      const node = state.known.get(id);
+      if (!node || node.state || node.task_state !== "active") return;
+      try {
+        const work = adaptTaskWork(await limitedGet(`${read.path}/${id}/work`, signal), project, id).data;
+        if (OPEN_STATES.includes(work.state as OpenState)) node.state = work.state as OpenState;
+        else scan.partial = true;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (isProtectedReadFailure(error)) throw error;
+        scan.partial = true;
+      }
+    }));
+    return {
+      project: { id: project, label: state.binding.name },
+      ...visibleTasks(state, matches, filter.state),
+      cross: cross.items,
+      partial: Boolean(list.cursor) || scan.partial || cross.partial,
+      read: list.rows.length,
+      continuation: list.cursor ? { pages: list.pages, cursor: list.cursor, neighborhoods: scan.neighborhoods } : null,
+    };
+  } finally {
+    outer.removeEventListener("abort", cancel);
+    controller.abort();
   }
-  let incomplete = await readNeighborhoods(read, state);
-  // Neighborhood nodes carry lifecycle only. Obtain their status from the work read,
-  // which is the same authority as list readiness, within the existing scan budget.
-  for (const id of [...state.queued].slice(0, read.taskLimit)) {
-    const node = state.known.get(id);
-    if (!node || node.state || node.task_state !== "active") continue;
-    try {
-      const work = adaptTaskWork(await apiGet<unknown>(`${read.path}/${id}/work`, signal), project, id).data;
-      if (OPEN_STATES.includes(work.state as OpenState)) node.state = work.state as OpenState;
-      else incomplete = true;
-    } catch (error) {
-      signal.throwIfAborted();
-      if (isProtectedReadFailure(error)) throw error;
-      incomplete = true;
-    }
-  }
-  return {
-    project: { id: project, label: state.binding.name },
-    ...visibleTasks(state, matches, filter.state),
-    cross: cross.items,
-    partial: Boolean(list.cursor) || incomplete || cross.partial,
-    read: list.rows.length,
-    continuation: list.cursor ? { pages: list.pages, cursor: list.cursor } : null,
-  };
 }
 
 const ganttKey = (context: Parameters<typeof queryKey>[0], project: string, batches: number, crossEnabled: boolean, filter: Search) =>
