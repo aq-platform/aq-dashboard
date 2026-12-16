@@ -148,11 +148,21 @@
 }
 
 /* One shared readiness row in both views; workflow and history groups have visible dividers. */
+/* The chip row takes a full line, so every toolbar that holds it wraps, including the all-project list toolbar, which
+   sits outside .header and would otherwise keep the >=768px nowrap and overflow the page. */
 .toolbar .chips { flex:1 0 100%; flex-wrap:wrap; overflow:visible; }
-.header .toolbar { flex-wrap:wrap; }
+.toolbar:has(.chips), .header .toolbar { flex-wrap:wrap; }
 .chipGroup { display:flex; flex-wrap:wrap; gap:var(--space-2); min-inline-size:0; }
 .chipGroup + .chipGroup { padding-inline-start:var(--space-3); border-inline-start:1px solid var(--color-border); }
 .chip[data-state=ready]::before { background:var(--color-status-ready); }
 .chip[data-state=waiting]::before { background:var(--color-status-waiting); }
 .chip[data-state=held]::before { background:var(--color-attention); }
-.rowStatus { color:var(--color-text-secondary); font-size:var(--font-size-meta); max-inline-size:45%; overflow-wrap:anywhere; }
+/* The status never shrinks below its words ("Running" stays whole); the title truncates instead. A long reason wraps
+   between words, and on a narrow phone the status moves onto its own line under the title. */
+.rowStatus { flex:0 0 auto; color:var(--color-text-secondary); font-size:var(--font-size-meta); max-inline-size:45%; overflow-wrap:normal; word-break:normal; }
+@media (max-width:600px) {
+  .row:has(.rowStatus) { flex-wrap:wrap; }
+  /* Line 1: status icon and title; line 2 (indented under the title): status, then the project when shown. */
+  .row:has(.rowStatus) .rowTitle { flex-basis:calc(100% - 18px - var(--space-2)); }
+  .row .rowStatus { flex:1 1 auto; max-inline-size:none; padding-inline-start:calc(18px + var(--space-2)); }
+}

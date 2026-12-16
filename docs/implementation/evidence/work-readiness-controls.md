@@ -31,3 +31,19 @@ Checks run in this checkout:
 - A Python standard-library check compared all 11 files recorded in `contracts/live/human-graph/source.json` with both their recorded SHA-256 hashes and the authorized read-only server source: all matched. The contract files needed no further changes.
 
 Reviewed this increment's source/test diffs. No browser is installed at `/opt/aq-browser`, `/usr/bin/chromium` or `/usr/bin/google-chrome`; desktop/phone visual acceptance and live-server verification remain open. `/aq/main` is absent, so comparison with that baseline was unavailable. No commit, push or result submission was performed.
+
+## Lifecycle assertions and layout repair (2026-12-16, after 1bf6868)
+
+The CI failure on 1bf6868 and the owner's retest were three tests still searching the whole page for "Active" or "Ready", which now also match the filter chips. Each check now looks at the task's own Gantt bar or list row and at the inspector badge (`[data-task-status]`), and the list fixtures carry the server's `state`, so no lifecycle check was loosened:
+
+- `TaskActivate.test.tsx`: after activation the refreshed bar and badge show Ready, no longer Draft.
+- `RecordActions.test.tsx`: a pending cancellation leaves the bar and badge on the served Running state, never Canceled.
+- `HumanNodeWorkspace.test.tsx`: a row without server readiness shows "Readiness unknown" and never Ready.
+
+New in `readinessControls.test.tsx`: tests for project-list Done and Canceled history. Reads send neither `state` nor the readiness sort, keep `q` and `label` on every page, and reach a matching task on the page after a page with no matches.
+
+CSS (`WorkWorkspace.module.css`):
+- The all-project toolbar now wraps once the chip row takes a full line. That toolbar sits outside `.header` and was still `nowrap` above 768px.
+- Row status text no longer shrinks or breaks inside words. The title truncates instead. At 600px and below, the status drops to a second line under the title.
+
+Checks: `pnpm test` (201 files, 2309 passed, 10 skipped); `pnpm exec tsc -p tsconfig.app.json --noEmit` and `-p tsconfig.test.json --noEmit` passed; `pnpm lint` passed; `pnpm exec vite build --outDir /tmp/aq-dashboard-dist && node scripts/check-bundle.mjs /tmp/aq-dashboard-dist` passed. There is still no browser, so the 1440/390/320px layout fixes have not been checked visually.
