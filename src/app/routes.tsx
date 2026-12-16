@@ -2,6 +2,7 @@ import { Navigate, redirect, useLocation, type LoaderFunctionArgs, type RouteObj
 import { NotFoundPage } from "./DestinationPage";
 import { RouteError } from "./RouteError";
 import { Shell } from "./Shell";
+import { PluginPage } from "../plugins/PluginShell";
 import { AGENTS_HISTORY_ENABLED } from "../features/agents/historyFlag";
 
 function IndexRedirect() {
@@ -63,6 +64,7 @@ export const appRoutes: RouteObject[] = [
           { path: "knowledge/:nodeId?", lazy: () => import("../features/knowledge") },
           { path: "settings", lazy: () => import("../features/settings") },
           { path: "settings/intelligence", Component: IntelligenceSettingsRedirect },
+          { path: "plugins/:name/*", Component: PluginPage },
         { path: "*", Component: NotFoundPage },
         ],
       },

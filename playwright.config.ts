@@ -10,10 +10,17 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "plugin-base", testMatch: "plugin-dashboard.spec.ts", use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${PORT + 1}` } },
+  ],
+  webServer: [{
     command: `pnpm exec vite --mode mock --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
-  },
+  }, {
+    command: `pnpm exec vite --mode mock --base /aq/ --host 127.0.0.1 --port ${PORT + 1} --strictPort`,
+    url: `http://127.0.0.1:${PORT + 1}/aq/`,
+    reuseExistingServer: !process.env.CI,
+  }],
 });
