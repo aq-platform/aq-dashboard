@@ -20,7 +20,6 @@
 .chips { display:flex; flex-wrap:wrap; gap:var(--space-2); }
 .chip { display:inline-flex; align-items:center; gap:var(--space-2); min-block-size:var(--control-height); padding:var(--space-2) var(--space-4); border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-panel); color:var(--color-text); font:inherit; cursor:pointer; }
 .chip::before { content:""; inline-size:10px; block-size:10px; border-radius:50%; background:var(--color-text-secondary); }
-.chip[data-state=active]::before { background:var(--color-accent); }
 .chip[data-state=running]::before { background:var(--color-status-running); }
 .chip[data-state=completed]::before { background:var(--color-success); }
 .chip[data-state=canceled]::before { background:var(--color-error); }
@@ -88,6 +87,7 @@
 @media (min-width:768px) {
   /* Search and the state chips share one toolbar line; chips scroll sideways rather than wrapping. */
   .toolbar { flex-wrap:nowrap; }
+  .search { min-inline-size:210px; }
   .chips { flex-wrap:nowrap; min-inline-size:0; overflow-x:auto; scrollbar-width:none; }
   .chip { flex:none; padding:var(--space-1) var(--space-3); }
   .chip::before { inline-size:8px; block-size:8px; }
@@ -132,20 +132,33 @@
 .page[data-view=gantt] .mainPane > section > div:first-child { margin-block-end:var(--space-2); }
 .page[data-view=gantt] .mainPane > section > div:first-child h2 { font-size:var(--font-size-body); }
 @media (min-width:1200px) {
-  .header { grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
-  .header > [data-page-header] { display:contents; }
+  .header { grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; }
+  .header > [data-page-header], .header .toolbar { display:contents; }
   .header > [data-page-header] > :first-child { grid-column:1; grid-row:1; }
-  .header > [data-page-header] > :last-child:not(:first-child) { grid-column:3; grid-row:1; }
-  .header .toolbar { grid-column:2; grid-row:1; }
-  .header .search { flex-basis:160px; }
-  /* State filters need a separate line; their existing horizontal navigation stays intact. */
-  .page:not([data-view=gantt]) .header { grid-template-columns:minmax(0,1fr) auto; }
-  .page:not([data-view=gantt]) .header > [data-page-header] > :last-child:not(:first-child) { grid-column:2; }
-  .page:not([data-view=gantt]) .header .toolbar { grid-column:1 / -1; grid-row:2; }
+  .header > [data-page-header] > :last-child:not(:first-child) { grid-column:4; grid-row:1; }
+  .header .segmented { grid-column:2; grid-row:1; }
+  .header .search { grid-column:3; grid-row:1; }
+  .header .toolbar > :not(.segmented, .search) { grid-column:1 / -1; }
 }
 @media (max-width:767px) {
   /* Keep the search below the view switch as a full-width touch target. */
-  .page[data-view=gantt] .header .search { order:1; flex-basis:100%; max-inline-size:none; }
+  .page[data-view=gantt] .header .search { flex-basis:100%; max-inline-size:none; }
+}
+
+/* Keep each group together in the existing horizontally scrollable strip. */
+.chipGroup { display:flex; flex:none; flex-wrap:nowrap; gap:var(--space-2); }
+.chipGroup + .chipGroup { padding-inline-start:var(--space-3); border-inline-start:1px solid var(--color-border); }
+.chip[data-state=ready]::before { background:var(--color-status-ready); }
+.chip[data-state=waiting]::before { background:var(--color-status-waiting); }
+.chip[data-state=held]::before { background:var(--color-attention); }
+/* The status never shrinks below its words ("Running" stays whole); the title truncates instead. A long reason wraps
+   between words, and on a narrow phone the status moves onto its own line under the title. */
+.rowStatus { flex:0 0 auto; color:var(--color-text-secondary); font-size:var(--font-size-meta); max-inline-size:45%; overflow-wrap:normal; word-break:normal; }
+@media (max-width:600px) {
+  .row:has(.rowStatus) { flex-wrap:wrap; }
+  /* Line 1: status icon and title; line 2 (indented under the title): status, then the project when shown. */
+  .row:has(.rowStatus) .rowTitle { flex-basis:calc(100% - 18px - var(--space-2)); }
+  .row .rowStatus { flex:1 1 auto; max-inline-size:none; padding-inline-start:calc(18px + var(--space-2)); }
 }
 
 /* Installed actions share the existing row and wrap when the phone runs out of room. */

@@ -8,7 +8,10 @@ import { graphPath } from "../../../api/humanGraphReads";
 import { queryKey } from "../../../api/queryKeys";
 import { PANEL_READ, useSession } from "../../../app/session";
 import { points } from "../../../api/adapters/storyPoints";
-import { listStatus, type TaskStatus } from "../labels";
+import { workListParams } from "../workListParams";
+import { adaptTaskWork } from "../taskReadiness";
+import { OPEN_STATES, type OpenState } from "../../../api/adapters/taskListReadiness";
+import { listStatus, type TaskStatus, type WorkStateFilter } from "../labels";
 
 export type GanttTask = { id: string; title: string; status: TaskStatus; storyPoints: number | null; searchMatch?: boolean };
 export type GanttDependency = { id: string; source: string; target: string };
@@ -72,11 +75,11 @@ function limitedGet(path: string, signal: AbortSignal) {
   });
 }
 
-const inTrack = (node: GraphNode) => !node.deleted && !node.retired && node.task_state !== "completed";
-const taskOrder: Partial<Record<TaskStatus, number>> = { running: 0, held: 1, active: 2, waiting: 3, draft: 4, canceled: 6 };
+const inTrack = (node: GraphNode | undefined): node is GraphNode => !!node && !node.deleted && !node.retired;
+const taskOrder: Partial<Record<TaskStatus, number>> = { ready: 0, running: 1, waiting: 2, held: 3, draft: 4, completed: 6, canceled: 7 };
 export const ganttTaskPriority = (status: TaskStatus) => taskOrder[status] ?? 5;
 
-type Search = ReturnType<typeof taskSearch>;
+type Search = ReturnType<typeof taskSearch> & { state?: WorkStateFilter };
 type ProjectRead = { filter: Search; project: string; path: string; signal: AbortSignal; taskLimit: number };
 
 async function readTaskPages({ project, path, signal, taskLimit, filter }: ProjectRead, from?: TaskContinuation) {
@@ -84,9 +87,7 @@ async function readTaskPages({ project, path, signal, taskLimit, filter }: Proje
   let cursor: string | null = from?.cursor ?? null;
   const pageLimit = taskLimit / GRAPH_PAGE_SIZE;
   do {
-    const params = new URLSearchParams({ limit: String(GRAPH_PAGE_SIZE) });
-    if (filter.q) params.set("q", filter.q);
-    if (filter.label) params.set("label", filter.label);
+    const params = workListParams(filter.state ?? "open", filter.q, filter.label, GRAPH_PAGE_SIZE);
     if (cursor) params.set("cursor", cursor);
     const page = adaptGraphPage(await limitedGet(`${path}?${params}`, signal), project, "task");
     const label = filter.label;
@@ -119,11 +120,10 @@ async function continueTaskPages(read: ProjectRead, from?: TaskContinuation) {
 
 function scanState(pages: GraphEnvelope<GraphPage>[], rows: GraphNode[], taskLimit: number) {
   const binding = pages[0]!.project;
-  const attempts = new Map(pages.flatMap(page => page.data.executions.map(e => [e.task_id, e.status] as const)));
-  const status = (node: GraphNode) => listStatus(node, attempts.get(node.id));
+  const status = (node: GraphNode) => listStatus(node);
   const known = new Map(rows.map(node => [node.id, node]));
   const edges = new Map<string, GraphEdge>();
-  // Visit running work first. Follow omitted list neighbors within the same bounded scan.
+  // Visit ready work first. Follow omitted list neighbors within the same bounded scan.
   const queue = rows.filter(inTrack).sort((a, b) => ganttTaskPriority(status(a)) - ganttTaskPriority(status(b))).map(node => node.id);
   const queued = new Set(queue);
   return { binding, known, edges, queue, queued, status, taskLimit };
@@ -145,7 +145,7 @@ function recordEdges(edges: GraphEdge[], state: ScanState) {
 
 function recordNode(node: GraphNode, neighbors: Set<string>, state: ScanState) {
   const previous = state.known.get(node.id);
-  if (!previous || BigInt(node.version) > BigInt(previous.version)) state.known.set(node.id, node);
+  if (!previous || BigInt(node.version) > BigInt(previous.version)) state.known.set(node.id, { ...node, state: previous?.state, reason: previous?.reason });
   if (state.queued.has(node.id) || !neighbors.has(node.id)) return;
   if (inTrack(state.known.get(node.id)!)) {
     state.queued.add(node.id);
@@ -215,23 +215,15 @@ async function readNeighborhoods(read: ProjectRead, state: ScanState, reuse?: Re
   return { partial: partial || state.queue.length > state.taskLimit, neighborhoods: applied };
 }
 
-function visibleTasks(state: ScanState, cross: ProjectDependency[], matches?: Set<string>) {
+function visibleTasks(state: ScanState, matches?: Set<string>, filter: WorkStateFilter = "open") {
   const { known, edges, status, queued } = state;
   const dependencies = [...edges.values()].filter(({ source, target }) => inTrack(known.get(source)!) && inTrack(known.get(target)!));
-  const prerequisites = new Set(dependencies.map(edge => edge.target));
-  const sources = new Set(dependencies.map(edge => edge.source));
-  for (const edge of cross) {
-    if (!edge.satisfied) (edge.direction === "incoming" ? prerequisites : sources).add(edge.task_id);
-  }
   const tasks = [...queued].flatMap(id => {
     const node = known.get(id);
     if (!node || !inTrack(node)) return [];
     const lifecycle = status(node);
-    // A waiting label describes a recorded prerequisite. AQ's inspector owns scheduling readiness.
-    const display = lifecycle === "active" && prerequisites.has(id) ? "waiting" : lifecycle;
-    // A canceled prerequisite may still prevent progress. Keep it visible only while it has dependents.
-    if (display === "canceled" && !sources.has(id)) return [];
-    return [{ id, title: node.title, status: display, storyPoints: points(node), searchMatch: matches?.has(id) }];
+    if (filter === "open" ? !OPEN_STATES.includes(lifecycle as OpenState) : filter !== "all" && lifecycle !== filter) return [];
+    return [{ id, title: node.title, status: lifecycle, storyPoints: points(node), searchMatch: matches?.has(id) }];
   });
   const visible = new Set(tasks.map(task => task.id));
   return { tasks, dependencies: dependencies.filter(({ source, target }) => visible.has(source) && visible.has(target)) };
@@ -275,9 +267,24 @@ export async function readGantt(project: string, batches: number, outer: AbortSi
       }
     }
     const scan = await readNeighborhoods(read, state, list.neighborhoods);
+    // Neighbors found only through graph edges lack list readiness. Fetch those
+    // facts through the same shared limiter as the rest of the chart.
+    await Promise.all(state.queue.slice(0, read.taskLimit).map(async id => {
+      const node = state.known.get(id);
+      if (!node || node.state || node.task_state !== "active") return;
+      try {
+        const work = adaptTaskWork(await limitedGet(`${read.path}/${id}/work`, signal), project, id).data;
+        if (OPEN_STATES.includes(work.state as OpenState)) node.state = work.state as OpenState;
+        else scan.partial = true;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (isProtectedReadFailure(error)) throw error;
+        scan.partial = true;
+      }
+    }));
     return {
       project: { id: project, label: state.binding.name },
-      ...visibleTasks(state, cross.items, matches),
+      ...visibleTasks(state, matches, filter.state),
       cross: cross.items,
       partial: Boolean(list.cursor) || scan.partial || cross.partial,
       read: list.rows.length,

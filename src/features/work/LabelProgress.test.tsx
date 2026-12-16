@@ -33,7 +33,9 @@ function enableAllProjects() {
 /** Server-side filtering, as the fixture's Server would apply it; the dashboard under test never filters rows. */
 function serverRows(params: URLSearchParams) {
   const label = params.get("label"), q = params.get("q")?.toLowerCase(), state = params.get("state");
-  return live.filter(row => (!label || row.labels.includes(label)) && (!q || row.title.toLowerCase().includes(q) || row.labels.includes(params.get("q")!)) && (!state || row.task_state === state));
+  return live.filter(row => (!label || row.labels.includes(label)) && (!q || row.title.toLowerCase().includes(q) || row.labels.includes(params.get("q")!)) &&
+    (!state || (row.task_state === "active" ? "ready" : row.task_state) === state) &&
+    (params.get("sort") !== "readiness" || ["active", "draft"].includes(row.task_state)));
 }
 
 function captureReads(path: string) {
@@ -48,20 +50,25 @@ function captureReads(path: string) {
 function allProjectTasks() {
   server.use(http.get("/api/human/work/tasks", ({ request }) => {
     const items = serverRows(new URL(request.url).searchParams).map(row => ({ id: row.id, workspace_id: row.workspace_id, title: row.title,
-      task_state: row.task_state, updated_at: "2026-12-01T00:00:00Z" }));
+      task_state: row.task_state, ...(row.task_state === "active" ? { state: "ready" } : {}), updated_at: "2026-12-01T00:00:00Z" }));
     return HttpResponse.json({ contract: "human-work-task-list-1", items, projects: items.length ? [project] : [], unavailable_projects: 0, next_cursor: null });
   }));
 }
 
 const node = (row: typeof live[number]) => ({ ...task.data, id: row.id, title: row.title, task_state: row.task_state, labels: row.labels,
+  ...(row.task_state === "active" ? { state: "ready" } : {}),
   ...(row.story_points === undefined ? {} : { story_points: row.story_points }) });
 
-function projectTasks({ ignoreLabel = false, executions = [] }: { ignoreLabel?: boolean; executions?: GraphExecution[] } = {}) {
+function projectTasks({ ignoreLabel = false, executions = [], running }: { ignoreLabel?: boolean; executions?: GraphExecution[]; running?: string } = {}) {
   server.use(
     http.get(`/api/human/projects/${project.id}/tasks`, ({ request }) => {
       const params = new URLSearchParams(new URL(request.url).searchParams);
       if (ignoreLabel) params.delete("label");
-      return HttpResponse.json({ ...task, data: { items: serverRows(params).map(node), next_cursor: null, executions } });
+      const state = params.get("state");
+      if (running && state === "running") params.delete("state");
+      const items = serverRows(params).map(row => ({ ...node(row), ...(row.id === running ? { state: "running" } : {}) }))
+        .filter(row => state !== "running" || row.state === "running");
+      return HttpResponse.json({ ...task, data: { items, next_cursor: null, executions } });
     }),
     http.get(`/api/human/projects/${project.id}/tasks/:id`, ({ params }) => {
       const row = live.find(candidate => candidate.id === params.id);
@@ -329,8 +336,8 @@ test.each(["group:alpha", "label:group:alpha"])("all-project Running sends state
   const reads = captureReads("/api/human/work/tasks");
   const { router } = renderApp("/work?scope=all&view=list&state=running");
   await userEvent.type(await screen.findByRole("searchbox", { name: "Search tasks" }), `${term}{Enter}`);
-  await waitFor(() => expect(Object.fromEntries(reads.at(-1)!)).toEqual({
-    limit: "50", state: "running", ...(term.startsWith("label:") ? { label: "group:alpha" } : { q: term }),
+  await waitFor(() => expect(reads.map(params => Object.fromEntries(params))).toContainEqual({
+    limit: "50", state: "running", sort: "readiness", ...(term.startsWith("label:") ? { label: "group:alpha" } : { q: term }),
   }));
   const list = await screen.findByRole("list", { name: "Tasks" });
   await waitFor(() => expect(list.querySelectorAll(":scope > li")).toHaveLength(1));
@@ -346,10 +353,10 @@ test.each(["group:alpha", "label:group:alpha"])("all-project Running sends state
 });
 
 
-test("project Running combines exact label search with the page's execution facts", async () => {
+test("project Running combines exact label search with server readiness", async () => {
   enableAllProjects();
   const active = live.find(row => row.task_state === "active" && row.labels.includes("group:alpha"))!;
-  projectTasks({ executions: [{ task_id: active.id, attempt_id: task.data.id, session_id: project.id, status: "running" }] });
+  projectTasks({ running: active.id, executions: [{ task_id: active.id, attempt_id: task.data.id, session_id: project.id, status: "running" }] });
   progress();
   const reads = captureReads(`/api/human/projects/${project.id}/tasks`);
   const { router } = renderApp(`/work${scope}&view=list&state=running`);

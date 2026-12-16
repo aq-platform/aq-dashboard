@@ -249,7 +249,8 @@ test("a failed work read leaves the rest of the inspector readable", async () =>
   server.use(http.get(`${graph}/${FIXTURE_IDS.replay}/work`, () => HttpResponse.json({ request_id: "x", code: "unavailable", message: "Read unavailable", retryable: false }, { status: 503 })));
   const { region } = await open(FIXTURE_IDS.replay);
   expect(await within(section(region, "Status")).findByRole("alert")).toHaveTextContent("Couldn't load this task's readiness");
-  expect(within(region).getByText("Active", { selector: "[data-task-status] span" })).toBeVisible();
+  expect(within(region).getByText("Readiness unknown", { selector: "[data-task-status] span" })).toBeVisible();
+  expect(within(region).queryByText("Active", { selector: "[data-task-status] span" })).toBeNull();
   expect(await within(region).findByRole("list", { name: "Attempts" })).toBeVisible();
 });
 
@@ -426,7 +427,12 @@ const workRead = (id: string, execution: { attempt_id: string; session_id: strin
 
 test("aq-server #99: the held example names the owner action in the chip and retains AQ's reason and list status", async () => {
   // work.json is the base fixture task's work read (same project and task IDs).
-  server.use(http.get(`${graph}/${workExample.data.task_id}/work`, () => HttpResponse.json(workExample)));
+  server.use(
+    http.get(`${graph}/${workExample.data.task_id}/work`, () => HttpResponse.json(workExample)),
+    http.get(graph, () => HttpResponse.json({ ...task, data: {
+      items: [{ ...task.data, state: "held", reason: { code: "attempt_stopped_not_released" } }], next_cursor: null,
+    } })),
+  );
   const { region } = await open(workExample.data.task_id, "&view=list");
   const chip = await within(region).findByRole("button", { name: "Status: Awaiting owner · cancelled attempt" });
   expect(chip).toHaveAttribute("data-status", "held"); expect(chip).toHaveAttribute("data-readiness", "held");
@@ -441,7 +447,7 @@ test("aq-server #99: the held example names the owner action in the chip and ret
   expect(status.querySelector("[data-held-reason]")).toBeNull();
   expect(within(status).getByRole("link", { name: "Open session" })).toHaveAttribute("href", expect.stringContaining(`/agents/${workExample.data.execution.session_id}`));
   expect(within(status).queryByRole("link", { name: "Open terminal" })).toBeNull();
-  // The list row of the inspected task follows AQ's held (the list page itself carries no readiness).
+  // The list and inspector independently read the same server readiness.
   const row = within(screen.getByRole("list", { name: "Tasks" })).getByRole("link", { name: new RegExp(task.data.title) });
   expect(within(row).getByRole("img", { name: "Held" })).toBeVisible();
 });

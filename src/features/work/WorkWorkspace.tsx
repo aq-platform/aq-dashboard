@@ -16,7 +16,7 @@ import { HumanTaskGraph, PHONE_QUERY, PhoneGraphView, graphListTarget } from "./
 import { DependencyGantt } from "./gantt/DependencyGantt";
 import { GANTT_POLL_MS } from "./gantt/ganttData";
 import { HumanTaskInspector, TaskInspectorUnavailable } from "./HumanTaskInspector";
-import { listStatus, recordMarker } from "./labels";
+import { listStatus, recordMarker, rowStatus } from "./labels";
 import { StatusIcon } from "./StatusIcon";
 import { AllProjectWorkList, type AllProjectSelection } from "./AllProjectWorkList";
 import { useEscapeFocus, useSelectionFocus } from "./useSelectionFocus";
@@ -188,13 +188,12 @@ function LoadedRows({ model }: { model: Model }) {
 function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
   const selected = model.id === node.id;
   const marker = recordMarker(node);
-  const held = model.held.get(node.id);
-  const reported = selected ? model.selectedWork?.reported : undefined;
   const link = { pathname: pathFor("task", node.id), search: withoutRoot(withoutRevision(model.search)) };
   return <li data-selected={selected} className={node.labels.length ? rowChipStyles.item : undefined}>
     <Link className={styles.row} aria-current={selected ? "page" : undefined} title={node.title} to={link}>
-      <StatusIcon status={listStatus(node, held, reported)} />
+      <StatusIcon status={listStatus(node)} />
       <span className={styles.rowTitle}>{node.title}</span>
+      <span className={styles.rowStatus}>{rowStatus(listStatus(node), node.reason)}</span>
       {marker && <span className={styles.marker}>{marker}</span>}
     </Link>
     <LabelChips labels={node.labels} search={link.search} current={model.label} max={3} className={rowChipStyles.list}/>
@@ -239,7 +238,7 @@ function TaskWorkspace(props: WorkSpaceProps) {
       <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
       <Toolbar className={styles.toolbar}>
         <WorkView/>
-        <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
+        <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project}/>
         {graph && <div className={styles.graphActions} data-work-graph-actions/>}
       </Toolbar>
     </div>

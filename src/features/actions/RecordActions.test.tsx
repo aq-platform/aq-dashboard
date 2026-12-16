@@ -29,7 +29,8 @@ function setup(kind: string, disabled?: string, labels?:string[]) {
       ...["human.graph.read", "tasks.read", "knowledge.read", "dashboard.actions", "tasks.delete", ...actions.map(a=>taskCapabilities[a[0]]??a[0])].map(name=>({name,version:"1",enabled:name!==disabled,...(name===disabled?{reason:"Administrator required for verified records"}:{})}))],
   }})));
   const base = `/api/human/projects/${graphProject}/${type==="task"?"tasks":"knowledge"}`;
-  server.use(http.get(base, () => HttpResponse.json(graphEnvelope({items:[{...node,version}],next_cursor:null}))),
+  // List rows carry the server's readiness (human-graph-1 #732), agreeing with the work read below.
+  server.use(http.get(base, () => HttpResponse.json(graphEnvelope({items:[{...node,version,...(type==="task"?{state:"running"}:{})}],next_cursor:null}))),
     http.get(`${base}/${node.id}`, () => { detailReads++; return HttpResponse.json(graphEnvelope({...node,version})); }),
     http.get(`${base}/${node.id}/work`, () => HttpResponse.json(graphEnvelope({task_id:node.id,task_state:node.task_state,version,readiness:{state:"running",blockers:[{edge_id:graphId(50),id:graphId(13),title:"Blocker",task_state:"active",satisfied:false}],complete:true},parent:null,execution:holding?{task_id:node.id,attempt_id:graphId(60),session_id:graphId(61),status:"running"}:null}))),
     http.get(`${base}/${node.id}/graph`, () => HttpResponse.json(graphEnvelope({root_id:node.id,nodes:[node,graphNode("task",11)],edges:[{id:graphId(50),source:graphId(11),target:node.id,edge_type:"blocks",description:"must precede",version:"2",source_revision:null,target_revision:null}],truncated:false}))));
@@ -173,7 +174,11 @@ test("pending cancellation is an intent and polls without optimistic task lifecy
   http.get("/api/v1/operations/:id",()=>{lookup++;return HttpResponse.json(operation(id));}));
  const {dialog}=await open("task.cancel","Cancel task");
  await userEvent.click(within(dialog).getByRole("button",{name:/^(Submit|Cancel task)$/}));
- await within(dialog).findByText("Task canceled",{exact:true});expect(lookup).toBeGreaterThan(0);expect(screen.getAllByText("Active",{exact:true}).length).toBeGreaterThan(0);
+ await within(dialog).findByText("Task canceled",{exact:true});expect(lookup).toBeGreaterThan(0);
+ // The task itself is unchanged: its Gantt bar and the inspector badge keep the served Running state, never Canceled.
+ const bar=document.querySelector(`[data-task-id="${graphId(10)}"]`);
+ expect(bar).toHaveAttribute("data-status","running");expect(bar).toHaveAccessibleName(/Running/);expect(bar).not.toHaveAccessibleName(/Canceled/);
+ expect(document.querySelector("[data-task-status]")).toHaveAttribute("data-status","running");expect(document.querySelector("[data-task-status]")).not.toHaveTextContent(/Canceled/);
 });
 
 test("rejection gives a definite safe explanation",async()=>{

@@ -62,6 +62,7 @@ async function rewrite(page: Page, rules: { path: string; fn: string }[]) {
   })();`);
 }
 const SERVER_EXAMPLES = [
+  { path: `/projects/${project}/tasks`, fn: `json.data.items.find(item => item.id === "${base}").state = "held";` },
   { path: `/tasks/${base}/work`, fn: `return ${JSON.stringify(workExample)};` },
   { path: `/tasks/${base}/history`, fn: `return ${JSON.stringify(historyExample)};` },
 ];

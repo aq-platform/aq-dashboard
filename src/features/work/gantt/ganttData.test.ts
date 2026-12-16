@@ -72,7 +72,7 @@ const PROJECT_A = uuid(1, 0), PROJECT_B = uuid(2, 0);
 function node(project: string, index: number) {
   return {
     id: `${project.slice(0, 23)}-${(index + 1).toString(16).padStart(12, "0")}`, kind: "task", title: `Task ${index + 1}`,
-    body: "Fixture task.", acceptance_criteria: "", labels: [], task_state: "active", verification: "unverified", content_type: "note",
+    body: "Fixture task.", acceptance_criteria: "", labels: [], task_state: "active", state: "ready", verification: "unverified", content_type: "note",
     retired: false, deleted: false, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", version: "1",
     content_revision: "1", created_by: "fixture", provenance: [], last_verified_by: null, last_verified_at: null,
     retirement_reason: null, valid_from: null, valid_until: null, review_at: null, successor_id: null, summary: null, summary_of_revision: null,

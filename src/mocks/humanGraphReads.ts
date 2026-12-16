@@ -68,8 +68,9 @@ function nextCursor(kind: string, offset: number, total: number) {
 function graphCollection(
   { params, request }: GraphRequest,
   reads: GraphReads,
-  { tasks, withRole }: GraphState,
+  graph: GraphState,
 ) {
+  const { tasks, withRole } = graph;
   if (!["tasks", "knowledge"].includes(String(params.collection))) return missing();
   if (reads === "failed") return unavailable();
   if (params.project !== fixture.project.id) return missing();
@@ -81,15 +82,31 @@ function graphCollection(
   const isTask = params.collection === "tasks";
   const source = collectionNodes(params.collection, tasks);
   const extra = isTask && (label || term) ? labelFixtureNodes(label ?? term) as GraphNode[] : [];
-  const nodes = reads === "empty" ? [] : [...source, ...extra].filter(node =>
+  let nodes = reads === "empty" ? [] : [...source, ...extra].filter(node =>
     (!label || node.labels.includes(label)) &&
     (node.title.toLowerCase().includes(q) || (isTask && (node.body.toLowerCase().includes(q) || node.labels.includes(term)))));
+  let state_counts;
+  if (isTask && (search.has("state") || search.get("sort") === "readiness")) {
+    const order = ["ready", "running", "waiting", "held", "draft"];
+    nodes = nodes.filter(node => ["active", "draft"].includes(node.task_state ?? "")).map(node => {
+      const execution = holdingExecution(node);
+      const blockers = taskBlockers(node, graph);
+      const stopped = !!execution && ["finished", "declined", "never_granted"].includes(execution.status);
+      const state = readinessState(node, stopped, !!execution, blockers) as GraphNode["state"];
+      const count = blockers.filter(b => !b.satisfied).length;
+      return { ...node, state, ...(state === "waiting" ? { reason: { code: "blockers_unsatisfied", count } }
+        : state === "held" ? { reason: { code: "attempt_stopped_not_released" } } : {}) };
+    }).filter(node => !search.has("state") || node.state === search.get("state"));
+    nodes.sort((a, b) => order.indexOf(a.state!) - order.indexOf(b.state!));
+    state_counts = { ...Object.fromEntries(order.map(key => [key, String(nodes.filter(n => n.state === key).length)])), open: String(nodes.length), complete: true };
+  }
   const next = offset + limit,
     items = nodes.slice(offset, next).map(withRole);
   // List pages carry the holding executions for the listed tasks (X12).
   return HttpResponse.json(
     wrap({
       items,
+      ...(state_counts ? { state_counts } : {}),
       next_cursor: nextCursor("fixture", next, nodes.length),
       ...listExecutions(params.collection, items),
     }),

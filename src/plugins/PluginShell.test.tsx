@@ -50,7 +50,7 @@ test("shell paints before discovery; actions receive current scope and close res
   let opener = await screen.findByRole("button", { name: "Open healthy" });
   await userEvent.click(opener);
   expect(screen.getByRole("dialog")).toHaveTextContent("No project");
-  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done" }));
   expect(opener).toHaveFocus();
   const picker = screen.getByRole("combobox", { name: "Scope" });
   await userEvent.selectOptions(picker, "project:00000000-0000-0000-0000-000000000001");
@@ -63,7 +63,7 @@ test("shell paints before discovery; actions receive current scope and close res
   opener = await screen.findByRole("button", { name: "Open healthy" });
   await userEvent.click(opener);
   expect(screen.getByRole("dialog")).toHaveTextContent("No project");
-  await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done" }));
   expect(screen.getByRole("button", { name: "Create task" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Gantt" })).toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: "Search tasks" })).toBeInTheDocument();

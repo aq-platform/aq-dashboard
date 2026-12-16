@@ -92,10 +92,10 @@ const id = (suffix: string) => `00000000-0000-0000-0000-000000000${suffix}`;
 function branchingFixture() {
   const fixture = JSON.parse(readFileSync("contracts/live/human-graph/examples/task.json", "utf8")) as GraphEnvelope<GraphNode>;
   const items = [
-    { ...fixture.data, id: replay, title: "Fixture: Replay reconciliation", labels: ["JIRA-512"], task_state: "active", story_points: 5 },
-    { ...fixture.data, id: id("104"), title: "Fixture: Approve recovery plan", labels: ["JIRA-5120"], task_state: "active", story_points: 3 },
-    { ...fixture.data, id: id("106"), title: "Fixture: Implement safe recovery", task_state: "draft", story_points: 8 },
-    { ...fixture.data, id: id("107"), title: "Fixture: Validate crash recovery", body: "Review JIRA-512", task_state: "draft", story_points: null },
+    { ...fixture.data, id: replay, title: "Fixture: Replay reconciliation", labels: ["JIRA-512"], task_state: "active", state: "running", story_points: 5 },
+    { ...fixture.data, id: id("104"), title: "Fixture: Approve recovery plan", labels: ["JIRA-5120"], task_state: "active", state: "waiting", story_points: 3 },
+    { ...fixture.data, id: id("106"), title: "Fixture: Implement safe recovery", task_state: "draft", state: "draft", story_points: 8 },
+    { ...fixture.data, id: id("107"), title: "Fixture: Validate crash recovery", body: "Review JIRA-512", task_state: "draft", state: "draft", story_points: null },
   ];
   const dependencies = [[replay, id("104")], [replay, id("106")], [id("104"), id("107")], [id("106"), id("107")]]
     .map(([source, target], index) => ({ id: id(`20${index}`), source, target, edge_type: "blocks", version: "1", description: null,
@@ -112,7 +112,11 @@ async function installBranchingFixture(page: Page) {
       const url = new URL(input instanceof Request ? input.url : input, window.location.href);
       const path = `/api/human/projects/${project.id}/tasks`;
       const completed = sessionStorage.getItem("gantt-fixture-completed") === "true";
-      const tasks = items.map(task => completed && task.id === replay ? { ...task, task_state: "completed", version: "2" } : task);
+      const tasks = items.map(task => {
+        if (!completed) return task;
+        if (task.id === replay) return { ...task, task_state: "completed", state: undefined, version: "2" };
+        return task.state === "waiting" ? { ...task, state: "ready" } : task;
+      });
       const wrap = (data: unknown) => Promise.resolve(Response.json({
         contract: "human-graph-1", project, observed_at: new Date().toISOString(), data,
       }));
@@ -198,8 +202,10 @@ test("story points set bar lengths and a shared dependent waits for the latest f
   const { tracks, running, join, path, connector } = branch;
   await expect(running).toBeVisible();
   await expect(running).toHaveAccessibleName(/2 dependents/);
-  await expect(running).toHaveAccessibleDescription(/Blocks Fixture: Approve recovery plan, Fixture: Implement safe recovery/);
-  await expect(join).toHaveAccessibleDescription(/Waits for Fixture: Approve recovery plan, Fixture: Implement safe recovery/);
+  // The two branches may be visited in either order.
+  const bothBranches = "(?:Fixture: Approve recovery plan, Fixture: Implement safe recovery|Fixture: Implement safe recovery, Fixture: Approve recovery plan)";
+  await expect(running).toHaveAccessibleDescription(new RegExp(`Blocks ${bothBranches}`));
+  await expect(join).toHaveAccessibleDescription(new RegExp(`Waits for ${bothBranches}`));
   await expect(page.getByText(/^Dependencies \(\d+\)$/)).toHaveCount(0);
   await expect(join).toHaveCount(1);
   await expect(join).toHaveAccessibleName(/2 prerequisites/);
@@ -224,7 +230,7 @@ test("story points set bar lengths and a shared dependent waits for the latest f
   await page.evaluate(() => sessionStorage.setItem("gantt-fixture-completed", "true"));
   await page.clock.fastForward(21_000);
   await expect(tracks.getByRole("link", { name: /Replay reconciliation/ })).toHaveCount(0);
-  await expect.poll(() => offset(tracks.getByRole("link", { name: /Approve recovery plan Active/ }))).toBe(firstColumn);
+  await expect.poll(() => offset(tracks.getByRole("link", { name: /Approve recovery plan Ready/ }))).toBe(firstColumn);
   await expect.poll(() => offset(join)).toBe(joinStart - 5 * unit);
   await expect(page.getByRole("heading", { name: "Fixture: Replay reconciliation", exact: true })).toBeVisible();
 });
@@ -268,7 +274,7 @@ const clearListReads = (page: Page) => page.evaluate(() => { (window as unknown 
 function fixtureTasks(prefix: string, count: number, label: string, state = "active") {
   const base = taskBase();
   return Array.from({ length: count }, (_, index) => ({
-    ...base, id: `${prefix}${String(index + 1).padStart(4, "0")}`, title: `${label} task ${String(index + 1).padStart(3, "0")}`, task_state: state, story_points: 2,
+    ...base, id: `${prefix}${String(index + 1).padStart(4, "0")}`, title: `${label} task ${String(index + 1).padStart(3, "0")}`, task_state: state, state: state === "active" ? "ready" : undefined, story_points: 2,
   }) as GraphNode);
 }
 
@@ -334,7 +340,7 @@ test("a project with more than 100 open tasks loads the rest from its list curso
   await expect(more).toHaveCount(0);
   await expect(page.getByText("Some tasks or dependencies are unavailable in this view.")).toHaveCount(0);
   // The next batch continued from the cursor after the first 100 tasks instead of re-reading them.
-  expect(await listReads(page)).toEqual([`${project}?limit=25&cursor=c100`, `${project}?limit=25&cursor=c125`]);
+  expect(await listReads(page)).toEqual([`${project}?limit=25&sort=readiness&cursor=c100`, `${project}?limit=25&sort=readiness&cursor=c125`]);
 });
 
 

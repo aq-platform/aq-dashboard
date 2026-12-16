@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { WORK_STATE_FILTERS, WORK_STATE_HINT, WORK_STATE_LABEL, type WorkStateFilter } from "./labels";
+import { useWorkStateCounts } from "./useWorkStateCounts";
+import { OPEN_STATES } from "../../api/adapters/taskListReadiness";
 import { searchText } from "./taskSearch";
 import { validLabel } from "../../api/adapters/labelProgress";
 import { LabelToolbar } from "./LabelProgress";
 import styles from "./WorkWorkspace.module.css";
 
-export function WorkFilters({ q, state, label = null, allProjects, gantt, onChange }: {
+export function WorkFilters({ q, state, label = null, allProjects, onChange }: {
   q: string;
   state: WorkStateFilter;
   label?: string | null;
   allProjects?: boolean;
-  gantt?: boolean;
   onChange(key: "q" | "state" | "label", value: string): void;
 }) {
+  const counts = useWorkStateCounts(q, label);
   const applied = searchText(q, label);
   const [draft, setDraft] = useState(applied);
   useEffect(() => setDraft(applied), [applied]);
@@ -41,11 +43,18 @@ export function WorkFilters({ q, state, label = null, allProjects, gantt, onChan
           if (!value && applied) onChange("q", "");
         }}/>
     </form>
-    {!gantt && <div role="group" aria-label="Task state" className={styles.chips}>
-      {WORK_STATE_FILTERS.map(option => <button key={option} type="button" className={styles.chip}
-        data-state={option} aria-pressed={state === option} title={WORK_STATE_HINT[option]}
-        onClick={() => onChange("state", option === "open" ? "" : option)}>{WORK_STATE_LABEL[option]}</button>)}
-    </div>}
+    <div role="group" aria-label="Task state" className={styles.chips}>
+      {[WORK_STATE_FILTERS.slice(0, 1), WORK_STATE_FILTERS.slice(1, 6), WORK_STATE_FILTERS.slice(6)].map((group, index) =>
+        <span key={index} className={styles.chipGroup}>
+          {group.map(option => <button key={option} type="button" className={styles.chip}
+            data-state={option} aria-pressed={state === option} title={WORK_STATE_HINT[option]}
+            onClick={() => onChange("state", option === "open" ? "" : option)}>
+            {WORK_STATE_LABEL[option]}{counts.data && (option === "open" || OPEN_STATES.includes(option as typeof OPEN_STATES[number]))
+              ? ` ${counts.data[option as "open" | typeof OPEN_STATES[number]]}` : ""}
+          </button>)}
+        </span>)}
+    </div>
+    {counts.data?.complete === false && <span role="status" className={styles.meta}>Counts cover available projects.</span>}
     {q && label && <LabelToolbar label={label} onClear={() => onChange("label", "")}/>}
   </>;
 }
