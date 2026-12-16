@@ -1,3 +1,4 @@
+import { readRetry } from "../../api/retry";
 import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,6 +9,8 @@ import { handlersFor } from "../../mocks/handlers";
 import { activationCatalog, catalogActivation, catalogDefinition, definitionCatalog } from "../../test/playbookCatalog";
 import { loadedDefinitions } from "../../test/loadedDefinitions";
 import { renderApp } from "../../test/renderApp";
+// Activation and rollback use the legacy library. ScopedLibrary has its own contract suite.
+vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: false }));
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" })); afterEach(() => { server.resetHandlers(); vi.restoreAllMocks(); }); afterAll(() => server.close());
 function capability(enabled = true) { server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [...bootstrap.data.capabilities.filter(cap => !["playbooks.inspect", "playbooks.catalog.read", "playbooks.loaded-definitions.read"].includes(cap.name)), { name: "playbooks.inspect", version: "1", enabled: true }, { name: "playbooks.catalog.read", version: "1", enabled, reason: "Current namespace catalog is unavailable" }, { name: "playbooks.loaded-definitions.read", version: "1", enabled: true }] } }))); }
@@ -223,4 +226,18 @@ test("one playbook groups retained digests under the version chosen by its bindi
   await userEvent.click(within(roster).getByRole("button",{name:/Retained version/}));
   expect(router.state.location.search).toContain(encodeURIComponent(old.key));
   expect(await screen.findByText("Previous policy")).toBeVisible();
+});
+
+test("a busy catalog recovers on the same scoped request without refreshing", async () => {
+  capability();
+  const reads: string[] = [];
+  server.use(http.get("/api/playbooks/inspection/catalog/definitions", ({ request }) => {
+    reads.push(request.url);
+    return reads.length <= 2 ? HttpResponse.json({}, { status: 503 }) : HttpResponse.json(definitionCatalog());
+  }));
+  const { queryClient } = renderApp("/playbooks?view=definitions");
+  queryClient.setDefaultOptions({ queries: { ...readRetry, retryDelay: 0 } });
+  await screen.findByRole("list", { name: "Current playbook definitions" });
+  expect(reads).toHaveLength(3);
+  expect(new Set(reads).size).toBe(1);
 });

@@ -31,7 +31,7 @@ function enableAllProjects() {
 /** Server-side filtering, as the fixture's Server would apply it; the dashboard under test never filters rows. */
 function serverRows(params: URLSearchParams) {
   const label = params.get("label"), q = params.get("q")?.toLowerCase(), state = params.get("state");
-  return live.filter(row => (!label || row.labels.includes(label)) && (!q || row.title.toLowerCase().includes(q)) && (!state || row.task_state === state));
+  return live.filter(row => (!label || row.labels.includes(label)) && (!q || row.title.toLowerCase().includes(q) || row.labels.includes(params.get("q")!)) && (!state || row.task_state === state));
 }
 
 function captureReads(path: string) {
@@ -111,6 +111,7 @@ test("the label summary shows the server's exact fixture totals, percentages and
   enableAllProjects(); allProjectTasks(); progress();
   renderApp("/work?view=list&state=all&label=group%3Aalpha");
   const region = await summary();
+  await userEvent.click(await within(region).findByText(/2 of 5 tasks completed/, {selector:"summary"}));
   const byTasks = await within(region).findByRole("progressbar", { name: "complete by tasks" });
   expect(byTasks).toHaveAttribute("aria-valuenow", "40");
   expect(byTasks).toHaveAttribute("aria-valuetext", "40%, 2 of 5 tasks completed");
@@ -135,6 +136,7 @@ test("null percentages and truncated documents are shown as such, never as 0%", 
   enableAllProjects(); allProjectTasks(); progress(() => ({ ...alpha, groups: [group], unavailable_projects: 2 }));
   renderApp("/work?view=list&label=group%3Aalpha");
   const region = await summary();
+  await userEvent.click(await within(region).findByText(/0 of 0 tasks completed/, {selector:"summary"}));
   const bar = await within(region).findByRole("progressbar", { name: "complete by tasks" });
   expect(bar).not.toHaveAttribute("aria-valuenow");
   expect(bar).toHaveAttribute("aria-valuetext", "No open or completed tasks");
@@ -193,12 +195,11 @@ test("an inspector label chip applies the label and keeps the task open", async 
   expect(screen.getByRole("region", { name: first.title })).toBeVisible();
 });
 
-test("the label progress view: reachable from Work, URL-backed prefix and open-only, one row per label, links to filtered Work", async () => {
+test("the bookmarked label progress view: URL-backed prefix and open-only, one row per label, links to filtered Work", async () => {
   enableAllProjects(); allProjectTasks();
   const reads = captureReads("/api/human/work/label-progress");
   progress(params => params.get("open_only") === "true" ? { ...prefixOpen, has_more: true } : params.get("label_prefix") === "group:" ? prefixAll : params.get("label") === "group:alpha" ? alpha : empty);
-  const { router } = renderApp("/work?view=list");
-  await userEvent.click(await screen.findByRole("link", { name: "Label progress" }));
+  const { router } = renderApp("/work/labels");
   await waitFor(() => expect(router.state.location.pathname).toBe("/work/labels"));
   expect(await screen.findByText(/Enter a label prefix/)).toBeVisible();
   expect(reads).toHaveLength(0);
@@ -234,4 +235,44 @@ test("the label progress view renders the normal read problem for an unavailable
   renderApp("/work/labels?label_prefix=group%3A");
   expect(await screen.findByRole("alert")).toHaveTextContent("This item does not exist or is not available to you.");
   expect(screen.queryByRole("list", { name: "Label progress" })).toBeNull();
+});
+
+test("Find tasks accepts a plain label, an exact label and clearing without changing list state", async () => {
+  enableAllProjects(); allProjectTasks(); progress();
+  const reads = captureReads("/api/human/work/tasks");
+  const { router } = renderApp("/work?view=list&state=completed");
+  const input = await screen.findByRole("searchbox", { name: "Search tasks" });
+  expect(screen.queryByRole("link", { name: "Label progress" })).toBeNull();
+  await userEvent.type(input, "group:alpha{Enter}");
+  await waitFor(() => expect(reads.at(-1)!.get("q")).toBe("group:alpha"));
+  expect(within(await screen.findByRole("list", { name: "Tasks" })).getAllByRole("listitem")).toHaveLength(2);
+  await userEvent.clear(input);
+  await userEvent.type(input, "label:group:alpha{Enter}");
+  await waitFor(() => expect(label(router)).toBe("group:alpha"));
+  expect(new URLSearchParams(router.state.location.search).get("q")).toBeNull();
+  expect(Object.fromEntries(reads.at(-1)!)).toMatchObject({ label: "group:alpha", state: "completed" });
+  expect(await summary()).toHaveTextContent("2 of 5 tasks completed");
+  expect(input).toHaveValue("label:group:alpha");
+  await userEvent.clear(input);
+  await waitFor(() => expect(label(router)).toBeNull());
+  expect(router.state.location.search).toBe("?view=list&state=completed");
+});
+
+test("exact searches on the Gantt preserve scope and label progress through view switches", async () => {
+  projectTasks(); progress();
+  const path = `/api/human/projects/${project.id}/tasks`;
+  const reads = captureReads(path);
+  const totals = captureReads("/api/human/work/label-progress");
+  const { router } = renderApp(`/work${scope}&view=gantt&state=active`);
+  const input = await screen.findByRole("searchbox", { name: "Search tasks" });
+  await userEvent.type(input, "label:group:alpha{Enter}");
+  await waitFor(() => expect(reads.at(-1)!.get("label")).toBe("group:alpha"));
+  expect(Object.fromEntries(totals.at(-1)!)).toEqual({ label: "group:alpha", project_id: project.id });
+  expect(screen.getByRole("button", { name: "Gantt" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: "List" }));
+  expect(await screen.findByRole("list", { name: "Tasks" })).toHaveTextContent("Alpha");
+  expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toMatchObject({
+    label: "group:alpha", state: "active", scope: `project:${project.id}`, view: "list",
+  });
+  expect(screen.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("label:group:alpha");
 });

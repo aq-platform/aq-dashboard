@@ -33,7 +33,7 @@ const TAB_STATUS: Record<SessionView["observation"]["state"], string> = {
   working: "Working",
   quiet: "No progress lately",
   stale: "No recent activity",
-  awaiting: "Starting",
+  awaiting: "Awaiting report",
   unknown: "Not observed",
   ended: "Ended",
   reported_running: "Running",
@@ -42,7 +42,7 @@ const TAB_STATUS: Record<SessionView["observation"]["state"], string> = {
 };
 function tabStatus(s: SessionView): string {
   return (
-    TAB_STATUS[s.observation.state] +
+    (s.observation.state === "awaiting" && s.lifecycle?.startedAt && !s.lifecycle.stoppedAt ? "Started" : TAB_STATUS[s.observation.state]) +
     (s.observation.state !== "unknown" &&
     s.observation.state !== "stale" &&
     s.observation.freshness === "stale"

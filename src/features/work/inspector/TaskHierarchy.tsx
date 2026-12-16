@@ -63,7 +63,7 @@ export function TaskHierarchy({ project, node, work, search }: { project: string
     {related.length ? <ul className={styles.dependencies} aria-label="Recorded task dependencies">{related.map(edge => {
       const other = byId.get(otherNode(edge, node.id))!;
       return <RelatedTask key={edge.id} edge={edge} self={node.id} other={other} search={search} work={work} done={satisfied.get(edge.id)} />;
-    })}</ul> : !children.length && <p className={styles.meta}>No relationships among the tasks returned in this neighborhood.</p>}
+    })}</ul> : !children.length && <p className={styles.meta}>No relationships in this project’s task neighborhood.</p>}
     <Truncation truncated={g.truncated} omitted={g.omitted} />
   </>;
 }

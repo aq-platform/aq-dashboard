@@ -92,10 +92,10 @@ const id = (suffix: string) => `00000000-0000-0000-0000-000000000${suffix}`;
 function branchingFixture() {
   const fixture = JSON.parse(readFileSync("contracts/live/human-graph/examples/task.json", "utf8")) as GraphEnvelope<GraphNode>;
   const items = [
-    { ...fixture.data, id: replay, title: "Fixture: Replay reconciliation", task_state: "active", story_points: 5 },
-    { ...fixture.data, id: id("104"), title: "Fixture: Approve recovery plan", task_state: "active", story_points: 3 },
+    { ...fixture.data, id: replay, title: "Fixture: Replay reconciliation", labels: ["JIRA-512"], task_state: "active", story_points: 5 },
+    { ...fixture.data, id: id("104"), title: "Fixture: Approve recovery plan", labels: ["JIRA-5120"], task_state: "active", story_points: 3 },
     { ...fixture.data, id: id("106"), title: "Fixture: Implement safe recovery", task_state: "draft", story_points: 8 },
-    { ...fixture.data, id: id("107"), title: "Fixture: Validate crash recovery", task_state: "draft", story_points: null },
+    { ...fixture.data, id: id("107"), title: "Fixture: Validate crash recovery", body: "Review JIRA-512", task_state: "draft", story_points: null },
   ];
   const dependencies = [[replay, id("104")], [replay, id("106")], [id("104"), id("107")], [id("106"), id("107")]]
     .map(([source, target], index) => ({ id: id(`20${index}`), source, target, edge_type: "blocks", version: "1", description: null,
@@ -116,9 +116,23 @@ async function installBranchingFixture(page: Page) {
       const wrap = (data: unknown) => Promise.resolve(Response.json({
         contract: "human-graph-1", project, observed_at: new Date().toISOString(), data,
       }));
-      if (url.pathname === path) return wrap({
-        items: tasks, next_cursor: null, executions: completed ? [] : [{ ...attempt, task_id: replay }],
-      });
+      if (url.pathname === "/api/human/work/label-progress") {
+        const key = url.searchParams.get("label");
+        const groups = key !== "JIRA-512" ? [] : [{
+          label: key, task_counts: { draft: 0, active: 1, completed: 0, canceled: 0 },
+          story_points: { draft: 0, active: 5, completed: 0, canceled: 0 },
+          unestimated_tasks: 0, document_count: 0, documents: [], documents_truncated: false,
+          percent_complete: { by_count: 0, by_points: 0 },
+        }];
+        return Promise.resolve(Response.json({ contract: "human-work-label-progress-1", groups, has_more: false, unavailable_projects: 0 }));
+      }
+      if (url.pathname === path) {
+        const q = url.searchParams.get("q");
+        const label = url.searchParams.get("label");
+        const matches = tasks.filter(task => (!label || task.labels.includes(label)) &&
+          (!q || task.title.includes(q) || task.body?.includes(q) || task.labels.includes(q)));
+        return wrap({ items: matches, next_cursor: null, executions: completed || !matches.some(t => t.id === replay) ? [] : [{ ...attempt, task_id: replay }] });
+      }
       if (url.pathname.startsWith(path + "/") && url.pathname.endsWith("/graph")) {
         const id = url.pathname.split("/").at(-2);
         const edges = dependencies.filter(edge => [edge.source, edge.target].some(endpoint => endpoint === id));
@@ -341,3 +355,41 @@ test("partial tracks have no manual refresh and continue polling", async ({ page
   await expect(tracks.getByRole("link", { name: /Partial task 001/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh tracks" })).toHaveCount(0);
 });
+
+
+for (const width of [1440, 390, 320]) {
+  test(`Find tasks keeps matching tracks, related tasks and scope at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installBranchingFixture(page);
+    await page.goto(`/work?${scope}&view=gantt&state=active`);
+    const input = page.getByRole("searchbox", { name: "Search tasks" });
+    await input.fill("JIRA-512");
+    await input.press("Enter");
+    const direct = page.locator("[data-search-match=true]");
+    await expect(direct).toHaveCount(2);
+    await expect(page.locator("[data-gantt-dependency]")).toHaveCount(4);
+    await input.fill("label:JIRA-512");
+    await input.press("Enter");
+    await expect(direct).toHaveCount(1);
+    await expect(direct).toHaveAccessibleName(/Replay reconciliation/);
+    await expect(page.locator("[data-search-match=false]")).toHaveCount(3);
+    await expect(page.locator("[data-gantt-dependency]")).toHaveCount(4);
+    await expect(page.locator("summary").filter({ hasText: "JIRA-512" })).toContainText("0 of 1 task completed");
+    await expect(page.getByRole("button", { name: "Gantt", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: testInfo.outputPath(`label-gantt-${width}.png`) });
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    const list = page.getByRole("list", { name: "Tasks" });
+    await expect(list).toContainText("Replay reconciliation");
+    await expect(list).not.toContainText("Validate crash recovery");
+    await expect(input).toHaveValue("label:JIRA-512");
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({
+      view: "list", scope: `project:${project}`, state: "active", label: "JIRA-512",
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: testInfo.outputPath(`label-list-${width}.png`) });
+    await input.fill("label:missing");
+    await input.press("Enter");
+    await expect(page.getByText("No records returned for this search.")).toBeVisible();
+  });
+}

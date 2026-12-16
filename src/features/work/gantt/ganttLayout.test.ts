@@ -31,3 +31,24 @@ test("an ungrouped partial project ends with its load-more row", () => {
   expect(layout.groups).toEqual([]);
   expect(layout.more).toEqual([{ kind: "more", id: "a", title: "a", row: 2, read: 100 }]);
 });
+
+test("cross-project arrows and connected search span both project groups and keep distinct task identities", () => {
+  const a = snapshot("a", ["publish"]), b = snapshot("b", ["consume", "ship"]);
+  const source = a.tasks[0]!, target = b.tasks[0]!, ship = b.tasks[1]!;
+  source.storyPoints = 5;
+  target.id = source.id;
+  const other = { project_id: "a", task_id: source.id, title: source.title, project_name: "a", enabled: true, task_state: "active" as const };
+  b.cross = [{ edge_id: "cross", task_id: target.id, direction: "incoming", satisfied: false, other }];
+  a.cross = [{ edge_id: "cross", task_id: source.id, direction: "outgoing", satisfied: false,
+    other: { ...other, title: target.title, project_id: "b", project_name: "b" } }];
+  b.dependencies = [{ id: "continue", source: target.id, target: ship.id }];
+  const chart = layoutGantt([b, a], true, "ship");
+  expect(chart.edges.map(e => [e.source.title, e.target.title])).toEqual([["consume", "ship"], ["publish", "consume"]]);
+  expect(chart.tasks.map(t => [t.title, t.start])).toEqual([["consume", 5], ["ship", 6], ["publish", 0]]);
+  expect(chart.unresolved).toBe(false);
+  expect(layoutGantt([b], false, "").tasks[0]?.external.incoming).toEqual(["a · publish"]);
+  b.cross[0]!.other = null;
+  expect(layoutGantt([b], false, "").tasks[0]?.external.incoming).toEqual(["unavailable task in another project"]);
+  b.cross[0]!.satisfied = true;
+  expect(layoutGantt([b], false, "").tasks[0]?.external.incoming).toEqual([]);
+});

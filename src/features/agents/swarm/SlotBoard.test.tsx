@@ -229,7 +229,7 @@ describe("count line", () => {
     view.machines[1]!.nodes[0]!.holding = [{ code: "capability_expired", message: "Capability report expired", remedy: "Wait" }]; view.machines[1]!.state = "holding";
     summary(view);
     expect(screen.getByRole("status")).toHaveTextContent("6 of 20 slots busy on 2 workers");
-    expect(texts(screen.getByRole("list", { name: "Machines" }))).toEqual(["Fixture desktop: 6 of 16 slots busy", "Fixture laptop: 0 of 4 slots busy · holding"]);
+    expect(texts(screen.getByRole("list", { name: "Machines" }))).toEqual(["Fixture desktop: 6 of 16 slots busy", "Fixture laptop: 0 of 4 slots busy · holding: Capability report expired"]);
     expect(texts(screen.getByRole("list", { name: "Models running now" }))).toEqual(["claude-sonnet-5-5 ×4", "claude-haiku-5-5 ×1", "claude-opus-5-5 ×1"]);
   });
 

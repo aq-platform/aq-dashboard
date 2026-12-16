@@ -34,3 +34,8 @@ test("caller abort ends a stalled body without waiting for cancellation", async 
   const controller = new AbortController(), outcome = read(controller.signal).catch((error: unknown) => error); await Promise.resolve(); await Promise.resolve(); controller.abort();
   expect(await outcome).toMatchObject({ name: "AbortError" });
 });
+test("forwards a capacity wait from headers without waiting for the error body", async () => {
+  const response = new Response(new ReadableStream(), { status: 429, headers: { "Retry-After": "2" } });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  await expect(read()).rejects.toMatchObject({ status: 429, retryAfterMs: 2000 });
+});

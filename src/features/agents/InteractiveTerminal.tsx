@@ -58,6 +58,9 @@ export interface TerminalPaneProps {
   onRepaint?: (repaint: (() => void) | null) => void;
   /** Freeze input after lifecycle completion without remounting the observed screen. */
   inputEnabled?: boolean;
+  /** Older workers with no input signal and a one-shot prompt. */
+  watchByDefault?: boolean;
+  progress?: string;
   compact?: boolean;
 }
 export function InteractiveTerminal(props: TerminalPaneProps) {
@@ -72,13 +75,13 @@ export function InteractiveTerminal(props: TerminalPaneProps) {
   });
   if (live.isLoading) return null;
   const attemptId = native && live.data && !live.data.finiteInput ? live.data.id : undefined;
-  return <TerminalPane key={`${props.terminalId}:${c.principalId}:${c.authorizationRevision}:${c.contractVersion}:${attemptId ?? ''}`} {...props} attemptId={attemptId} />;
+  return <TerminalPane key={`${props.terminalId}:${c.principalId}:${c.authorizationRevision}:${c.contractVersion}:${attemptId ?? ''}`} {...props} attemptId={attemptId} watchByDefault={native && props.watchByDefault && !live.data?.finiteInput} />;
 }
 /** The pane reports `data-cols` (rendered) and `data-fit-cols` (what its width fits, before the 80-column floor). */
-function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, supervisorId, attemptId, onRepaint, inputEnabled = true, compact = false }: TerminalPaneProps) {
+function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTranscript, onDetails, messageReason = 'Session messages are not offered here', onMessage, facts, label = 'Interactive agent terminal', manual = false, hostShell = false, supervisorId, attemptId, onRepaint, inputEnabled = true, watchByDefault = false, progress, compact = false }: TerminalPaneProps) {
   const { bootstrap, queryContext } = useSession();
   const queryClient = useQueryClient();
-  const controlCapability = bootstrap.capability('terminal.control'), allowControl = !!supervisorId || manual || hostShell || controlCapability.enabled;
+  const controlCapability = bootstrap.capability('terminal.control'), allowControl = !!supervisorId || manual || hostShell || ((!!attemptId || !watchByDefault) && controlCapability.enabled);
   // An observed output stream keeps its session's grid; a controller may ask the session to follow its pane.
   const observed = !!supervisorId || (!manual && !hostShell && !attemptId);
   // A running attempt's live attach is drawn by the worker's read-only, `ignore-size` tmux client on a PTY
@@ -96,6 +99,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   const uncertain = useRef(false);
   const connection = useRef<TerminalConnection | null>(null);
   const [state, setState] = useState<TerminalState>({ message: 'Connecting…', connected: false, controlling: false, canControl: false, paused: false });
+  const headless = attemptId && state.connected ? !state.canControl : watchByDefault;
   const [attempt, setAttempt] = useState(0), [watching, setWatching] = useState(true);
   // U11: the screen at the moment observation stopped, and the identity/epoch a reconnect must match.
   const [snapshot, setSnapshot] = useState<string[] | null>(null);
@@ -113,7 +117,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   const keys = useRef<HTMLDivElement>(null);
   const [keyFade, setKeyFade] = useState({ start: false, end: false });
   useEffect(() => {
-    if (!host.current || !watching) return;
+    if (!host.current || !watching || (watchByDefault && !inputEnabled)) return;
     const term = new Terminal({ ...terminalOptions(fontSizeRef.current), cols: 80, rows: 24, altClickMovesCursor: !fixed });
     terminal.current = term; grid.current = undefined; serverSized.current = false;
     const fit = new FitAddon(); term.loadAddon(fit); matchTmuxCharacterWidths(term); term.open(host.current);
@@ -134,7 +138,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
     function connectTransport(options: Parameters<typeof connectInteractiveTerminal>[0]): TerminalConnection {
       if (supervisorId) return connectManualTerminal(options, `/api/supervisors/${encodeURIComponent(supervisorId)}/terminal`, 'supervisor');
       if (hostShell) return connectManualTerminal(options, `/api/worker-terminals/shells/${terminalId}/terminal`);
-      if (attemptId) return connectManualTerminal(options, attemptTerminalPath(attemptId), 'attempt');
+      if (attemptId) return connectManualTerminal({ ...options, watchByDefault }, attemptTerminalPath(attemptId), 'attempt');
       if (manual) return connectManualTerminal(options);
       if (inputEnabled) return connectNativeTerminal(options);
       return connectInteractiveTerminal(options);
@@ -161,6 +165,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
         controllingRef.current = next.controlling && !serverGrid;
         if (!controllingRef.current) requested.current = grid.current;
         term.options.disableStdin = !next.controlling;
+        if (attemptId || watchByDefault) term.textarea?.setAttribute('aria-label', `${name} terminal ${next.canControl ? 'input' : 'output'}`);
         feed?.status(next.message, next.connected); setState(next);
       },
     }); connection.current = transport;
@@ -173,7 +178,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       if (isObservedFocusReport(value) || (fixed && isObservedMouseReport(value))) return;
       const modified = ctrlArmed.current && value !== '\x1b';
       if (modified) { value = withControlModifier(value); setCtrl(false); }
-      if (!inputAllowed.current) return;
+      if ((attemptId && term.options.disableStdin) || !inputAllowed.current) return;
       if (modified && value === '\x1b' && fixed) transport.sendEscape();
       else transport.sendInput(new TextEncoder().encode(value));
     });
@@ -205,14 +210,14 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       const viewport = frame.current;
       if (fixed && viewport && viewport.scrollHeight > viewport.clientHeight) viewport.scrollTop += lines * fontSizeRef.current * TERMINAL_LINE_HEIGHT;
       else term.scrollLines(lines);
-    }, onTap: () => { if (canFocusTerminal()) term.focus(); } });
+    }, onTap: () => { if ((!attemptId || !term.options.disableStdin) && canFocusTerminal()) term.focus(); } });
     return () => {
       relayout.current = () => {}; setPanColumns(null);
       freeze(); transport.close(); connection.current = null; feed?.end(); layout.dispose(); touch();
       if (wheelHandler) wheelTarget.removeEventListener('wheel', wheelHandler, true);
       data.dispose(); binary?.dispose(); resize?.dispose(); guarded.forEach(g => g.dispose()); term.dispose(); terminal.current = null;
     };
-  }, [terminalId, name, manual, hostShell, supervisorId, attemptId, fixed, serverGrid, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
+  }, [terminalId, name, manual, hostShell, supervisorId, attemptId, watchByDefault, fixed, serverGrid, allowControl, queryClient, queryContext.principalId, queryContext.authorizationRevision, queryContext.contractVersion, attempt, watching, feed, setCtrl, helpId]);
   // Ending a process fences input and stops reconnect/lease work without disposing its screen.
   useEffect(() => {
     if (inputEnabled) return;
@@ -271,7 +276,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   }
   const controlBlocked = !state.controlling && (!state.canControl || state.paused);
   // Why typing is temporarily unavailable (N-07), from what this pane knows: capability, delivery pause, connection, policy.
-  const controlReason = !controlBlocked ? null
+  const controlReason = headless || !controlBlocked ? null
     : !allowControl ? controlCapability.enabled ? 'Terminal control is not offered by this AQ server' : controlCapability.reason
     : state.paused ? !observed ? null : 'Input delivery is uncertain, so typing is paused. Reconnect to check this terminal again.'
     : !state.connected ? 'Connecting to the terminal for input.'
@@ -285,6 +290,9 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
   const leaseText = lease && `Controlled by ${lease.mine ? `${bootstrap.principal.displayName} (you)` : 'another viewer'} · lease expires in ${countdown(lease.expiresAtMs - now!)}`;
   // The lease line restates the default mode message, so keep that message for assistive technology only.
   const routineMessage = state.message === 'You have control' || state.message === 'Waiting for interactive connection';
+  const endedViewer = headless && !inputEnabled;
+  const status = headless && state.connected && state.message === 'Waiting for interactive connection'
+    ? 'Connected · Output only' : state.message;
   const viewSwitch = onTranscript && <OutputViewSwitch transcript={transcriptOpen} onTranscript={onTranscript} />;
 
   const moreButton = () => actions.current?.querySelector<HTMLButtonElement>('[aria-label="More terminal actions"]') ?? undefined;
@@ -295,7 +303,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
       {state.notice && <p role="status" className={styles.notice}>{state.notice}</p>}
       <div className={styles.controls} data-lease={leaseText ? true : undefined} data-disconnected={phase === 'disconnected' || undefined}>
         <span className={styles.state}>
-          <span role="status" className={leaseText && routineMessage ? 'visually-hidden' : undefined}>{state.message}</span>
+          <span role="status" className={leaseText && routineMessage ? 'visually-hidden' : undefined}>{status}</span>
           {leaseText && <span className={styles.lease}>{leaseText}</span>}
         </span>
         {/* Phone text size (desktop keeps browser zoom) shares the mode row so the terminal keeps its height. */}
@@ -304,31 +312,32 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
           <span className={styles.size}>{fontSize}px</span>
           <button type="button" aria-label="A+ Increase text size" disabled={fontSize >= TERMINAL_FONT_SIZE_MAX} onClick={() => setFontSize(size => clampTerminalFontSize(size + TERMINAL_FONT_SIZE_STEP))}>A+</button>
         </div>
-        {!phone && (phase === 'disconnected'||state.paused) && <ActionButton onClick={reconnect}>Reconnect</ActionButton>}
+        {!phone && !endedViewer && (phase === 'disconnected'||state.paused) && <ActionButton onClick={reconnect}>Reconnect</ActionButton>}
         {!phone && phase === 'connected' && !state.paused && <ActionButton onClick={disconnect}>Disconnect</ActionButton>}
         {!phone && controlReason && <span id={controlReasonId} className={styles.controlReason}>{controlReason}</span>}
       </div>
     </div>}
     <>
       <div className={styles.frame} ref={frame}>
+        {endedViewer && !frozen && <p role="note">Session ended. No live output remains in this pane.</p>}
         <div className={styles.host} ref={host} data-fixed={fixed || undefined} data-fit={(observed && state.controlling) || undefined} hidden={frozen} />
         {/* Input is frozen while disconnected: the last observation is text, never a live terminal. */}
         {frozen && <figure className={styles.observation} aria-label="Last observation">
           <pre tabIndex={0}>{snapshot.join('\n')}</pre>
-          <figcaption>Last observation · output after this point was not observed. Reconnect reads this same terminal{binding.current ? ` (epoch ${binding.current.terminal.epoch})` : ''} again and replays what it retained; it never relaunches the agent.</figcaption>
+          <figcaption>{endedViewer ? 'Last observed output' : <>Last observation · output after this point was not observed. Reconnect reads this same terminal{binding.current ? ` (epoch ${binding.current.terminal.epoch})` : ''} again and replays what it retained; it never relaunches the agent.</>}</figcaption>
         </figure>}
       </div>
-      {!compact && !phone && panHint && <div className={styles.view}>{panHint}</div>}
+      {!endedViewer && !compact && !phone && panHint && <div className={styles.view}>{panHint}</div>}
       <footer className={styles.footer}>
         {/* Reference 08 order: Output · Progress · ● Connected. */}
         {state.canRepaint && !onRepaint && <ActionButton onClick={() => connection.current?.repaint?.()}>Repaint</ActionButton>}
-        {!compact && <span>{state.outputObservedAtMs && now !== null ? `Output ${formatAge(new Date(now).toISOString(), new Date(state.outputObservedAtMs).toISOString())}` : 'Output unavailable'}</span>}
-        {!compact && !manual&&!hostShell&&<span>Progress unavailable</span>}
-        <span className={styles.connection} data-phase={phase}><span className={styles.dot} aria-hidden="true" />{!inputEnabled ? 'Ended' : phase === 'connected' ? 'Connected' : phase === 'connecting' ? 'Connecting' : 'Disconnected'}</span>
+        {!compact && !endedViewer && <span>{state.outputObservedAtMs && now !== null ? `Output ${formatAge(new Date(now).toISOString(), new Date(state.outputObservedAtMs).toISOString())}` : 'Output unavailable'}</span>}
+        {!compact && !manual && !hostShell && (progress || supervisorId) && <span>Progress {progress ?? 'unavailable'}</span>}
+        {!endedViewer && <span className={styles.connection} data-phase={phase}><span className={styles.dot} aria-hidden="true" />{!inputEnabled ? 'Ended' : phase === 'connected' ? (compact && headless ? 'Connected · Output only' : 'Connected') : phase === 'connecting' ? 'Connecting' : 'Disconnected'}</span>}
         {/* Phone: the pan hint joins the footer's second line so the terminal keeps its rows. */}
-        {(phone || compact) && panHint}
+        {!endedViewer && (phone || compact) && panHint}
         {facts && <span className={styles.facts}>{facts}</span>}
-        {!compact && <span className={styles.provenance} title="This is a rendering of the available byte stream. Earlier output may be missing.">{hostShell?'Host shell':manual||attemptId?'Live tmux session':'Resident output · incomplete'}</span>}
+        {!compact && !endedViewer && <span className={styles.provenance} title="This is a rendering of the available byte stream. Earlier output may be missing.">{hostShell?'Host shell':manual||attemptId?'Live tmux session':'Resident output · incomplete'}</span>}
       </footer>
       {keyBar && <div className={styles.keys} ref={keys} role="group" aria-label="Terminal keyboard" data-fade-start={keyFade.start || undefined} data-fade-end={keyFade.end || undefined} onScroll={updateKeyFade}>
         <button type="button" ref={typeButton} disabled={!state.controlling} onClick={() => terminal.current?.focus()}>Type</button>
@@ -337,7 +346,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
         {KEYS.slice(2).map(([label, name, bytes]) => <button type="button" key={label} disabled={!state.controlling} aria-label={name} onClick={() => send(bytes)}>{label}</button>)}
         <button type="button" onClick={disconnect}>Disconnect</button>
       </div>}
-      <p id={helpId} className={phone?styles.help:'visually-hidden'}>{phone?'Type to interact. Ctrl+M returns focus to the controls. The Ctrl key applies to the next key only; Ctrl then C sends an interrupt, which does not cancel the task.':'Type to interact. Ctrl+M moves focus outside the terminal. Ctrl+C sends an interrupt.'}</p>
+      <p id={helpId} className={phone?styles.help:'visually-hidden'}>{headless?'This agent runs without keyboard input.':phone?'Type to interact. Ctrl+M returns focus to the controls. The Ctrl key applies to the next key only; Ctrl then C sends an interrupt, which does not cancel the task.':'Type to interact. Ctrl+M moves focus outside the terminal. Ctrl+C sends an interrupt.'}</p>
     </>
     {phone && (!compact || (inputEnabled && (phase === 'disconnected' || state.paused))) && <div className={styles.dock} ref={actions} data-terminal-actions>
       {viewSwitch}
@@ -348,7 +357,7 @@ function TerminalPane({ terminalId, name, feed, transcriptOpen = false, onTransc
         {messageReason && <span id={messageNoteId} className="visually-hidden">{messageReason}</span>}
         <ActionButton aria-label="More terminal actions" aria-haspopup="true" aria-expanded={moreOpen} aria-controls={menuId} onClick={() => setMoreOpen(v => !v)}>…</ActionButton>
         {moreOpen && <div id={menuId} className={styles.more} role="group" aria-label="More terminal actions" onKeyDown={event => { if (event.key === 'Escape') closeMore(); }}>
-          <ActionButton autoFocus onClick={() => { closeMore(); reconnect(); }}>Reconnect</ActionButton>
+          <ActionButton autoFocus disabled={endedViewer} onClick={() => { closeMore(); reconnect(); }}>Reconnect</ActionButton>
           <ActionButton disabled={!watching} onClick={() => { closeMore(); disconnect(); }}>Disconnect</ActionButton>
           {onDetails && <ActionButton aria-haspopup="dialog" onClick={() => { const opener = moreButton(); setMoreOpen(false); if (opener) onDetails(opener); }}>Session details</ActionButton>}
         </div>}

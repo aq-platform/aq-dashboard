@@ -13,8 +13,8 @@ import { FIXTURE_RESULTS } from "./results";
 const HOUR = 3_600_000;
 type Fixture = {
   kind: "question"; decision_id: string; decision_revision: string; state: "pending" | "answered";
-  project_id: string; workspace_id: string; task_id: string; task_title: string | null; question: string; asked_at_ms: number; expires_at_ms: number;
-  answer: string | null; answered_at_ms: number | null; delivery: { kind: "wait" } | { kind: "task_mail"; message_id: string } | null;
+  project_id: string; workspace_id: string; task_id: string | null; asked_by?: "global_supervisor"; task_title: string | null; question: string; asked_at_ms: number; expires_at_ms: number;
+  answer: string | null; answered_at_ms: number | null; delivery: { kind: "wait" } | { kind: "task_mail" | "supervisor_inbox"; message_id: string } | null;
   /** PROPOSED (contracts/proposed/question-options.md). */
   options?: { option_id: string; label: string }[] | null; selected_option_id?: string | null; result?: { result_id: string; revision: string } | null;
 };
@@ -50,9 +50,10 @@ export function questionFixtures({ choices = false }: { choices?: boolean } = {}
 }
 
 export const QUESTION_CAPABILITIES = ["questions.read", "questions.answer", "questions.result_link"] as const;
-export function withQuestionFixtures(bootstrap: Bootstrap): Bootstrap {
-  return { ...bootstrap, capabilities: [...bootstrap.capabilities.filter(c => !(QUESTION_CAPABILITIES as readonly string[]).includes(c.name)),
-    ...QUESTION_CAPABILITIES.map(name => ({ name, version: "1", enabled: true }))] };
+export function withQuestionFixtures(bootstrap: Bootstrap, supervisor = false): Bootstrap {
+  const capabilities = supervisor ? [...QUESTION_CAPABILITIES, "questions.dismiss"] : QUESTION_CAPABILITIES;
+  return { ...bootstrap, capabilities: [...bootstrap.capabilities.filter(c => !(capabilities as readonly string[]).includes(c.name)),
+    ...capabilities.map(name => ({ name, version: "1", enabled: true }))] };
 }
 
 type AnswerRequest = { operation_id: string; decision: string; answer?: string; option?: string; expected?: string };
@@ -66,18 +67,20 @@ function replayAnswer(replay: Answer, q: Fixture, request: AnswerRequest) {
   return replay.decision === q.decision_id && replay.answer === request.answer && replay.option === request.option ? operation(request, q) : refuse(409, "id_conflict", "This operation already recorded a different answer.");
 }
 
-function questionList(questions: Map<string, Fixture>, request: Request) {
+function questionList(questions: Map<string, Fixture>, request: Request, dismissed: Set<string>) {
   const query = new URL(request.url).searchParams;
   const open = query.get("state") !== "closed", project = query.get("project_id");
   const result = query.get("result_id"), revision = query.get("result_revision");
   const items = [...questions.values()].filter(q => (q.state === "pending") === open && (!project || q.project_id === project)
+    && (!open || result || dismissed.has(q.decision_id) === (query.get("dismissed_only") === "true"))
     && (!result || (q.result?.result_id === result && q.result.revision === revision)));
   return HttpResponse.json({ api_version: "question-inbox-1", server_time_ms: SERVER_TIME_MS, next_cursor: null, items });
 }
 
 function answeredQuestion(q: Fixture, request: AnswerRequest): Fixture {
   const choice = q.options?.find(o => o.option_id === request.option);
-  return { ...q, state: "answered", decision_revision: "2", answer: choice ? choice.label : String(request.answer), answered_at_ms: SERVER_TIME_MS + 1_000, delivery: { kind: "wait" },
+  return { ...q, state: "answered", decision_revision: "2", answer: choice ? choice.label : String(request.answer), answered_at_ms: SERVER_TIME_MS + 1_000,
+    delivery: q.asked_by ? { kind: "supervisor_inbox", message_id: fixtureQuestionId(91) } : { kind: "wait" },
     ...(q.options ? { selected_option_id: choice!.option_id } : {}) };
 }
 
@@ -108,11 +111,25 @@ async function answerQuestion(request: Request, questions: Map<string, Fixture>,
 }
 
 /** List, detail and `question.answer` over the fixtures; answers last for the mock session. */
-export function questionHandlers({ choices = false }: { choices?: boolean } = {}) {
-  const questions = new Map(questionFixtures({ choices }).map(q => [q.decision_id, q] as const));
+export function questionHandlers({ choices = false, supervisor = false }: { choices?: boolean; supervisor?: boolean } = {}) {
+  const rows = questionFixtures({ choices });
+  if (supervisor) rows.unshift({ ...pending(6, FIXTURE_IDS.replay, "Fixture: should the next release keep the previous routing defaults?", 2),
+    asked_by: "global_supervisor", task_id: null });
+  const questions = new Map(rows.map(q => [q.decision_id, q] as const));
+  const dismissed = new Set<string>();
   const answered = new Map<string, Answer>();
   return [
-    http.get("/api/questions/decisions", ({ request }) => questionList(questions, request)),
+    http.get("/api/questions/decisions", ({ request }) => questionList(questions, request, dismissed)),
+    ...(supervisor ? [http.post("/api/v1/attention/:id/dismiss", async ({ request, params }) => {
+      const q = questions.get(fixtureQuestionId(6))!;
+      const id = `supervisor_question:${q.decision_id}:${q.project_id}`;
+      const body = await request.json() as { expected_revision: string };
+      if (id !== params.id || body.expected_revision !== q.decision_revision || q.state !== "pending") {
+        return refuse(409, "attention_revision_changed", "The question changed.");
+      }
+      dismissed.add(q.decision_id);
+      return HttpResponse.json({ dismissed: true, attention_id: id, expected_revision: q.decision_revision, dismissed_at_ms: SERVER_TIME_MS });
+    })] : []),
     http.get("/api/questions/decisions/:id", ({ params }) => {
       const q = questions.get(String(params.id));
       return q ? HttpResponse.json({ api_version: "question-inbox-1", server_time_ms: SERVER_TIME_MS, item: q }) : refuse(404, "not_found", "This question does not exist or is not available to you.");

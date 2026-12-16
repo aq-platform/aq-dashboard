@@ -5,7 +5,7 @@ import { isRecord } from './adapters/contract';
 import { terminalInputChunks } from './terminalInput';
 import type { connectInteractiveTerminal, TerminalGrid, TerminalState } from './interactiveTerminalClient';
 
-type Options = Parameters<typeof connectInteractiveTerminal>[0];
+type Options = Parameters<typeof connectInteractiveTerminal>[0] & { watchByDefault?: boolean };
 const OUTPUT_BOUND = 1024 * 1024;
 const INPUT_BOUND = 65536;
 
@@ -22,7 +22,7 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
   let announced: TerminalGrid | undefined;
   let writing = Promise.resolve(), failure: string | null = null, didConnect = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  const connectedMessage = () => readOnly ? (supervisor ? 'Connected · Read only' : 'Connected') : 'Connected — ready for typing';
+  const connectedMessage = () => readOnly ? (supervisor ? 'Connected · Read only' : 'Connected · Output only') : 'Connected — ready for typing';
 
   function canSend() { return connected && !paused && !repainting; }
   function canRetry() { return !didConnect && !paused && tries < 5; }
@@ -52,6 +52,10 @@ export function connectManualTerminal(options: Options, path = `/api/manual-agen
       if (!isRecord(value) || !Number.isSafeInteger(value.generation)) throw new Error('Invalid terminal connection');
       generation = Number(value.generation);
       // A supervisor attachment starts as a watcher; only an explicit server grant permits input.
+      // A live attempt can explicitly advertise its keyboard policy. Older
+      // workers omit it. The finite relay's repaint-only watcher stays fixed.
+      if (mode === 'attempt') readOnly = 'owner_input' in value
+        ? value.owner_input !== true || !options.allowControl : !!options.watchByDefault;
       if (supervisor) readOnly = value.owner_input !== true || !options.allowControl;
       openSocket();
     } catch {

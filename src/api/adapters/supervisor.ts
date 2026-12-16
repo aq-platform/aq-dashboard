@@ -1,5 +1,5 @@
 import { ContractError, isRecord, nullable, optional, timestampMs } from "./contract";
-/** human-supervisor-conversation-1 after the long-running supervisor cutover, pinned to aq-server schema digest sha256:f5fc207057a685f8684e41d34f7b79d7552194c32712b01364dae572e2e19a28 (aq-server PR #378, eb523372). */
+/** human-supervisor-conversation-1 after the long-running supervisor cutover, pinned to aq-server schema digest sha256:773c7819ad034b15b48f0682dfb03750f453a010dd115ab116b51782bd3372d4 (aq-server PR #763, 1f95246c). */
 export const SUPERVISOR_CONTRACT = "human-supervisor-conversation-1";
 export type Conversation = { id: string; revision: string; label: string };
 type UnavailableRuntime = { state: "unavailable"; binding: null; reason: "central_runtime_not_connected" };
@@ -23,8 +23,10 @@ export type TaskGraphCreate = { operation_id: string; project_id: string; expect
 export type ProposedTaskDraft = { type: "proposed_task_draft"; message_id: string; draft_id: string; project_id: string; revision: string; payload_digest: string; payload: TaskGraphCreate };
 export type ActionReceiptAttachment = { type: "action_receipt"; message_id: string; operation_id: string; kind: "task.create" | "task.graph.create"; project_id: string; project_revision: string | null; created_task_ids: string[]; created_edge_ids: string[]; receipt_refs: { type: string; id: string }[]; request_digest: string };
 export type SupervisorAttachment = ProposedTaskDraft | ActionReceiptAttachment;
+/** Server-resolved half-open UTF-16 span into the unchanged history body. */
+export type TaskReference = { start: number; end: number; project_id: string; task_id: string; title: string };
 /** The server no longer delivers per turn: every item reports host delivery `not_attempted`; the live session reads owner mail through pointers. */
-type MessageBase = { message_id: string; thread_id: string; conversation_id: string; cursor: string; body: string; body_digest: string; created_at_ms: number; logical_admission: "queued"; host_delivery: "not_attempted"; agent_receipt: null };
+type MessageBase = { task_references?: TaskReference[]; message_id: string; thread_id: string; conversation_id: string; cursor: string; body: string; body_digest: string; created_at_ms: number; logical_admission: "queued"; host_delivery: "not_attempted"; agent_receipt: null };
 /** Supervisor items are `supervisor.post` posts (retained turn replies were migrated to posts): no dispatch, attachments always present. */
 export type SupervisorMessage = MessageBase & (
   | { author: { kind: "human"; user_id: string }; context?: ContextRef[]; attachments?: AttachmentDescriptor[] }
@@ -235,6 +237,24 @@ async function checkMessageBody(item: Record<string, unknown>) {
   check(item.agent_receipt === null);
 }
 
+/** Offsets are half-open JavaScript indices, never code-point or UTF-8 offsets. */
+function checkTaskReferences(value: unknown, body: string) {
+  if (value === undefined) return;
+  check(list(value, 0, 64));
+  // A span must not bisect a supplementary character.
+  const boundary = (offset: number) => !(offset > 0 && offset < body.length &&
+    /[\uD800-\uDBFF]/.test(body[offset - 1]!) && /[\uDC00-\uDFFF]/.test(body[offset]!));
+  let previousEnd = 0;
+  for (const ref of value) {
+    shape(ref, "start end project_id task_id title");
+    check(integer(ref.start, previousEnd, body.length) && integer(ref.end, 1, body.length));
+    check(ref.start < ref.end && boundary(ref.start) && boundary(ref.end));
+    check(supervisorId(ref.project_id) && supervisorId(ref.task_id));
+    check(typeof ref.title === "string" && Array.from(ref.title).length <= 256);
+    previousEnd = ref.end;
+  }
+}
+
 type HistoryWindow = { before?: string; after?: string };
 function checkCursorRange(message: IdentifiedMessage, range: HistoryWindow & { previous: string; through: string }) {
   const { cursor } = message, { previous, through } = range;
@@ -256,13 +276,14 @@ export async function adaptSupervisorHistory(v: unknown, expected: Conversation,
     check(isRecord(item));
     check(isRecord(item.author));
     const reply = item.author.kind === "supervisor";
-    if (reply) shape(item, `${ITEM_FIELDS} attachments`); else shape(item, ITEM_FIELDS, "context attachments");
+    if (reply) shape(item, `${ITEM_FIELDS} attachments`, "task_references"); else shape(item, ITEM_FIELDS, "context attachments task_references");
     checkHistoryIdentity(item, expected, ids);
     checkCursorRange(item, { ...page, previous, through: v.through_cursor });
     previous = item.cursor; ids.add(item.message_id);
     if (reply) await checkSupervisorReply(item);
     else checkHumanMessage(item);
     await checkMessageBody(item);
+    checkTaskReferences(item.task_references, item.body as string);
   }
   if (v.has_more) {
     check(v.items.length > 0);

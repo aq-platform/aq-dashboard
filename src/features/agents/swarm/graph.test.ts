@@ -65,7 +65,7 @@ describe("buildSwarmGraph", () => {
     const w = view(); w.machines[0]!.state = "holding"; w.machines[0]!.holding = [{ code: "capability_expired", message: "local-2: Capability report expired", remedy: null }];
     expect(byId(build(w), "machine:desktop")!.data).toMatchObject({ reason: null, state: "online" });
     w.machines[0]!.nodes[1]!.holding = [{ code: "capability_expired", message: "Capability report expired", remedy: null }];
-    expect(byId(build(w), "machine:desktop")!.data).toMatchObject({ reason: "holding: local-2", state: "holding" });
+    expect(byId(build(w), "machine:desktop")!.data).toMatchObject({ reason: "holding: local-2: Capability report expired", state: "holding" });
   });
   it("offline edge dashed and not animated", () => {
     const e = build().edges.find(x => x.target === "machine:laptop")!;

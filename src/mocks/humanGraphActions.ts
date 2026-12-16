@@ -28,6 +28,8 @@ function ownerRoute(preferences: { class?: string; harnesses?: string[]; provide
     harnesses: preferences.harnesses ?? [],
     providers: preferences.providers ?? [],
     prefer: [],
+    required_harnesses: preferences.harnesses ?? [],
+    required_providers: preferences.providers ?? [],
     prefer_harnesses: preferences.harnesses ?? [],
     prefer_providers: preferences.providers ?? [],
     lane: null,

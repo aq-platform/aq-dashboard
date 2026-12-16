@@ -20,7 +20,7 @@ export const scopedFixtures: ScopedPlaybook[] = [
 ];
 function step(id: string, kind: "join" | "return", title: string, to: string | null): ScopedStep {
   const common = { id, title, raw: { id, kind }, exits: [{ label: to ? "no_match" : "completed", when: to ? "No accepted outcome" : "Step completes", to, ends_run: !to }],
-    error_exit: null, source: { line: 1, text: title }, reference: { summary_markdown: `${title} reference`, url: "" } };
+    error_exit: null, source: { line: 3, text: "Fixture description for Recovery." }, reference: { summary_markdown: `${title} reference`, url: "" } };
   return kind === "join"
     ? { ...common, kind, detail: { members: [], mode: "any", accepted_outcomes: [], deadline_ms: null, remaining: "cancel", bind: null } }
     : { ...common, kind, detail: { outcome: "completed", output: { text: "receipt", refs: [], names: [] } } };
@@ -50,7 +50,7 @@ const recoveryCompiles = [
         what: "outcome", field: null, expected: "needs_review", actual: "completed" },
     ],
   }),
-  compile("recovery-current", "saved", 3, { artifact: "recovery-current", active: true }),
+  compile("recovery-current", "saved", 3, { artifact: "recovery-current", active: true, edited_by: { kind: "supervisor", name: "Fixture editor" } }),
   compile("recovery-refused", "refused", 2, { message: "The proposed changes were declined." }),
   compile("recovery-unable", "unable", 1, { message: "The description did not provide enough detail to compile." }),
   compile("recovery-original", "saved", 0, { artifact: "recovery-original", by: { kind: "agent", name: "Fixture agent" } }),

@@ -48,6 +48,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("the library and deployments show their current catalog rows", async ({ page }) => {
+      test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       for (const kind of ["definitions", "activations"]) {
         await page.goto(`/playbooks?view=${kind}`);
         const list = page.getByRole("list", { name: `Current playbook ${kind}` });
@@ -59,6 +60,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("the compiled workflow is browsable before opening any run", async ({ page }, testInfo) => {
+      test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       const runReads: string[] = [];
       page.on("request", request => {
         if (new URL(request.url()).pathname.startsWith("/api/playbooks/inspection/runs")) runReads.push(request.url());
@@ -117,6 +119,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("the step inspector explains the selected routing step in context", async ({ page }, testInfo) => {
+      test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       test.setTimeout(45_000);
       await page.goto("/playbooks?scenario=playbook-step-inspection");
       const library = page.getByRole("list", { name: "Current playbook definitions" });
@@ -193,6 +196,14 @@ test("a project without playbooks can open the same view across all projects", a
     ["start-requests", "Playbook start requests"],
   ]) {
     await page.goto(`/playbooks?${new URLSearchParams({ scope, view })}`);
+    if (process.env.VITE_SCOPED_PLAYBOOKS === "true" && (view === "library" || view === "deployment")) {
+      // A project without its own entries still inherits the server library.
+      const tree = page.getByRole("tree", { name: "Scoped playbooks" });
+      await expect(tree.getByRole("treeitem", { name: "Server", exact: true })).toBeVisible();
+      await expect(tree.getByRole("treeitem", { name: /^Recovery / })).toBeVisible();
+      await expect(tree.getByText("Second project policy")).toHaveCount(0);
+      continue;
+    }
     await expect(page.getByText("Playbooks are unavailable for the selected project.")).toBeVisible();
     await expect(page.getByRole("list", { name: collection })).toHaveCount(0);
     await page.getByRole("link", { name: "View playbooks across all projects" }).click();

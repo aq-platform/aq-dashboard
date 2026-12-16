@@ -75,12 +75,15 @@ function graphCollection(
   if (params.project !== fixture.project.id) return missing();
   const { q, limit, offset } = listQuery(request);
   // An exact `label` filter answers with the shared label fixture rows (contracts/proposed/work-label-progress).
-  const label = new URL(request.url).searchParams.get("label");
-  const source = label && params.collection === "tasks" ? (labelFixtureNodes(label) as GraphNode[]) : collectionNodes(params.collection, tasks);
-  const nodes =
-    reads === "empty"
-      ? []
-      : source.filter((node) => node.title.toLowerCase().includes(q));
+  const search = new URL(request.url).searchParams;
+  const label = search.get("label");
+  const term = search.get("q") ?? "";
+  const isTask = params.collection === "tasks";
+  const source = collectionNodes(params.collection, tasks);
+  const extra = isTask && (label || term) ? labelFixtureNodes(label ?? term) as GraphNode[] : [];
+  const nodes = reads === "empty" ? [] : [...source, ...extra].filter(node =>
+    (!label || node.labels.includes(label)) &&
+    (node.title.toLowerCase().includes(q) || (isTask && (node.body.toLowerCase().includes(q) || node.labels.includes(term)))));
   const next = offset + limit,
     items = nodes.slice(offset, next).map(withRole);
   // List pages carry the holding executions for the listed tasks (X12).
@@ -245,9 +248,21 @@ export function graphReadHandlers(reads: GraphReads, state: GraphState) {
 export function graphDetailHandlers(reads: GraphReads, state: GraphState) {
   const { routeLog, descendants } = state;
   return [
-    http.get("/api/tasks/:id/routes", ({ params }) =>
-      HttpResponse.json({ items: routeLog.get(String(params.id)) ?? [] }),
-    ),
+    http.get("/api/tasks/:id/routes", ({ params }) => {
+      const task = String(params.id);
+      const items = routeLog.get(task) ?? [];
+      const current = items[0];
+      if (task !== ID.replay || current?.route?.source !== "router") return HttpResponse.json({ items });
+      const { harness, provider, model } = RAN_WITH;
+      return HttpResponse.json({ items, selection: {
+        route_sequence: current.sequence, at_ms: current.at_ms, attempt_id: holdingExecution({ id: task })!.attempt_id,
+        selected: { harness, provider, model }, reason: "Fixture: the preferred harness had capacity.",
+        excluded: [
+          { harness: "opencode", provider: "ollama", model: "local-fixture", reason: "Fixture: all slots were busy." },
+          { harness: "antigravity", provider: "google", model: "cloud-fixture", reason: "Fixture: no valid credential was available." },
+        ],
+      } });
+    }),
     http.get(`${path}/tasks/:id/summary`, ({ params }) =>
       withTask(params, reads, state, (node) => {
         const kids = descendants(node.id);
