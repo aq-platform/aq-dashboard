@@ -72,6 +72,8 @@ for (const width of [1440, 390, 320]) {
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0); await expect(opener).toBeFocused();
       await page.getByRole("combobox", { name: "Scope" }).selectOption(`project:${project}`);
+      await expect(page).toHaveURL(url => url.searchParams.get("scope") === `project:${project}`);
+      await expect(page.getByRole("combobox", { name: "Scope" })).toHaveValue(`project:${project}`);
       await opener.click(); await expect(dialog).toContainText("Fixture project: Contract fixture");
       await finish.click(); await expect(opener).toBeFocused();
       await page.getByRole("button", { name: "Create task", exact: true }).click();

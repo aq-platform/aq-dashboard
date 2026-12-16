@@ -96,6 +96,20 @@ function PluginDialog({ title, close, restore, children }: { title: string; clos
     return () => { element.close(); latest.current(); };
   }, []);
   return <dialog ref={dialog} className={dialogStyles.dialog} aria-label={title}
+    onKeyDown={event => {
+      // Native modal tabbing can leave the page for the browser chrome.
+      // The plugin may change its controls while the dialog is open.
+      if (event.key !== "Tab" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+        "a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=true]",
+      )).filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[inert]") &&
+        el.getClientRects().length && getComputedStyle(el).visibility === "visible");
+      const first = controls[0], last = controls.at(-1);
+      if (first && last && event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }}
     onCancel={e => { e.preventDefault(); close(); }}
     onClose={e => { if (!e.currentTarget.open) close(); }}>
     <header className={dialogStyles.header}><h2>{title}</h2><ActionButton onClick={close} aria-label="Close plugin action">Close</ActionButton></header>
