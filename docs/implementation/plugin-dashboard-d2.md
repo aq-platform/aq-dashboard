@@ -73,3 +73,45 @@ captures for readable text, unclipped controls, focus and visible phone exits,
 and compare the Work subset against the reference. Full visual acceptance stays
 open pending that review. The broader approved mock's differences outside this
 subset remain outside D2.
+
+## Browser-gate retry (2026-12-16)
+
+The retained D2 implementation was reviewed after the required browser gate
+failed. Its supplied CI tail contains only the gate's exit code, so it does not
+identify a failing scenario. This retry changes only
+`tests/plugin-dashboard.spec.ts` and this handoff:
+
+- Preserve the discovery fetch fixture when MSW installs/replaces fetch after
+  page init, using the same accessor approach as existing browser fixtures.
+- Match both phone More labels (`More` and `More, current section`) and leave
+  an already expanded sheet open. Plugin pages deliberately carry the current
+  section cue; the previous exact-name selector could not open their phone nav.
+- Assert that dismissing the upgrade notice removes it before capturing Work.
+
+The production shell, slots, dialogs, routes and styling are unchanged.
+The source diff was reviewed. This retry does not establish that these defects
+were the only cause of the prior CI gate failure.
+
+Retry checks:
+
+- `pnpm install --frozen-lockfile --store-dir /tmp/aq-pnpm-store`: passed, pnpm 10.34.5.
+- `pnpm lint`: passed.
+- `pnpm typecheck`: passed.
+- `pnpm exec vite build --outDir /tmp/aq-dashboard-dist`: passed (existing chunk-size warning).
+- `node scripts/check-bundle.mjs /tmp/aq-dashboard-dist`: passed, no mocks or fixtures.
+- `pnpm exec playwright test tests/plugin-dashboard.spec.ts --list`: passed, 24 cases.
+- `pnpm exec playwright test tests/plugin-dashboard.spec.ts --workers=1 --max-failures=1 --output=/tmp/aq-plugin-playwright`:
+  browser launch failed because Chromium is absent; 23 cases did not run.
+- Initial `pnpm test src/plugins src/app/navigation.test.tsx src/app/Shell.test.tsx src/features/work/Work.test.tsx`
+  run alongside other checks: 38 passed, 70 skipped, two suites failed at the
+  shared lazy-route-loading hook's 10s deadline (and subsequent MSW cleanup).
+  The single-worker rerun below passed.
+- `pnpm test src/plugins src/app/navigation.test.tsx src/app/Shell.test.tsx src/features/work/Work.test.tsx --maxWorkers=1`:
+  passed, 6 files, 105 tests passed and 3 existing skips. Existing jsdom canvas
+  warnings remain. No hook deadline or cleanup failures on this rerun.
+
+The exact operator browser command and expected scenarios remain those above.
+No screenshots were produced or reviewed in this retry; desktop/phone visual
+review, native focus containment and browser axe results remain pending. The
+reference image, manifest and product design sections 3–4 were reviewed again.
+No live server or served production-bundle visual acceptance is claimed.

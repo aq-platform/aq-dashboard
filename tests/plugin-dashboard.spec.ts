@@ -8,19 +8,26 @@ async function fixtures(page: Page, base: string, names: string[] | null = ["hea
   // Discovery is fetch-wrapped because the mock service worker handles API requests
   // before Playwright's page routes. Module imports still use real same-origin URLs.
   await page.addInitScript(({ base, names, hold }) => {
-    const nativeFetch = window.fetch.bind(window);
+    let inner = window.fetch.bind(window);
     let release!: () => void;
     const painted = new Promise<void>(resolve => { release = resolve; });
     Object.assign(window, { releasePluginDiscovery: release, pluginDiscoveryComplete: false });
-    window.fetch = async (input, init) => {
+    const discoveryFetch: typeof fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (url.pathname !== `${base}/api/plugins`) return nativeFetch(input, init);
+      if (url.pathname !== `${base}/api/plugins`) return inner(input, init);
       if (hold) await painted;
       Object.assign(window, { pluginDiscoveryComplete: true });
       return new Response(names === null ? null : JSON.stringify({ plugins: names.map(name => ({
         name, version: "1", host_api: name === "future" ? 2 : 1, commands: [], entry: `${base}/plugin-assets/${name}/index.js`,
       })) }), { status: names === null ? 404 : 200, headers: { "Content-Type": "application/json" } });
     };
+    // MSW installs its fetch interceptor after init scripts. Keep discovery in
+    // front of it while letting all other requests reach the current mock network.
+    Object.defineProperty(window, "fetch", {
+      configurable: true,
+      get: () => discoveryFetch,
+      set: (value: typeof fetch) => { inner = value; },
+    });
   }, { base, names, hold });
   await page.context().route("**/plugin-assets/*/index.js", route => {
     const path = new URL(route.request().url()).pathname;
@@ -35,7 +42,8 @@ async function clean(page: Page) {
 async function navigation(page: Page, width: number) {
   if (width < 768) {
     const nav = page.getByRole("navigation", { name: "Primary (compact)" });
-    await nav.getByRole("button", { name: "More", exact: true }).click();
+    const more = nav.getByRole("button", { name: /^More(?:, current section)?$/ });
+    if (await more.getAttribute("aria-expanded") !== "true") await more.click();
     return nav;
   }
   return page.getByRole("navigation", { name: "Primary", exact: true });
@@ -73,6 +81,7 @@ for (const width of [1440, 390, 320]) {
       await expect(page.getByRole("searchbox", { name: "Search tasks" })).toBeVisible();
       await expect(page.getByText("Plugin future needs a newer AQ.", { exact: true })).toHaveCount(1);
       await page.getByRole("button", { name: "Dismiss plugin future notice" }).click();
+      await expect(page.getByText("Plugin future needs a newer AQ.", { exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.screenshot({ path: info.outputPath(`plugin-work-${width}.png`) });
     });
