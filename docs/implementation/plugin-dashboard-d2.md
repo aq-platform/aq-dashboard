@@ -1,0 +1,75 @@
+# Plugin dashboard D2 handoff
+
+D2 mounts the D1 runtime for the signed-in shell lifetime. Discovery still waits
+for D1's two animation frames. Work renders plugin actions alongside Create task;
+plugin content runs inside D1's boundary in a native host dialog. The dialog uses
+the existing ActionDialog CSS and browser modal focus containment, handles cancel
+(Escape), and restores the opener on close. Each plugin's name scopes action IDs,
+page paths, React keys, notices and optional desktop/phone navigation entries.
+Plugin pages match the longest local segment prefix and receive the remainder,
+current scope and project label. The router uses Vite's configured base; the host
+adapter supplies that base once for discovery, commands and navigation.
+
+Changed sources: `src/plugins/PluginShell.tsx`, `src/app/{App,Shell,ShellHeader,
+ShellNavigation,routes}.tsx`, `src/features/work/{index.tsx,WorkWorkspace.module.css}`.
+Test support: `src/plugins/PluginShell.test.tsx`, `src/test/renderApp.tsx`,
+`src/mocks/handlers.ts`, `tests/plugin-dashboard.spec.ts`,
+`tests/support/plugin-module.js`, `playwright.config.ts`.
+The default mock discovery is an older-server 404; module fixtures stay in tests.
+No server integration or E1 cross-project command scenario is claimed.
+
+## Local checks
+
+- `pnpm install --frozen-lockfile --store-dir /tmp/pnpm-store`: passed with pinned pnpm 10.34.5.
+- `pnpm test src/plugins src/app/navigation.test.tsx src/app/Shell.test.tsx src/features/work/Work.test.tsx`:
+  105 passed, 3 existing skips. jsdom emits its existing canvas warning. Tests cover
+  shell-before-discovery, live project/null contexts, close and cancel focus return,
+  existing Work controls, optional nav, equal paths/IDs in peers, nested page context,
+  root and `/aq` routing, simulated remount/refresh, dismissal, failure isolation,
+  and old-server behavior. D1 tests retain scheduler/remount/containment coverage.
+- `pnpm test src/plugins/PluginShell.test.tsx`: final dialog integration rerun, 8 passed.
+- `pnpm typecheck`: passed, including test and Playwright TypeScript projects.
+- `pnpm build`: TypeScript, Vite production compilation and mock-exclusion check
+  passed; final provenance-manifest step failed because this runner has no `.git`
+  (`git rev-parse HEAD`). No fabricated provenance or temporary repository was used.
+- `pnpm exec vite build --outDir /tmp/aq-dashboard-dist`: production compilation passed.
+- `node scripts/check-bundle.mjs /tmp/aq-dashboard-dist`: passed; no mocks or fixtures.
+- `pnpm exec playwright test tests/plugin-dashboard.spec.ts --list`: discovers 24
+  cases (root and `/aq`, each at 1440, 390 and 320 pixels).
+- `pnpm exec playwright test tests/plugin-dashboard.spec.ts --workers=1 --max-failures=1 --output=/tmp/aq-plugin-playwright`:
+  failed at browser launch: Chromium executable absent. No browser scenario passed;
+  23 cases did not run. No browser was downloaded, per runner instructions.
+
+## Browser and visual review pending with the operator
+
+Run on this exact checkout with CI's installed Chromium:
+
+```sh
+pnpm exec playwright test tests/plugin-dashboard.spec.ts --workers=2 --output=/tmp/aq-plugin-playwright
+```
+
+The standard config includes both the existing root server and a second Vite
+server at `/aq/`, and runs the new cases in both projects. Discovery uses an
+explicitly labelled fetch fixture because MSW owns the existing API responses;
+runtime module imports use same-origin HTTP fixtures and the real loader.
+Expected scenarios: shell paint before held discovery; current/null project;
+modal Tab/Shift+Tab containment, Escape, close and focus return; existing Create
+task/Gantt/List/search; one dismissible upgrade notice with no unsupported import;
+direct entry, refresh and navigation to nested pages; equal local paths and IDs
+in peers; hidden nav; phone More navigation and exit; named import/partial-register/
+action/page failures with healthy peers and shell still usable; clean discovery 404.
+Axe checks and horizontal overflow checks accompany visible browser states.
+
+Reference inspected: `docs/design/02-work-explorer-v3.png`, design manifest,
+visual acceptance guide, and product design sections 3–4. Delivered visual subset:
+Work header extensions, house modal, plugin page header and navigation/notices.
+Work filters, Gantt, inspector and existing actions retain their current composition.
+Plugin actions wrap only when installed; empty discovery keeps the prior layout.
+Captures are produced by tests as `plugin-{dialog,work,page,failure}-{width}.png`
+under the Playwright output directory; phone screenshots are viewport captures.
+No desktop or phone capture could be produced or reviewed locally, and no served
+production bundle visual acceptance is claimed. Operator review must check those
+captures for readable text, unclipped controls, focus and visible phone exits,
+and compare the Work subset against the reference. Full visual acceptance stays
+open pending that review. The broader approved mock's differences outside this
+subset remain outside D2.

@@ -147,3 +147,9 @@
   /* Keep the search below the view switch as a full-width touch target. */
   .page[data-view=gantt] .header .search { order:1; flex-basis:100%; max-inline-size:none; }
 }
+
+/* Installed actions share the existing row and wrap when the phone runs out of room. */
+.page [data-page-header]:has([data-plugin-actions]) { flex-wrap:wrap; }
+.page [data-page-header]:has([data-plugin-actions]) > :last-child { flex-wrap:wrap; flex:1 1 auto; }
+.page [data-plugin-actions] { display:contents; }
+.page [data-plugin-actions] button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
