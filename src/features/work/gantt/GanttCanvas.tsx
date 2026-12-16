@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, type To } from "react-router";
 import { ArrowRight, Link2, Minus, Plus, RotateCcw } from "lucide-react";
 import { ActionButton } from "../../../components/layout/Workspace";
@@ -28,9 +28,11 @@ function highlightedEdges(layout: GanttLayout, highlighted?: string) {
   return { connected, emphasizedEdges };
 }
 
+type Connections = { prerequisites: string[]; dependents: string[]; cross: boolean };
+
 function connectionTitles(layout: GanttLayout) {
   const labels = new Map(layout.groups.map(group => [group.id, group.title]));
-  const connections = new Map<string, { prerequisites: string[]; dependents: string[]; cross: boolean }>();
+  const connections = new Map<string, Connections>();
   for (const task of layout.tasks) connections.set(task.key, {
     prerequisites: [...task.external.incoming], dependents: [...task.external.outgoing],
     cross: !!task.external.incoming.length || !!task.external.outgoing.length,
@@ -69,6 +71,53 @@ function chartKeys(viewport: HTMLElement, zoom: number, zoomTo: (zoom: number) =
   };
 }
 
+/**
+ * One task row. Rows are memoized, so hovering, focusing or scrolling the chart re-renders only the
+ * rows whose highlight or selection changed, not every loaded task.
+ */
+const TaskRow = memo(function TaskRow({ task, connection, uid, zoom, linkTo, current, connected, onActive }: {
+  task: PositionedTask; connection: Connections; uid: string; zoom: number; linkTo: (task: PositionedTask) => To; current: boolean; connected: boolean;
+  onActive: (key: string | undefined) => void;
+}) {
+  const label = TASK_STATUS_LABEL[task.status];
+  const { prerequisites, dependents, cross } = connection;
+  const description = [
+    prerequisites.length && `Waits for ${prerequisites.join(", ")}.`,
+    dependents.length && `Blocks ${dependents.join(", ")}.`,
+  ].filter(Boolean).join(" ");
+  const incoming = prerequisites.length, outgoing = dependents.length;
+  const descriptionId = incoming || outgoing ? `${uid}-connections-${task.key}` : undefined;
+  const details = [
+    task.storyPoints === null ? "Unestimated" : `${task.storyPoints} story ${task.storyPoints === 1 ? "point" : "points"}`,
+    task.searchMatch === false && "Related task",
+    incoming && `${incoming} ${incoming === 1 ? "prerequisite" : "prerequisites"}`,
+    outgoing && `${outgoing} ${outgoing === 1 ? "dependent" : "dependents"}`,
+  ].filter(Boolean).map(text => ` · ${text}`).join("");
+  return <Link aria-describedby={descriptionId} to={linkTo(task)} preventScrollReset draggable={false} className={styles.task} aria-current={current ? "page" : undefined}
+    title={`${task.title} · ${label}${details}${cross ? ` · ${description}` : ""}`} data-status={task.status} data-root={task.start === 0 || undefined} data-unestimated={task.storyPoints === null || undefined}
+    data-connected={connected || undefined} data-task-id={task.id} data-search-match={task.searchMatch}
+    onMouseEnter={() => onActive(task.key)} onMouseLeave={() => onActive(undefined)} onFocus={() => onActive(task.key)} onBlur={() => onActive(undefined)}>
+    <span className={styles.taskLabel} data-gantt-label>
+      <StatusIcon status={task.status} decorative size={14} />
+      <span className={styles.taskTitle}>{task.title}</span>
+      {cross && <Link2 size={14} aria-hidden className={styles.crossIcon} />}
+      <span className={task.status === "running" ? styles.taskStatus : "visually-hidden"}> {label}</span>
+      {details && <span className="visually-hidden">{details}</span>}
+    </span>
+    <span className={styles.barHitArea} data-gantt-bar aria-hidden style={{ marginInlineStart: barStart(task, zoom), width: barWidth(task, zoom) }}>
+      <span className={styles.bar} />
+    </span>
+    {descriptionId && <span hidden id={descriptionId}>{description}</span>}
+  </Link>;
+});
+
+const DependencyPath = memo(function DependencyPath({ id, d, cross, emphasized, uid }: {
+  id: string; d?: string; cross: boolean; emphasized: boolean; uid: string;
+}) {
+  return <path data-gantt-dependency={id} data-cross={cross || undefined} d={d} data-highlight={emphasized || undefined}
+    markerEnd={`url(#${uid}-arrow${emphasized ? "-active" : ""})`} />;
+});
+
 export type MoreTasks = { load: (project: string) => void; loading: (project: string) => boolean };
 
 export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer }: {
@@ -98,12 +147,12 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
   const lastTick = Math.min(layout.totalPoints, Math.ceil((visible.left + visible.width) / (unit * interval)) * interval);
   const ticks = Array.from({ length: Math.max(0, Math.floor((lastTick - firstTick) / interval) + 1) }, (_, i) => firstTick + i * interval);
   const height = layout.rowCount * rowHeight;
-  const rows = [...layout.groups, ...layout.tasks, ...layout.more].sort((a, b) => a.row - b.row);
+  const rows = useMemo(() => [...layout.groups, ...layout.tasks, ...layout.more].sort((a, b) => a.row - b.row), [layout]);
   const paths = useMemo(() => dependencyPaths(layout.edges, rowHeight, zoom), [layout.edges, rowHeight, zoom]);
   const selection = layout.tasks.find(task => task.key === selected || task.id === selected);
   const highlighted = active ?? selection?.key;
   const { connected, emphasizedEdges } = highlightedEdges(layout, highlighted);
-  const connections = connectionTitles(layout);
+  const connections = useMemo(() => connectionTitles(layout), [layout]);
 
   function measureViewport() {
     const el = viewport.current;
@@ -263,11 +312,8 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
             <marker id={`${uid}-arrow`} viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" /></marker>
             <marker id={`${uid}-arrow-active`} viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path className={styles.activeArrow} d="M0 0 L8 4 L0 8 Z" /></marker>
           </defs>
-          {layout.edges.map(edge => {
-            const emphasized = emphasizedEdges.has(edge.id);
-            return <path key={edge.id} data-gantt-dependency={edge.id} data-cross={edge.source.project !== edge.target.project || undefined} d={paths.get(edge.id)} data-highlight={emphasized || undefined}
-              markerEnd={`url(#${uid}-arrow${emphasized ? "-active" : ""})`} />;
-          })}
+          {layout.edges.map(edge => <DependencyPath key={edge.id} id={edge.id} d={paths.get(edge.id)} uid={uid}
+            cross={edge.source.project !== edge.target.project} emphasized={emphasizedEdges.has(edge.id)} />)}
         </svg>
         {rows.map(task => {
           if (task.kind === "project") return <div key={`project:${task.id}`} className={styles.group} data-gantt-project={task.id}>
@@ -285,36 +331,8 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
               </span>
             </div>;
           }
-          const label = TASK_STATUS_LABEL[task.status];
-          const { prerequisites, dependents, cross } = connections.get(task.key)!;
-          const description = [
-            prerequisites.length && `Waits for ${prerequisites.join(", ")}.`,
-            dependents.length && `Blocks ${dependents.join(", ")}.`,
-          ].filter(Boolean).join(" ");
-          const incoming = prerequisites.length, outgoing = dependents.length;
-          const descriptionId = incoming || outgoing ? `${uid}-connections-${task.key}` : undefined;
-          const details = [
-            task.storyPoints === null ? "Unestimated" : `${task.storyPoints} story ${task.storyPoints === 1 ? "point" : "points"}`,
-            task.searchMatch === false && "Related task",
-            incoming && `${incoming} ${incoming === 1 ? "prerequisite" : "prerequisites"}`,
-            outgoing && `${outgoing} ${outgoing === 1 ? "dependent" : "dependents"}`,
-          ].filter(Boolean).map(text => ` · ${text}`).join("");
-          return <Link key={task.key} aria-describedby={descriptionId} to={linkTo(task)} preventScrollReset draggable={false} className={styles.task} aria-current={task.key === selection?.key ? "page" : undefined}
-            title={`${task.title} · ${label}${details}${cross ? ` · ${description}` : ""}`} data-status={task.status} data-root={task.start === 0 || undefined} data-unestimated={task.storyPoints === null || undefined}
-            data-connected={connected.has(task.key) || undefined} data-task-id={task.id} data-search-match={task.searchMatch}
-            onMouseEnter={() => setActive(task.key)} onMouseLeave={() => setActive(undefined)} onFocus={() => setActive(task.key)} onBlur={() => setActive(undefined)}>
-            <span className={styles.taskLabel} data-gantt-label>
-              <StatusIcon status={task.status} decorative size={14} />
-              <span className={styles.taskTitle}>{task.title}</span>
-              {cross && <Link2 size={14} aria-hidden className={styles.crossIcon} />}
-              <span className={task.status === "running" ? styles.taskStatus : "visually-hidden"}> {label}</span>
-              {details && <span className="visually-hidden">{details}</span>}
-            </span>
-            <span className={styles.barHitArea} data-gantt-bar aria-hidden style={{ marginInlineStart: barStart(task, zoom), width: barWidth(task, zoom) }}>
-              <span className={styles.bar} />
-            </span>
-            {descriptionId && <span hidden id={descriptionId}>{description}</span>}
-          </Link>;
+          return <TaskRow key={task.key} task={task} connection={connections.get(task.key)!} uid={uid} zoom={zoom} linkTo={linkTo}
+            current={task.key === selection?.key} connected={connected.has(task.key)} onActive={setActive} />;
         })}
       </div>
       {footer}
