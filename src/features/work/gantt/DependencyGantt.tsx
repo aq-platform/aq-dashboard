@@ -6,7 +6,7 @@ import { ActionButton } from "../../../components/layout/Workspace";
 import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
-import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
+import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject, type GanttSnapshot } from "./ganttData";
 import { taskSearch } from "../taskSearch";
 import { layoutGantt } from "./ganttLayout";
 import styles from "./Gantt.module.css";
@@ -23,11 +23,33 @@ export function ganttTaskTarget(project: string, id: string, search = "", keepAl
   return { pathname: `/work/${encodeURIComponent(id)}`, search: `?${params}` };
 }
 
-export function DependencyGantt({ project, selected, compact = false, search = "", focused = false, runningProjects = [], showOffline = true }: {
+/**
+ * `focusRunning` (Overview) shows running tasks only by default; a "Show held work" toggle brings
+ * held, waiting and queued tasks back below the running ones.
+ */
+export function DependencyGantt({ project, selected, compact = false, search = "", focused = false, runningProjects = [], showOffline = true, focusRunning = false }: {
   project?: string; selected?: string; compact?: boolean; search?: string; focused?: boolean; runningProjects?: string[]; showOffline?: boolean;
+  focusRunning?: boolean;
 }) {
-  if (project) return <ProjectTracks projects={[{ id: project, label: project }]} {...{ selected, compact, search, focused, showOffline }} />;
-  return <AllProjectTracks {...{ compact, selected, search, focused, runningProjects, showOffline }} />;
+  if (project) return <ProjectTracks projects={[{ id: project, label: project }]} {...{ selected, compact, search, focused, showOffline, focusRunning }} />;
+  return <AllProjectTracks {...{ compact, selected, search, focused, runningProjects, showOffline, focusRunning }} />;
+}
+
+/**
+ * Running work only: tasks an unfinished attempt holds. Held, waiting and queued tasks leave the
+ * tracks, and a project without running work drops out unless its task list has more to load.
+ */
+export function runningOnly(snapshots: GanttSnapshot[]): GanttSnapshot[] {
+  return snapshots.flatMap(snapshot => {
+    const tasks = snapshot.tasks.filter(task => task.status === "running");
+    if (!tasks.length && !snapshot.continuation) return [];
+    const ids = new Set(tasks.map(task => task.id));
+    return [{
+      ...snapshot, tasks,
+      dependencies: snapshot.dependencies.filter(edge => ids.has(edge.source) && ids.has(edge.target)),
+      cross: snapshot.cross?.filter(edge => ids.has(edge.task_id)),
+    }];
+  });
 }
 
 function prioritizeProjects(valid: GanttProject[], runningProjects: string[]) {
@@ -61,8 +83,8 @@ function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean })
   </div>;
 }
 
-function AllProjectTracks({ compact, selected, search, focused, runningProjects, showOffline }: {
-  compact: boolean; selected?: string; search: string; focused: boolean; runningProjects: string[]; showOffline: boolean;
+function AllProjectTracks({ compact, selected, search, focused, runningProjects, showOffline, focusRunning }: {
+  compact: boolean; selected?: string; search: string; focused: boolean; runningProjects: string[]; showOffline: boolean; focusRunning: boolean;
 }) {
   const capability = useProjectsCapability();
   const projects = useProjects();
@@ -81,7 +103,7 @@ function AllProjectTracks({ compact, selected, search, focused, runningProjects,
     <RetainedNotice query={projects} showOffline={false} />
     {remaining > 0 && <p className={styles.message}>Showing {loaded.length} of {ordered.length} projects. Scroll to the end of the tracks to load more.</p>}
     <ProjectTracks projects={loaded} grouped moreProjects={remaining > 0 ? { remaining, load: loadMore } : undefined}
-      {...{ compact, selected, search, focused, showOffline }} />
+      {...{ compact, selected, search, focused, showOffline, focusRunning }} />
   </>;
 }
 
@@ -115,15 +137,16 @@ function TrackNotices({ status, grouped, showOffline }: { status: TrackStatus; g
   </>;
 }
 
-function emptyTracks(status: TrackStatus, filter: string) {
+function emptyTracks(status: TrackStatus, filter: string, runningFocus: boolean) {
   if (filter) return "No matching tasks in these tracks.";
+  if (runningFocus) return "No tasks are running in these tracks.";
   if (status.incomplete) return "No unfinished tasks in the available tracks.";
   return "No unfinished tasks.";
 }
 
 type TracksProps = {
   projects: GanttProject[]; grouped?: boolean; selected?: string; compact: boolean; search: string; focused: boolean; showOffline: boolean;
-  moreProjects?: MoreProjects;
+  moreProjects?: MoreProjects; focusRunning?: boolean;
 };
 
 function ProjectTracks(props: TracksProps) {
@@ -154,25 +177,36 @@ function fullViewLink(props: TracksProps) {
 }
 
 function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: MoreTasks; footer: ReactNode }) {
-  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer } = props;
-  const { available, pending } = status;
+  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer, focusRunning = false } = props;
+  const [showHeld, setShowHeld] = useState(false);
+  const { pending } = status;
+  const runningFocus = focusRunning && !showHeld;
+  const all = status.available.flatMap(snapshot => snapshot.tasks);
+  const held = all.filter(task => task.status !== "running").length;
+  const available = runningFocus ? runningOnly(status.available) : status.available;
   const fullView = fullViewLink(props);
   const selectedProject = grouped && new URLSearchParams(search).get("taskProject");
   const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
   const { q, label } = taskSearch(new URLSearchParams(search));
   const filter = (q || label || "").toLowerCase();
-  const layout = layoutGantt(available, grouped, filter);
+  const layout = layoutGantt(available, grouped, filter, runningFocus ? "running" : "unfinished");
   const direct = layout.tasks.filter(task => task.searchMatch).length;
   const related = layout.tasks.filter(task => task.searchMatch === false).length;
   // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
   const showCanvas = layout.tasks.length > 0 || layout.more.length > 0 || Boolean(footer);
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
+    {focusRunning && (held > 0 || showHeld) && <div className={styles.heldToggle}>
+      <ActionButton aria-pressed={showHeld} onClick={() => setShowHeld(shown => !shown)} data-gantt-show-held>
+        {showHeld ? "Hide held work" : `Show held work (${held})`}
+      </ActionButton>
+      <span className={styles.message}>{showHeld ? "Running tasks first, then held, waiting and queued tasks." : "Showing running tasks only."}</span>
+    </div>}
     <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
     {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
       linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
-      : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
+      : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter, runningFocus)}</p>}{footer}</>}
     {!showCanvas && fullView}
   </>;
 }
