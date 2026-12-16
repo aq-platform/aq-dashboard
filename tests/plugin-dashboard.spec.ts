@@ -2,33 +2,14 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { installPluginDiscovery } from "./support/plugin-discovery";
+
 const source = readFileSync(new URL("./support/plugin-module.js", import.meta.url), "utf8");
 const project = "00000000-0000-0000-0000-000000000001";
 async function fixtures(page: Page, base: string, names: string[] | null = ["healthy", "peer", "future"], hold = false) {
   // Discovery is fetch-wrapped because the mock service worker handles API requests
   // before Playwright's page routes. Module imports still use real same-origin URLs.
-  await page.addInitScript(({ base, names, hold }) => {
-    let inner = window.fetch.bind(window);
-    let release!: () => void;
-    const painted = new Promise<void>(resolve => { release = resolve; });
-    Object.assign(window, { releasePluginDiscovery: release, pluginDiscoveryComplete: false });
-    const discoveryFetch: typeof fetch = async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (url.pathname !== `${base}/api/plugins`) return inner(input, init);
-      if (hold) await painted;
-      Object.assign(window, { pluginDiscoveryComplete: true });
-      return new Response(names === null ? null : JSON.stringify({ plugins: names.map(name => ({
-        name, version: "1", host_api: name === "future" ? 2 : 1, commands: [], entry: `${base}/plugin-assets/${name}/index.js`,
-      })) }), { status: names === null ? 404 : 200, headers: { "Content-Type": "application/json" } });
-    };
-    // MSW installs its fetch interceptor after init scripts. Keep discovery in
-    // front of it while letting all other requests reach the current mock network.
-    Object.defineProperty(window, "fetch", {
-      configurable: true,
-      get: () => discoveryFetch,
-      set: (value: typeof fetch) => { inner = value; },
-    });
-  }, { base, names, hold });
+  await page.addInitScript(installPluginDiscovery, { base, names, hold });
   await page.context().route("**/plugin-assets/*/index.js", route => {
     const path = new URL(route.request().url()).pathname;
     if (path.includes("/future/")) throw new Error("Unsupported plugin must never be imported");
