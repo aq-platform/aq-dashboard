@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { readBoundedBody, hasJsonMediaType } from "./responseBytes";
 import { ApiError } from "./client";
 import { ContractError, isRecord } from "./adapters/contract";
@@ -9,7 +10,7 @@ export class MediaUnavailableError extends Error {
 }
 export const resultMediaPath = (binding: MediaBinding) => `/api/human/results/${encodeURIComponent(binding.report_id)}/revisions/${encodeURIComponent(binding.report_revision)}/media`;
 async function request(path: string, signal: AbortSignal): Promise<Response> {
-  try { return await fetch(path, { method: "GET", credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store", signal, headers: { Accept: "image/png, application/json" } }); }
+  try { return await fetch(apiPath(path), { method: "GET", credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store", signal, headers: { Accept: "image/png, application/json" } }); }
   catch (error) { if (signal.aborted) throw error; throw new ApiError("transport", "Supplemental media could not reach AQ"); }
 }
 async function readBytes(response: Response, maximum: number): Promise<Uint8Array> {

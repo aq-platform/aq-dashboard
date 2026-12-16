@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import {ApiError,isErrorEnvelope} from "./client";
 import {ContractError,isRecord} from "./adapters/contract";
 /** Specialized owner status replies retain typed409/422 bodies and exact POST bytes. */
@@ -5,7 +6,7 @@ export async function taskOperationRequest(method:"GET"|"POST",path:string,bytes
  const controller=new AbortController();const abort=()=>controller.abort();signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)controller.abort();
  const timer=setTimeout(abort,6000);
  try{
-  const response=await fetch(path,{method,credentials:"same-origin",signal:controller.signal,headers:{Accept:"application/json",...(method==="POST"?{"Content-Type":"application/json","X-AQ-Request":"1"}:{})},...(bytes!==undefined?{body:bytes}:{})});
+  const response=await fetch(apiPath(path),{method,credentials:"same-origin",signal:controller.signal,headers:{Accept:"application/json",...(method==="POST"?{"Content-Type":"application/json","X-AQ-Request":"1"}:{})},...(bytes!==undefined?{body:bytes}:{})});
   if([401,403,426].includes(response.status))throw new ApiError("http",`AQ responded ${response.status}`,{status:response.status,effectUnknown:method==="POST"});
   if(!response.headers.get("content-type")?.includes("application/json")||!response.body)throw new ContractError("Task operation response is not JSON");
   const reader=response.body.getReader();const chunks:Uint8Array[]=[];let length=0;
