@@ -42,7 +42,7 @@ async function clean(page: Page) {
 async function navigation(page: Page, width: number) {
   if (width < 768) {
     const nav = page.getByRole("navigation", { name: "Primary (compact)" });
-    const more = nav.getByRole("button", { name: /^More(?:, current section)?$/ });
+    const more = nav.getByRole("button", { name: /^More(?:\s*, current section)?$/ });
     if (await more.getAttribute("aria-expanded") !== "true") await more.click();
     return nav;
   }
