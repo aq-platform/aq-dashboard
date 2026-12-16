@@ -148,7 +148,7 @@ export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search:
     const task = graph.byId.get(id)!;
     if (matches.has(id)) rows.get(task.project)!.push(task);
   }
-  for (const project of projects) timeline.append(project, grouped, search, rows.get(project.project.id)!, starts);
+  for (const project of projects) timeline.append(project, grouped, search, rows.get(project.project.id)!.sort(order), starts);
   timeline.addEdges(graph.edges.values());
   const { tasks, edges, groups, more, rowCount, totalPoints, unresolved } = timeline;
   return { tasks, edges, groups, more, rowCount, totalPoints, unresolved };

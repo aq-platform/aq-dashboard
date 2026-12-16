@@ -42,31 +42,29 @@ export const ATTEMPT_LABEL: Record<TaskDetailView["attempts"][number]["outcome"]
   unsupported: "Unsupported outcome",
 };
 
-/** Lifecycle chips on the Work toolbar, in workflow order. Selection lives in `?state=`. */
-export const WORK_STATE_FILTERS = ["open", "draft", "active", "running", "completed", "canceled", "all"] as const;
+/** Shared readiness and history filters. Selection lives in `?state=`. */
+export const WORK_STATE_FILTERS = ["open", "ready", "running", "waiting", "held", "draft", "completed", "canceled", "all"] as const;
 export type WorkStateFilter = (typeof WORK_STATE_FILTERS)[number];
 export const WORK_STATE_LABEL: Record<WorkStateFilter, string> = {
   open: "Open",
   all: "All history",
   draft: "Draft",
-  active: "Active",
+  ready: "Ready",
+  waiting: "Waiting",
+  held: "Held",
   running: "Running",
-  completed: "Completed",
+  completed: "Done",
   canceled: "Canceled",
 };
-/** Chip tooltips where the label alone is ambiguous: Active is the lifecycle state, Running is a live attempt. */
+/** Scope of the Open group. */
 export const WORK_STATE_HINT: Partial<Record<WorkStateFilter, string>> = {
-  active: "Active lifecycle: ready, queued, waiting, held or running",
+  open: "All ready, running, waiting, held and draft tasks",
   running: "Only tasks with an attempt executing on a worker now",
 };
 export const workStateFilter = (value: string | null): WorkStateFilter =>
   (WORK_STATE_FILTERS as readonly string[]).includes(value ?? "") ? (value as WorkStateFilter) : "open";
 
-/**
- * One task status for the list bullet and the inspector badge (spec 0004 items 2, 16). The list knows only the
- * Graph lifecycle plus "running" from the page's `executions`, so an active task there is "active", not "ready";
- * the inspector's work read gives the readiness states.
- */
+/** Shared status vocabulary for rows, bars and inspector badges. */
 export type TaskStatus = "draft" | "active" | "ready" | "running" | "held" | "waiting" | "unknown" | "unrecognized" | "completed" | "canceled";
 /** `unrecognized` is a readiness value from a newer server; the badge shows it as "Unknown (value)" (W77). */
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
@@ -89,23 +87,13 @@ function inactiveStatus(state: string | null): TaskStatus {
   }
 }
 
-/**
- * List status: the lifecycle state, or running when an attempt holds the task (held when that attempt has ended).
- * List pages carry no readiness, so the ended-attempt rule is the list's own; `readiness`, the task's work read
- * when it is loaded (the inspected task), wins when the server says the task is held (aq-server #99).
- */
-export function listStatus(task: { task_state: string | null }, holding: string | boolean | null | undefined, readiness?: string): TaskStatus {
+/** The list and Gantt use AQ's row readiness, never attempt or dependency guesses. */
+export function listStatus(task: { task_state: string | null; state?: string }, _holding?: unknown, _readiness?: string): TaskStatus {
   if (task.task_state !== "active") return inactiveStatus(task.task_state);
-  if (readiness === "held") return "held";
-  if (!holding) return "active";
-  return typeof holding === "string" && attemptEnded(holding) ? "held" : "running";
+  return ["ready", "running", "waiting", "held"].includes(task.state ?? "") ? task.state as TaskStatus : "unknown";
 }
-/**
- * The Running chip's predicate: an active task held by an attempt that has not ended (granted or started). A ready or
- * queued task with no attempt, a task held by a finished attempt and a closed task are not running.
- */
-export function runningTask(task: { task_state: string | null }, holding: string | boolean | null | undefined): boolean {
-  return listStatus(task, holding) === "running";
+export function runningTask(task: { task_state: string | null; state?: string }, _holding?: unknown): boolean {
+  return listStatus(task) === "running";
 }
 /** Rare record states keep a short inline marker on the one-line row. */
 export function recordMarker(task: { retired?: boolean; deleted?: boolean }): string | null {

@@ -7,6 +7,7 @@ import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
 import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
+import { workStateFilter } from "../labels";
 import { taskSearch } from "../taskSearch";
 import { layoutGantt } from "./ganttLayout";
 import styles from "./Gantt.module.css";
@@ -130,7 +131,8 @@ function ProjectTracks(props: TracksProps) {
   const { projects, moreProjects } = props;
   // Task batches loaded per project (default 1); a partial project continues from its list cursor.
   const [batches, setBatches] = useState<Record<string, number>>({});
-  const queries = useGanttProjects(projects, batches, taskSearch(new URLSearchParams(props.search)));
+  const params = new URLSearchParams(props.search);
+  const queries = useGanttProjects(projects, batches, { ...taskSearch(params), state: workStateFilter(params.get("state")) });
   const status = trackStatus(queries, projects);
   const moreTasks: MoreTasks = {
     load: project => setBatches(current => ({ ...current, [project]: (current[project] ?? 1) + 1 })),
