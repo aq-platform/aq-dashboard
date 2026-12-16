@@ -1,0 +1,13 @@
+{
+  "name": "example",
+  "version": "1.0.0",
+  "protocol": "aq.plugin/1",
+  "dashboard": {
+    "entry": "dashboard/index.js",
+    "host_api": 1,
+    "commands": ["ext.example.lookup"]
+  },
+  "command": "ext.example.lookup",
+  "input": { "reference": "AQ-23" },
+  "response": { "outcome": "ok", "output": { "title": "Fixture AQ-23" } }
+}
