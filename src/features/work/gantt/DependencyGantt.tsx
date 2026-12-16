@@ -41,19 +41,29 @@ type MoreProjects = { remaining: number; load: () => void };
 /**
  * Loads the next batch when it scrolls into view at the end of the tracks, once the
  * loaded projects have settled. It stays a visible button for keyboard and touch users.
+ *
+ * The button is observed only while the loaded projects are settled. Projects arrive one at a time,
+ * and while only some have arrived the short tracks leave the button in view. An observation made
+ * then must not load more after the rest arrive and push the button out of view. Observing again
+ * once settled gives a fresh first observation of the final layout.
  */
-function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
+export function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [inView, setInView] = useState(false);
   const { load, remaining } = more;
   useEffect(() => {
     const target = button.current;
-    if (!target || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => setInView(entries.some(entry => entry.isIntersecting)));
+    if (busy || !target || typeof IntersectionObserver === "undefined") return;
+    let loaded = false;
+    const observer = new IntersectionObserver(entries => {
+      if (loaded || !entries.some(entry => entry.isIntersecting)) return;
+      // One batch per observation: the next batch observes again once it settles.
+      loaded = true;
+      observer.disconnect();
+      load();
+    });
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
-  useEffect(() => { if (inView && !busy) load(); }, [inView, busy, load]);
+  }, [busy, load, remaining]);
   return <div className={styles.loadMore}>
     <ActionButton ref={button} disabled={busy} onClick={load} data-gantt-load-projects>
       {busy ? "Loading projects…" : `Load more projects (${remaining} more)`}

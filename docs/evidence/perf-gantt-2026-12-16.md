@@ -100,3 +100,19 @@ On an AQ installation with a disposable project of at least 250 active tasks in 
    - `/work?view=list&scope=project:<id>` and `/work?view=list`: the first rows and "Load more tasks".
 4. Record payload sizes for one `/tasks` page and one `/graph` response, and the server time
    (`Server-Timing` or the AQ logs).
+
+### Functional regression found in browser verification, and the fix
+
+The owner ran `tests/work-gantt.spec.ts` on PR #235 (4fc7b45d). Result: parent 10/10, patch 9/10.
+The failing test was "All projects loads further projects". It saw three or seven tracks instead of
+four, or the "Showing 4 of 7 projects" message was missing. Cause: the concurrent reads deliver the
+first four projects one at a time. While only some had arrived, the short tracks left the
+"Load more projects" button in view, and `LoadMoreProjects` kept that observation. When the last
+project settled the tracks, the stale observation loaded the next batch before the observer could
+report that the button had left the viewport. Fix: the button is observed only while the loaded
+projects are settled, and the observation restarts for each batch, so only a fresh observation of the
+settled layout loads more. `src/features/work/gantt/LoadMoreProjects.test.tsx` covers this. It fails
+on the previous component (`load` called on settle) and passes with the fix. The Playwright spec was
+not re-run here because this sandbox has no browser. Re-run command:
+`PLAYWRIGHT_BROWSERS_PATH=/opt/aq-browser/browsers pnpm exec playwright test tests/work-gantt.spec.ts --project chromium --workers=1`
+(and `tests/work-gantt.spec.ts:275 --repeat-each=3`).
