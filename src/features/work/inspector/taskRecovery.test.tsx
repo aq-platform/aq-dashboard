@@ -96,3 +96,26 @@ test("a passed inspection time stays a reported check, never a retry or owner de
   const retained = taskHoldStatus(adapted(recoveryFixtures.owner).data, "finished", checkpointTime, checkpointTime, true)!;
   expect(retained.status.label).toBe("Progress unconfirmed");
 });
+
+test("reads independent recovery timestamps without substituting a refresh for progress", () => {
+  const dialog = show({
+    ...recoveryFixtures.supervisor,
+    blocked_since: checkpointTime - 90000,
+    last_progress_at: new Date(checkpointTime - 30000).toISOString(),
+    last_checked_at: checkpointTime,
+  });
+  const facts = within(dialog);
+  for (const [label, delta] of [["Blocked since", 90000], ["Last progress", 30000], ["Last evidence check", 0]] as const) {
+    expect(facts.getByText(label).nextElementSibling!.querySelector("time"))
+      .toHaveAttribute("datetime", new Date(checkpointTime - delta).toISOString());
+  }
+  expect(facts.queryByText("Last observation")).not.toBeInTheDocument();
+});
+
+test("older or malformed receipts keep the observation and omit unknown recovery times", () => {
+  const facts = within(show({ ...recoveryFixtures.worker, last_checked_at: -1, last_progress_at: "invalid" }));
+  expect(facts.getByText("Last observation")).toBeVisible();
+  for (const label of ["Blocked since", "Last progress", "Last evidence check"]) {
+    expect(facts.queryByText(label)).not.toBeInTheDocument();
+  }
+});
