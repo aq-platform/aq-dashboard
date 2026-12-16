@@ -8,6 +8,7 @@ import alpha from "../../../contracts/proposed/work-label-progress/label-alpha.j
 import prefixAll from "../../../contracts/proposed/work-label-progress/prefix-group.json";
 import prefixOpen from "../../../contracts/proposed/work-label-progress/prefix-group-open.json";
 import fixture from "../../../contracts/proposed/work-label-progress/tasks.json";
+import type { GraphExecution } from "../../api/adapters/humanGraph";
 import { handlersFor } from "../../mocks/handlers";
 import { renderApp } from "../../test/renderApp";
 
@@ -24,7 +25,8 @@ const empty = { contract: "human-work-label-progress-1", groups: [], has_more: f
 
 function enableAllProjects() {
   const capabilities = [...bootstrap.data.capabilities,
-    { name: "human.graph.read", version: "1", enabled: true }, { name: "human.work.tasks.read", version: "1", enabled: true }];
+    { name: "human.graph.read", version: "1", enabled: true }, { name: "human.work.tasks.read", version: "1", enabled: true },
+    { name: "projects.read", version: "1", enabled: true }];
   server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities } })));
 }
 
@@ -54,12 +56,12 @@ function allProjectTasks() {
 const node = (row: typeof live[number]) => ({ ...task.data, id: row.id, title: row.title, task_state: row.task_state, labels: row.labels,
   ...(row.story_points === undefined ? {} : { story_points: row.story_points }) });
 
-function projectTasks({ ignoreLabel = false } = {}) {
+function projectTasks({ ignoreLabel = false, executions = [] }: { ignoreLabel?: boolean; executions?: GraphExecution[] } = {}) {
   server.use(
     http.get(`/api/human/projects/${project.id}/tasks`, ({ request }) => {
       const params = new URLSearchParams(new URL(request.url).searchParams);
       if (ignoreLabel) params.delete("label");
-      return HttpResponse.json({ ...task, data: { items: serverRows(params).map(node), next_cursor: null, executions: [] } });
+      return HttpResponse.json({ ...task, data: { items: serverRows(params).map(node), next_cursor: null, executions } });
     }),
     http.get(`/api/human/projects/${project.id}/tasks/:id`, ({ params }) => {
       const row = live.find(candidate => candidate.id === params.id);
@@ -275,4 +277,87 @@ test("exact searches on the Gantt preserve scope and label progress through view
     label: "group:alpha", state: "active", scope: `project:${project.id}`, view: "list",
   });
   expect(screen.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("label:group:alpha");
+});
+
+test.each([
+  ["project", "list"], ["project", "gantt"],
+  ["all", "list"], ["all", "gantt"],
+] as const)("Find tasks preserves %s scope and filters in %s for text, plain labels, exact labels and clearing", async (scopeName, view) => {
+  enableAllProjects(); projectTasks(); allProjectTasks(); progress();
+  const reads = captureReads(scopeName === "all" && view === "list"
+    ? "/api/human/work/tasks" : `/api/human/projects/${project.id}/tasks`);
+  const totals = captureReads("/api/human/work/label-progress");
+  const scopeValue = scopeName === "project" ? `project:${project.id}` : "all";
+  const { router } = renderApp(`/work?scope=${scopeValue}&view=${view}&state=active`);
+  const input = await screen.findByRole("searchbox", { name: "Search tasks" });
+  for (const term of ["Alpha", "group:alpha", "label:group:alpha"]) {
+    await userEvent.clear(input);
+    await userEvent.type(input, `${term}{Enter}`);
+    const exact = term.startsWith("label:");
+    await waitFor(() => expect(Object.fromEntries(reads.at(-1)!)).toMatchObject(
+      exact ? { label: "group:alpha" } : { q: term }));
+    expect(reads.at(-1)!.has(exact ? "q" : "label")).toBe(false);
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({
+      scope: scopeValue, view, state: "active", ...(exact ? { label: "group:alpha" } : { q: term }),
+    });
+    expect(screen.getAllByRole("searchbox", { name: "Search tasks" })).toHaveLength(1);
+    if (view === "list") {
+      expect(await screen.findByRole("list", { name: "Tasks" })).toHaveTextContent("Alpha: active slice");
+    } else {
+      const tracks = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
+      expect(await within(tracks).findByRole("link", { name: /Alpha: active slice/ })).toHaveAttribute("data-search-match", "true");
+    }
+  }
+  await waitFor(() => expect(Object.fromEntries(totals.at(-1)!)).toEqual({
+    label: "group:alpha", ...(scopeName === "project" ? { project_id: project.id } : {}),
+  }));
+  await userEvent.clear(input);
+  await waitFor(() => expect(router.state.location.search).toBe(`?scope=${encodeURIComponent(scopeValue)}&view=${view}&state=active`));
+  expect(input).toHaveValue("");
+  expect(screen.queryByRole("region", { name: "Label group:alpha" })).toBeNull();
+});
+
+test.each(["group:alpha", "label:group:alpha"])("all-project Running sends state together with Find tasks %s", async term => {
+  enableAllProjects(); progress();
+  const active = live.find(row => row.task_state === "active" && row.labels.includes("group:alpha"))!;
+  server.use(http.get("/api/human/work/tasks", () => HttpResponse.json({
+    contract: "human-work-task-list-1",
+    items: [{ id: active.id, workspace_id: active.workspace_id, title: active.title,
+      task_state: "active", state: "running", updated_at: "2026-12-01T00:00:00Z" }],
+    projects: [project], unavailable_projects: 0, next_cursor: null,
+  })));
+  const reads = captureReads("/api/human/work/tasks");
+  const { router } = renderApp("/work?scope=all&view=list&state=running");
+  await userEvent.type(await screen.findByRole("searchbox", { name: "Search tasks" }), `${term}{Enter}`);
+  await waitFor(() => expect(Object.fromEntries(reads.at(-1)!)).toEqual({
+    limit: "50", state: "running", ...(term.startsWith("label:") ? { label: "group:alpha" } : { q: term }),
+  }));
+  const list = await screen.findByRole("list", { name: "Tasks" });
+  await waitFor(() => expect(list.querySelectorAll(":scope > li")).toHaveLength(1));
+  expect(list).toHaveTextContent(active.title);
+  expect(within(list).getByRole("img", { name: "Running" })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Gantt" }));
+  expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toMatchObject({ scope: "all", view: "gantt", state: "running" });
+  await userEvent.click(screen.getByRole("button", { name: "List" }));
+  expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({
+    scope: "all", view: "list", state: "running", ...(term.startsWith("label:") ? { label: "group:alpha" } : { q: term }),
+  });
+  expect(await screen.findByRole("list", { name: "Tasks" })).toHaveTextContent(active.title);
+});
+
+
+test("project Running combines exact label search with the page's execution facts", async () => {
+  enableAllProjects();
+  const active = live.find(row => row.task_state === "active" && row.labels.includes("group:alpha"))!;
+  projectTasks({ executions: [{ task_id: active.id, attempt_id: task.data.id, session_id: project.id, status: "running" }] });
+  progress();
+  const reads = captureReads(`/api/human/projects/${project.id}/tasks`);
+  const { router } = renderApp(`/work${scope}&view=list&state=running`);
+  await userEvent.type(await screen.findByRole("searchbox", { name: "Search tasks" }), "label:group:alpha{Enter}");
+  await waitFor(() => expect(reads.at(-1)!.get("label")).toBe("group:alpha"));
+  const list = await screen.findByRole("list", { name: "Tasks" });
+  await waitFor(() => expect(list.querySelectorAll(":scope > li")).toHaveLength(1));
+  expect(list).toHaveTextContent(active.title);
+  expect(within(list).getByRole("img", { name: "Running" })).toBeVisible();
+  expect(new URLSearchParams(router.state.location.search).get("state")).toBe("running");
 });
