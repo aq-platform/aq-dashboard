@@ -52,3 +52,11 @@ test("cross-project arrows and connected search span both project groups and kee
   b.cross[0]!.satisfied = true;
   expect(layoutGantt([b], false, "").tasks[0]?.external.incoming).toEqual([]);
 });
+
+test("expanded Overview puts running work first without changing the Work order", () => {
+  const project = snapshot("a", ["ready", "running"]);
+  project.tasks[0]!.status = "ready";
+  project.tasks[1]!.status = "running";
+  expect(layoutGantt([project], false, "", "overview").tasks.map(t => t.title)).toEqual(["running", "ready"]);
+  expect(layoutGantt([project], false, "").tasks.map(t => t.title)).toEqual(["ready", "running"]);
+});
