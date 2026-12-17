@@ -63,6 +63,7 @@ const stoppedHolds = new Set([
   "stall_quarantined", "returns_exhausted",
 ]);
 const pendingRecovery = new Map([
+  ["hosted_workspace_capacity_unavailable", "Waiting for workspace capacity"],
   ["closure_does_not_prove_nonstart", "Launch closure unconfirmed"],
   ["closed_launch_settlement_pending", "Waiting for launch settlement"],
   ["stopped_result_recovery_pending", "Waiting for result capture"],
@@ -133,7 +134,9 @@ export function taskHoldStatus(work: TaskWork, ended: string | null, readAt: num
     actor: recoveryOwner,
     reason: fallback?.reason,
   } : undefined;
-  const last = recoveryStatus ?? fallback;
+  const delivery = o?.code === "delivery_pending" || o?.code === "checks_running" || o?.code === "merge_queued";
+  const effects = recovery?.action === "reconcile_worker_effects" || recovery?.action === "reconcile_delivery_effects";
+  const last = delivery && effects && !ownerDecision ? fallback : recoveryStatus ?? fallback;
   const volatile = o?.code === "checks_running" || o?.code === "merge_queued" || o?.code === "recovery_running";
   const stale = retained || o?.freshness === "stale" || o?.valid_until_ms !== undefined && o.valid_until_ms <= now;
   const missing = o && (!last || o.freshness !== "current" || volatile && !o.valid_until_ms ||
