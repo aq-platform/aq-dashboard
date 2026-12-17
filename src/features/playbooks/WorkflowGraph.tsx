@@ -269,8 +269,8 @@ function useDefinitionGraph(artifact: string, namespace: Namespace) {
     staleTime: query => query.state.data?.graph ? 60_000 : 0,
     retry: false,
     queryFn: async ({ signal }) => {
-      const params = new URLSearchParams({ project_id: namespace.projectId });
-      const raw = await apiGet<unknown>(`/api/playbooks/inspection/definitions/${encodeURIComponent(artifact)}/graph?${params}`, signal);
+      const filter = scope.kind === "project" ? `?${new URLSearchParams({ project_id: scope.project_id })}` : "";
+      const raw = await apiGet<unknown>(`/api/playbooks/inspection/definitions/${encodeURIComponent(artifact)}/graph${filter}`, signal);
       return scopedPlaybooks ? adaptScopedGraph(raw, artifact) : adaptDefinitionGraph(raw, artifact, namespace);
     },
   });
