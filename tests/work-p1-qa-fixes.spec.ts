@@ -212,8 +212,11 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
         await page.goto(`/work/${replay}?${scope}&view=list`);
         const bar = inspector(page).locator("[data-inspector-bar]");
         await expect(bar.getByRole("heading", { level: 2, name: "Fixture: Replay reconciliation" })).toBeVisible();
-        await page.evaluate(() => window.scrollTo(0, 900));
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(600);
+        // The heading can appear before the inspector has enough content to scroll.
+        await expect.poll(() => page.evaluate(() => {
+          window.scrollTo(0, 900);
+          return window.scrollY;
+        })).toBeGreaterThan(600);
         const pinned = (await bar.boundingBox())!;
         expect(pinned.y).toBeLessThanOrEqual(80);
         expect(pinned.height).toBeLessThanOrEqual(120);

@@ -19,6 +19,7 @@ import { useOverviewRead } from "./useOverviewRead";
 import { AttentionRow, dedupeAttention, shortRef } from "./AttentionRows";
 import { SelectedProjectControl } from "./SelectedProjectControl";
 import { RecordedTasks } from "./RecordedTasks";
+import { RunningTasks } from "./RunningTasks";
 import { Infrastructure } from "./Infrastructure";
 import { useSession } from "../../app/session";
 import { PageHeader } from "../../components/layout/PageHeader";
@@ -275,7 +276,7 @@ function overviewGantt(scope: Scope, bootstrap: ReturnType<typeof useSession>["b
   if (!canShowGantt) return false;
   const runningProjects = query.data?.view.inMotion.filter(item => (item.running.value ?? 0) > 0).map(item => item.project.id);
   return <DependencyGantt compact project={scope.kind === "project" ? scope.project_id : undefined}
-    runningProjects={runningProjects} showOffline={!query.data} />;
+    runningProjects={runningProjects} showOffline={!query.data} focusRunning />;
 }
 
 function renderPendingOverview({ query, search, gantt }: OverviewDisplay) {
@@ -296,6 +297,7 @@ function renderPendingOverview({ query, search, gantt }: OverviewDisplay) {
           </section>
           <section className={styles.panel} aria-labelledby="motion-heading">
           <h2 id="motion-heading">Work in motion</h2>
+          <RunningTasks />
           {gantt || <p className={styles.meta}>Project movement unavailable</p>}
           <RecordedTasks />
           <section className={styles.outcomeSection} aria-labelledby="outcomes-heading"><h2 id="outcomes-heading">Recent outcomes</h2><p className={styles.meta}>Outcomes unavailable</p><Link className={styles.footerLink} to={{ pathname: "/results", search }}>Activity →</Link></section>
@@ -407,6 +409,7 @@ function renderOverviewData({ query, data, search, gantt, taskContributions, can
           )}
           <section className={styles.panel} aria-labelledby="motion-heading">
             <h2 id="motion-heading">Work in motion</h2>
+            <RunningTasks />
             {gantt || <ProjectActivitySummary rows={view.inMotion} serverTime={serverTime} complete={complete} canOpenWork={canOpenWork} />}
             {taskContributions && <details className={styles.observationDetails}>
               <summary>Recorded task details</summary>

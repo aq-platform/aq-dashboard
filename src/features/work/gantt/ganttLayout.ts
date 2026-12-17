@@ -93,9 +93,9 @@ function connectedMatches(graph: TrackGraph, search: string) {
   return matches;
 }
 
-function emptyNote(project: GanttSnapshot, search: string) {
+function emptyNote(project: GanttSnapshot, search: string, shown: string) {
   const scope = project.continuation ? ` in the first ${project.read} tasks read` : "";
-  return search ? `No matching tasks${scope}` : `No unfinished tasks${scope}`;
+  return search ? `No matching tasks${scope}` : `No ${shown} tasks${scope}`;
 }
 
 class Timeline {
@@ -107,12 +107,12 @@ class Timeline {
   totalPoints = 1;
   unresolved = false;
 
-  append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>) {
+  append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>, shown: string) {
     const more = Boolean(project.continuation);
     // A search hides projects without matches; otherwise every grouped project keeps its row.
     if (!matches.length && (search || !grouped) && !more) return;
     if (grouped) {
-      const note = matches.length ? undefined : emptyNote(project, search);
+      const note = matches.length ? undefined : emptyNote(project, search, shown);
       this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note });
     }
     for (const item of matches) {
@@ -132,7 +132,8 @@ class Timeline {
   }
 }
 
-export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string) {
+/** Expanded Overview prioritizes running rows. Work keeps its readiness order. */
+export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string, view: "work" | "running" | "overview" = "work") {
   const timeline = new Timeline();
   const graph = trackGraph(projects);
   const { starts, queue, visited } = schedule(graph);
@@ -148,7 +149,11 @@ export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search:
     const task = graph.byId.get(id)!;
     if (matches.has(id)) rows.get(task.project)!.push(task);
   }
-  for (const project of projects) timeline.append(project, grouped, search, rows.get(project.project.id)!.sort(order), starts);
+  const rowOrder = view === "overview"
+    ? (a: Track, b: Track) => Number(b.status === "running") - Number(a.status === "running") || order(a, b)
+    : order;
+  for (const project of projects) timeline.append(project, grouped, search, rows.get(project.project.id)!.sort(rowOrder), starts,
+    view === "running" ? "running" : "unfinished");
   timeline.addEdges(graph.edges.values());
   const { tasks, edges, groups, more, rowCount, totalPoints, unresolved } = timeline;
   return { tasks, edges, groups, more, rowCount, totalPoints, unresolved };
