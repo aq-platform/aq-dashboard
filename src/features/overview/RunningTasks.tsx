@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import type { AgentView, SwarmView } from "../../api/adapters/swarm";
 import { scopeSearch, useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
+import { formatAge } from "../../components/time/relative";
 import { useServerNow, type ServerAnchor } from "../../components/time/useServerNow";
 import { AgentSlotCard, SwarmTime } from "../agents/swarm/AgentSlotCard";
 import { SLOT_LABEL, agentCard, agentCardState } from "../agents/swarm/slots";
@@ -37,6 +38,7 @@ export function runningTasks(swarm: SwarmView, project?: string): RunningTask[] 
 }
 
 function RunningCard({ row, canOpenWork }: { row: RunningTask; canOpenWork: boolean }) {
+  const now = useContext(SwarmTime);
   const card = agentCard(row.agent);
   const phase = card.phase === "running" ? null : SLOT_LABEL[card.phase];
   const tooltip = [card.title, row.project.label, card.who, phase, card.what].filter(Boolean).join(" · ");
@@ -53,6 +55,9 @@ function RunningCard({ row, canOpenWork }: { row: RunningTask; canOpenWork: bool
         showNodeInfo={false}
         to={to}
       />
+      <span className={styles.meta}>
+        {row.project.label} · {now && row.lastOutputAt ? `last activity ${formatAge(now, row.lastOutputAt)}` : "activity not reported"}
+      </span>
     </li>
   );
 }

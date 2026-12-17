@@ -9,7 +9,7 @@ import type { SwarmView } from "../../api/adapters/swarm";
 import { envelope, handlersFor } from "../../mocks/handlers";
 import { SERVER_TIME } from "../../mocks/inspectionData";
 import { scenario } from "../../mocks/scenarios";
-import { SWARM_MOCKUP } from "../../mocks/swarm";
+import { SWARM_MOCKUP, swarmEnvelope } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
 import { AgentSlotCard, SwarmTime } from "../agents/swarm/AgentSlotCard";
 import { runningTasks } from "./RunningTasks";
@@ -63,6 +63,8 @@ test("Work in motion renders running tasks as slot-style cards without node info
   expect(link.querySelector('[data-part="title"]')).toHaveTextContent(first.task!.title);
   expect(link.querySelector("[data-clock]")).toHaveAttribute("data-clock", "12:00");
   expect(link).toHaveTextContent(first.model!);
+  expect(row).toHaveTextContent(first.project.label);
+  expect(row).toHaveTextContent("activity not reported");
   expect(row).not.toHaveTextContent("local-1");
   expect(row).not.toHaveTextContent("desktop");
   expect(row).not.toHaveTextContent(/Slot \d+|No slot/);
@@ -74,6 +76,9 @@ test("Work in motion renders running tasks as slot-style cards without node info
 
 test("Overview running task cards tick their elapsed timer live each second", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  const data = structuredClone(SWARM_MOCKUP);
+  data.machines[0]!.nodes[0]!.agents[0]!.last_output_at = new Date(Date.parse(SERVER_TIME) - 30_000).toISOString();
+  server.use(http.get("/api/v1/swarm", () => HttpResponse.json(swarmEnvelope(data))));
   renderApp("/overview");
   const list = await screen.findByRole("list", { name: "Running tasks" });
   const first = SWARM_MOCKUP.machines[0]!.nodes[0]!.agents[0]!;
@@ -82,6 +87,7 @@ test("Overview running task cards tick their elapsed timer live each second", as
   expect(clock()).toBe("12:00");
   act(() => { vi.advanceTimersByTime(5_000); });
   expect(clock()).toBe("12:05");
+  expect(card.closest("li")).toHaveTextContent("last activity 35s ago");
 });
 
 test("shared AgentSlotCard hides slot/node info when showNodeInfo is false while keeping card styling and timer", () => {
