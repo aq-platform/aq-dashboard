@@ -51,7 +51,7 @@ for (const scope of ["", `?scope=project:${project}`]) {
 }
 
 test("Results mode, media and time compose and survive reload", async ({ page }) => {
-  await page.goto("/results");
+  await page.goto("/results?tab=attempts");
   await expect(page.getByRole("combobox", { name: "Media type" })).toBeVisible();
   await page.evaluate(() => {
     document.querySelector<HTMLButtonElement>('#results-tab-following')!.click();

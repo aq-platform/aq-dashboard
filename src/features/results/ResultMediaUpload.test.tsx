@@ -43,7 +43,7 @@ async function open() { await userEvent.click(await screen.findByRole("button", 
 function choose(file = uploadFile()) { fireEvent.change(screen.getByLabelText(/^PNG file/), { target: { files: [file] } }); }
 test("upload capability absence preserves metadata; the new control exists only on exact report pages", async () => {
   const app = setup({ enabled: false }); await screen.findByText(resultRecord().conclusion); expect(screen.queryByRole("button", { name: "Add image" })).toBeNull(); expect(app.writes).toHaveLength(0);
-  app.unmount(); const feed = setup({ path: "/results" }); await screen.findByText(resultRecord().conclusion); expect(screen.queryByRole("button", { name: "Add image" })).toBeNull(); expect(feed.writes).toHaveLength(0);
+  app.unmount(); const feed = setup({ path: "/results?tab=attempts" }); await screen.findByText(resultRecord().conclusion); expect(screen.queryByRole("button", { name: "Add image" })).toBeNull(); expect(feed.writes).toHaveLength(0);
 });
 test("upload gate: disabled media.upload hides controls and explains why", async () => {
   const app = setup({ enabled: false }); await screen.findByText(resultRecord().conclusion);
@@ -89,8 +89,8 @@ test.each([401, 403])("%s during upload fences all private state while bootstrap
 });
 test("held preparation cannot create an intent after leaving the exact report", async () => {
   const app = setup(); await open(); let release!: () => void; const held = new Promise<ArrayBuffer>(resolve => { release = () => resolve(Uint8Array.from(fixturePng()).buffer); }); const file = uploadFile(); Object.defineProperty(file, "arrayBuffer", { value: () => held }); choose(file);
-  await userEvent.click(screen.getByRole("button", { name: "Upload image" })); await act(() => app.router.navigate("/results")); await screen.findByText(resultRecord().conclusion);
-  await act(async () => { release(); await held; }); expect(app.writes).toHaveLength(0); expect(app.router.state.location.search).toBe("");
+  await userEvent.click(screen.getByRole("button", { name: "Upload image" })); await act(() => app.router.navigate("/results?tab=attempts")); await screen.findByText(resultRecord().conclusion);
+  await act(async () => { release(); await held; }); expect(app.writes).toHaveLength(0); expect(app.router.state.location.search).toBe("?tab=attempts");
 });
 test("unresolved reference cannot be silently reset; explicit acknowledgement removes only the reference", async () => {
   const app = setup({ path: `${exact}?${uploadReference()}` }); await screen.findByText(/No status is available yet/); const remove = screen.getByRole("button", { name: "Remove recovery reference" }); expect(remove).toBeDisabled();
@@ -133,7 +133,7 @@ test("a late admitted response after navigation cannot send PNG bytes or finaliz
   const app = setup(); await open(); choose(); let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; }); let admissions = 0;
   server.use(http.post(`${media}-uploads`, async ({ request }) => { const raw = await request.text(), body = JSON.parse(raw); admissions++; await held; return HttpResponse.json(uploadFixture("reserved", { operation: body.operation_id, actor: uploadActor, binding, input: { digest: body.input_digest, bytes: body.input_bytes, filename: body.filename }, requestDigest: fixtureHash(raw), raw, bytes: fixturePng() }), { status: 201 }); }));
   await userEvent.click(screen.getByRole("button", { name: "Upload image" })); await waitFor(() => expect(admissions).toBe(1)); const saved = app.router.state.location.search; expect(saved).toContain("media_upload");
-  await act(() => app.router.navigate("/results")); await screen.findByText(resultRecord().conclusion); await act(async () => { release(); await held; });
+  await act(() => app.router.navigate("/results?tab=attempts")); await screen.findByText(resultRecord().conclusion); await act(async () => { release(); await held; });
   expect(app.writes).toHaveLength(0); expect(screen.queryByRole("dialog")).toBeNull(); expect(screen.queryByRole("button", { name: "Upload image" })).toBeNull();
 });
 test("admission waits until a blocked recovery URL navigation actually commits", async () => {

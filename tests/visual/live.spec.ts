@@ -55,6 +55,13 @@ for (const vp of VIEWPORTS) {
         page.on("request", (r) => { if (!["GET", "HEAD"].includes(r.method())) writes.push(`${r.method()} ${new URL(r.url()).pathname}`); });
         await page.goto(surface.path);
         await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        if (surface.id === "results") {
+          const feed = page.getByRole("tabpanel", { name: "Feed" });
+          const progress = feed.getByRole("region", { name: "Specs in progress" });
+          const highlights = feed.getByRole("region", { name: "Highlights" });
+          await expect(progress.getByRole("progressbar").first().or(progress.getByText("No specs in progress."))).toBeVisible();
+          await expect(highlights.getByRole("article").first().or(highlights.getByText(/^No milestones yet\./))).toBeVisible();
+        }
         await page.waitForLoadState("networkidle");
         await settle(page);
         // Live captures never carry the mock label or fixture facts.

@@ -11,10 +11,10 @@ const unavailable = { expired: "Image expired.", missing: "Image files are missi
 /** No URL is minted until exact length/MIME/receipt/variant/SHA checks finish. */
 type ImageProps = {
   binding: MediaBinding; artifact: MediaArtifact; variant: "preview" | "render";
-  page: MediaPage; started: number; annotation?: ImageAnnotation;
+  page: MediaPage; started: number; annotation?: ImageAnnotation; alt?: string;
 };
 
-function useImageRetention({ artifact, page, started }: ImageProps, owner: string) {
+export function useMediaRetention({ artifact, page, started }: Pick<ImageProps, "artifact" | "page" | "started">, owner: string) {
   const [expired, setExpired] = useState(false);
   const remaining = () => artifact.receipt.retain_until_ms - page.server_time_ms - (performance.now() - started);
   const ttl = remaining();
@@ -45,11 +45,11 @@ function mediaFailure(error: unknown) {
 }
 
 export function VerifiedImage(props: ImageProps) {
-  const { binding, artifact, variant, annotation } = props;
+  const { binding, artifact, variant, annotation, alt } = props;
   const { queryContext } = useSession();
   const owner = JSON.stringify([queryContext, binding, artifact.receipt.artifact_id, artifact.receipt_digest, variant, artifact.receipt.variants[variant]]);
   const [broken, setBroken] = useState<string | null>(null);
-  const allowed = useImageRetention(props, owner);
+  const allowed = useMediaRetention(props, owner);
   const query = useQuery({ queryKey: queryKey(queryContext, "result-media-bytes", { binding, artifact: artifact.receipt.artifact_id, receipt: artifact.receipt_digest, variant, descriptor: artifact.receipt.variants[variant] }), meta: PANEL_READ, enabled: allowed, retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: ({ signal }) => resultMediaBytes(binding, artifact, variant, signal) });
   const readable = allowed && !query.isError && broken !== owner;
@@ -59,9 +59,10 @@ export function VerifiedImage(props: ImageProps) {
   if (query.isError) return <p role="status">{mediaFailure(query.error)}</p>;
   if (broken === owner) return <p role="status">Image could not be displayed.</p>;
   if (!url) return <p role="status">Verifying image…</p>;
-  return <AnnotatedImage url={url} artifact={artifact} variant={variant} annotation={annotation} onError={() => setBroken(owner)} />;
+  return <AnnotatedImage url={url} artifact={artifact} variant={variant} annotation={annotation}
+    alt={alt ?? `Human supplemental ${artifact.receipt.input.filename}`} onError={() => setBroken(owner)} />;
 }
 
-function AnnotatedImage({ url, artifact, variant, annotation, onError }: Pick<ImageProps, "artifact" | "variant" | "annotation"> & { url: string; onError(): void }) {
-  return <div className={styles.annotatable} onPointerDown={event=>{if(!annotation?.onPlace)return;const rect=event.currentTarget.getBoundingClientRect();annotation.onPlace(Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height)));}}><img src={url} alt={`Human supplemental ${artifact.receipt.input.filename}`} width={artifact.receipt.variants[variant].width} height={artifact.receipt.variants[variant].height} onError={onError} />{annotation&&<span aria-label="Pinned image region" className={styles.annotation} style={{left:`${annotation.x*100}%`,top:`${annotation.y*100}%`,width:`${annotation.width*100}%`,height:`${annotation.height*100}%`}}/>}</div>;
+function AnnotatedImage({ url, artifact, variant, annotation, alt, onError }: Pick<ImageProps, "artifact" | "variant" | "annotation"> & { url: string; alt: string; onError(): void }) {
+  return <div className={styles.annotatable} onPointerDown={event=>{if(!annotation?.onPlace)return;const rect=event.currentTarget.getBoundingClientRect();annotation.onPlace(Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height)));}}><img src={url} alt={alt} width={artifact.receipt.variants[variant].width} height={artifact.receipt.variants[variant].height} onError={onError} />{annotation&&<span aria-label="Pinned image region" className={styles.annotation} style={{left:`${annotation.x*100}%`,top:`${annotation.y*100}%`,width:`${annotation.width*100}%`,height:`${annotation.height*100}%`}}/>}</div>;
 }

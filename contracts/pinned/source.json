@@ -98,6 +98,7 @@
     "results-feedback/v1/fixtures/replay.json": "b24d7e9d418b013c8ba01ad07e7dcf3b31b83afabfc531539b868a5efb24b592",
     "results-feedback/v1/fixtures/valid.json": "65c63b37d99bedc1d2ea8d4f6cbb57d00d1e9315e482cd3d28ce9d807a91f065",
     "results-feedback/v1/schema-1.0.json": "3a45f8ce58acb87ac955e9353088cb67a770ac86eb39df54eebda76f36ae7544",
+    "results-feedback/v1/schema-feed.json": "d6a14a61215afa659e28ad10fa8eb8d820c871788cf397ac67a2bb3baf878aa7",
     "results-feedback/v1/schema.json": "5b06dd7985cfc2aad8f1189750bf83e64b6abc299d9b9b6f191e5cfcea153a79"
   },
   "contract_sources": {

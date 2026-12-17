@@ -1,5 +1,4 @@
 .layout { display:grid; gap:var(--space-4); max-inline-size:1220px; margin-inline:auto; min-inline-size:0; }
-.subtitle { margin:var(--space-1) 0 0; color:var(--color-text-secondary); font-size:var(--font-size-h3); line-height:1.4; overflow-wrap:anywhere; }
 .toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-3); border-block-end:1px solid var(--color-border); padding-block-end:var(--space-3); }
 .back { display:inline-flex; align-items:center; min-block-size:44px; }
 .controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--space-2); min-inline-size:0; }
@@ -95,7 +94,7 @@
 .draftDialog::backdrop { background:#000b; }.draftDialog p { overflow-wrap:anywhere; }.empty { padding:var(--space-6); background:var(--color-panel); border:1px solid var(--color-border); border-radius:var(--radius-panel); }
 .arrivals { justify-self:center; border-color:var(--color-accent)!important; }
 @media(max-width:600px) {
- .layout { gap:var(--space-3); }.subtitle { display:none; }
+ .layout { gap:var(--space-3); }
  .toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.88fr) minmax(0,1.18fr) 44px; grid-template-areas:"tabs tabs tabs check" "picker media time more"; gap:var(--space-2) 6px; }
  .controls { display:contents; }.tabs { grid-area:tabs; }.back { grid-column:1/4; }.picker { grid-area:picker; }.media { grid-area:media; }.time { grid-area:time; }.more { grid-area:more; padding:0; }.check { grid-area:check; }.moreLabel { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }.more { position:relative; }.more .count { position:absolute; inset-block-start:-6px; inset-inline-end:-6px; }
  /* Phone selects draw a slim chevron instead of the native arrow, so "All projects", "All media" and
@@ -138,3 +137,45 @@
 }
 
 .layout { gap:var(--space-3); }
+
+.viewToolbar {
+ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-2) var(--space-3);
+ border-block-end:1px solid var(--color-border); padding-block-end:var(--space-3);
+}
+.viewTabs { composes:tabs; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.viewTabs button { padding-inline:var(--space-3); }
+.viewToolbar .picker select {
+ min-block-size:44px; max-inline-size:220px; padding-inline:var(--space-2);
+ color:var(--color-text); background:var(--color-raised); border:1px solid var(--color-border); border-radius:var(--radius-control);
+}
+.feedSection { display:grid; align-content:start; gap:var(--space-3); min-inline-size:0; }
+.feedSection > .empty { margin:0; }
+.feedSection > button { justify-self:start; }
+.specs {
+ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--space-3);
+ margin:0; padding:0; list-style:none;
+}
+.specs > li { min-inline-size:0; }
+.specs .card { box-sizing:border-box; block-size:100%; }
+.feedSection .title { overflow-wrap:anywhere; }
+.progress {
+ display:block; inline-size:100%; block-size:8px; accent-color:var(--color-accent);
+ border:0; border-radius:var(--radius-control); background:var(--color-raised);
+}
+.progress::-webkit-progress-bar { background:var(--color-raised); border-radius:var(--radius-control); }
+.progress::-webkit-progress-value { background:var(--color-accent); border-radius:var(--radius-control); }
+.progress::-moz-progress-bar { background:var(--color-accent); border-radius:var(--radius-control); }
+.progressCount,.highlightHeader,.highlightLinks {
+ display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;
+}
+.progressCount { font-size:var(--font-size-meta); }
+.highlightHeader { flex-wrap:nowrap; align-items:start; }
+.highlightHeader .mediaIcon,.deliveredTasks svg { flex:none; }
+.highlightLinks { margin-block-start:var(--space-3); }
+.deliveredTasks {
+ display:grid; gap:var(--space-2); margin:var(--space-3) 0 0; padding:0; list-style:none;
+ color:var(--color-text-secondary); font-size:var(--font-size-meta);
+}
+.deliveredTasks li { display:flex; align-items:baseline; gap:var(--space-2); min-inline-size:0; overflow-wrap:anywhere; }
+.deliveredTasks svg { align-self:center; color:var(--color-success); }
+.recentTitle { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }

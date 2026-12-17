@@ -22,3 +22,6 @@
 .thumbRow > p { margin: 0; }
 .evidence { display: flex; justify-content: flex-end; margin-block-start: var(--space-3); }
 @media(max-width:600px) { .thumbRow { display: grid; } .evidence { justify-content: flex-start; } }
+
+.frame video { display:block; max-inline-size:100%; max-block-size:360px; }
+p.frame { margin:0; }

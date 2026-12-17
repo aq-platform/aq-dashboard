@@ -37,6 +37,7 @@ test.describe("desktop-1440", () => {
     const navigation = page.getByRole("navigation", { name: "Primary", exact: true });
     await navigation.getByRole("link", { name: "Results", exact: true }).click();
     await expect(navigation.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("tab", { name: "All attempts" }).click();
     const card = page.getByRole("article", { name: /^Result / }).first();
     await card.getByRole("button", { name: /^Comments 2/ }).click();
     const panel = card.getByRole("region", { name: "Result comments" });
@@ -68,6 +69,7 @@ test.describe("phone-390", () => {
     const navigation = page.getByRole("navigation", { name: "Primary (compact)", exact: true });
     await navigation.getByRole("link", { name: "Results", exact: true }).click();
     await expect(navigation.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("tab", { name: "All attempts" }).click();
     await page.getByRole("list", { name: "Results feed" }).getByRole("article").first().getByRole("button", { name: /^Comments 2/ }).click();
     const sheet = page.getByRole("region", { name: "Result comments" });
     await expect(sheet.getByRole("heading", { level: 2 })).toHaveText("Comments · 2");

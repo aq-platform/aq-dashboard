@@ -1,6 +1,7 @@
 import { webcrypto } from "node:crypto";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -13,6 +14,9 @@ import { fixtureArtifact, fixtureClip, fixtureClipLimits, fixtureMedia, fixtureM
 import { resultMediaPath } from "../../api/resultMediaClient";
 import type { MediaArtifact } from "../../api/adapters/resultMedia";
 import { resultMediaBinding } from "../../api/adapters/resultMedia";
+import { SessionProvider } from "../../app/session";
+import { MilestoneMedia } from "./MilestoneMedia";
+import { ResultMediaWindow } from "./ResultMedia";
 const server = setupServer(...handlersFor("default"));
 let created: string[], revoked: string[];
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -25,7 +29,7 @@ beforeEach(() => {
 afterEach(() => { server.resetHandlers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }); afterAll(() => server.close());
 const binding = fixtureMediaBinding(), base = resultMediaPath(binding);
 function binary(artifact = fixtureArtifact(), bytes = fixturePng()) { return new HttpResponse(Uint8Array.from(bytes).buffer, { headers: fixtureMediaHeaders(artifact) }); }
-function setup(items = [fixtureArtifact()], enabled = true) {
+function mockMedia(items = [fixtureArtifact()], enabled = true) {
   let listings = 0; const reads: string[] = [];
   server.use(
     http.get("/api/v1/results/:id/revisions/:revision/comments",()=>HttpResponse.json(feedbackEnvelope({items:[],next_cursor:null},binding.project_id))),
@@ -34,7 +38,10 @@ function setup(items = [fixtureArtifact()], enabled = true) {
     http.get(base, () => { listings++; return HttpResponse.json(fixtureMedia(items)); }),
     http.get(`${base}/:artifact/content`, ({ request, params }) => { const variant = new URL(request.url).searchParams.get("variant")!; reads.push(variant); const artifact = items.find(item => item.receipt.artifact_id === params.artifact)!; return new HttpResponse(Uint8Array.from(fixturePng(Number(params.artifact?.toString().slice(-1)) === 2 ? 99 : 40)).buffer, { headers: fixtureMediaHeaders(artifact, variant as "preview" | "render") }); }),
   );
-  return { ...renderApp("/results"), listings: () => listings, reads };
+  return { listings: () => listings, reads };
+}
+function setup(items = [fixtureArtifact()], enabled = true) {
+  return { ...mockMedia(items, enabled), ...renderApp("/results?tab=attempts") };
 }
 async function openImages() { await userEvent.click(await screen.findByRole("button", { name: "View supplemental images" })); return screen.findByRole("region", { name: "Human supplemental images" }); }
 test("media capability absence preserves useful metadata and makes no media request", async () => {
@@ -56,6 +63,64 @@ test("only selected preview reads initially; expansion is explicit and close rev
   const renderUrl = within(modal).getByRole("img").getAttribute("src")!;
   await userEvent.click(within(modal).getByRole("button", { name: "Close image" })); await waitFor(() => expect(revoked).toContain(renderUrl));
   expect(within(gallery).getByRole("img")).toBeVisible();
+});
+test("milestone media resolves a superseded revision and labels the verified image and video with the headline", async () => {
+  const image = fixtureArtifact();
+  const clip = fixtureClip();
+  const item = {
+    id: binding.task_id, kind: "milestone" as const, project_id: binding.project_id,
+    task_id: binding.task_id, headline: "See a delivery at a glance", summary: "Project status is easier to review.",
+    labels: [], delivered_at_ms: image.receipt.retained_at_ms, delivered_tasks: [],
+    media: [
+      { artifact_id: image.receipt.artifact_id, digest: image.receipt.input.digest, kind: "image" as const },
+      { artifact_id: clip.receipt.artifact_id, digest: clip.receipt.input.digest, kind: "video" as const },
+    ],
+  };
+  const media = mockMedia([image, clip]);
+  const exact = mediaResultDetail();
+  exact.assessment.artifacts = item.media.map(({ artifact_id, digest }) => ({ artifact_id, digest }));
+  const latest = mediaResultDetail({ ...resultRecord(), revision: "a".repeat(64) });
+  latest.revision.parent_results = [{ result_id: exact.result.id, revision: exact.revision.revision }];
+  server.use(
+    http.get("/api/v1/results", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      expect(params.get("task_id")).toBe(item.task_id);
+      expect(params.get("project_id")).toBe(item.project_id);
+      return HttpResponse.json(feedbackEnvelope({ items: [latest] }, item.project_id));
+    }),
+    http.get(`/api/v1/results/${exact.result.id}/revisions/${exact.revision.revision}`,
+      () => HttpResponse.json(feedbackEnvelope(exact, item.project_id))),
+    http.get(base, () => HttpResponse.json({ ...fixtureMedia([image, clip]), limits: fixtureClipLimits() })),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const component = render(<QueryClientProvider client={client}><SessionProvider>
+    <ResultMediaWindow keys={[item.id]}><MilestoneMedia item={item} /></ResultMediaWindow>
+  </SessionProvider></QueryClientProvider>);
+  try {
+    const view = await screen.findByRole("button", { name: `View media for ${item.headline}` });
+    view.focus();
+    await userEvent.keyboard("{Enter}");
+    const gallery = screen.getByRole("group", { name: `Media for ${item.headline}` });
+    await within(gallery).findByRole("img", { name: item.headline });
+    expect(media.reads).toEqual(["preview"]);
+    expect(gallery).toHaveFocus();
+    const expand = within(gallery).getByRole("button", { name: "Expand image" });
+    await userEvent.click(expand);
+    const modal = screen.getByRole("dialog", { name: `Expanded image: ${item.headline}` });
+    await within(modal).findByRole("img", { name: item.headline });
+    await userEvent.click(within(modal).getByRole("button", { name: "Close image" }));
+    await waitFor(() => expect(expand).toHaveFocus());
+    const selectVideo = within(gallery).getByRole("button", { name: "Video 2" });
+    selectVideo.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(selectVideo).toHaveAttribute("aria-pressed", "true");
+    expect(within(gallery).getByLabelText(item.headline)).toHaveAttribute("src",
+      `${base}/${clip.receipt.artifact_id}/content?variant=render`);
+    expect(within(gallery).getByLabelText(item.headline)).toHaveAttribute("controls");
+  } finally {
+    component.unmount();
+    client.clear();
+  }
 });
 test("selector change revokes previous image and refuses a late old artifact response", async () => {
   const first = fixtureArtifact(), second = fixtureArtifact(2, binding, fixturePng(99));
@@ -85,7 +150,7 @@ test.each([401, 403])("%s from render immediately removes all Blob URLs even wit
 test("scope change revokes the old report image before another scope can render", async () => {
   const app = setup(); const gallery = await openImages(); const image = await within(gallery).findByRole("img"); const url = image.getAttribute("src")!;
   server.use(http.get("/api/v1/results", () => HttpResponse.json(resultPage([],null,binding.project_id))));
-  await act(() => app.router.navigate(`/results?scope=project:${binding.project_id}`));
+  await act(() => app.router.navigate(`/results?tab=attempts&scope=project:${binding.project_id}`));
   await screen.findByText("No results in this scope and filter."); expect(screen.queryByRole("img")).toBeNull(); expect(revoked).toContain(url);
 });
 test("a browser decode failure revokes the verified URL rather than keeping a broken image", async () => {

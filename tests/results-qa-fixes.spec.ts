@@ -13,9 +13,9 @@ test.describe("desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("RA-06/RA-07: feed tabs are ARIA tabs with arrow keys and keep focus; filters keep focus", async ({ page }) => {
-    await page.goto("/results");
+    await page.goto("/results?tab=attempts");
     await expect(cards(page).first()).toBeVisible();
-    const tabs = page.getByRole("tab");
+    const tabs = page.getByRole("tablist", { name: "Result feed mode" }).getByRole("tab");
     await expect(tabs.nth(0)).toHaveAttribute("tabindex", "0");
     await expect(tabs.nth(1)).toHaveAttribute("tabindex", "-1");
     await expect(page.getByRole("tabpanel", { name: "Latest" })).toBeVisible();
@@ -34,7 +34,7 @@ test.describe("desktop", () => {
   });
 
   test("RA-04/RA-11/RA-12: cards name result and revision, clamp long summaries and offer no review dead end", async ({ page }) => {
-    await page.goto("/results");
+    await page.goto("/results?tab=attempts");
     const card = cards(page).first();
     await expect(card.getByText(/^Result [0-9a-f]{8}$/)).toHaveAttribute("title", /^[0-9a-f-]{36}$/);
     const revision = card.getByText(/^revision [0-9a-f]{7}$/).filter({ visible: true });
@@ -46,7 +46,7 @@ test.describe("desktop", () => {
   });
 
   test("RA-19: Custom… without dates is not an active filter", async ({ page }) => {
-    await page.goto("/results");
+    await page.goto("/results?tab=attempts");
     await expect(cards(page).first()).toBeVisible();
     await page.getByRole("combobox", { name: "Time range" }).selectOption({ label: "Custom…" });
     await page.getByRole("button", { name: "Apply filters" }).click();
@@ -60,7 +60,7 @@ test.describe("desktop", () => {
     await expect(page.getByText("This item does not exist or is not available to you.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
     await page.getByRole("link", { name: "Back to results" }).click();
-    await expect(page).toHaveURL(/\/results$/);
+    await expect(page).toHaveURL(/\/results\?tab=attempts$/);
     await expect(cards(page).first()).toBeVisible();
   });
 });
@@ -69,7 +69,7 @@ test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("RA-21: phone filter selects show their whole label", async ({ page }) => {
-    await page.goto("/results");
+    await page.goto("/results?tab=attempts");
     await expect(cards(page).first()).toBeVisible();
     const clipped = await page.locator("main select").evaluateAll((selects) => selects.map((s) => {
       const select = s as HTMLSelectElement, style = getComputedStyle(select);

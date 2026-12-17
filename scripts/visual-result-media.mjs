@@ -71,7 +71,7 @@ async function sourcePage(viewport, expiry = false) {
 async function capture(page, name) { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))); expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false); const path = join(output, name); await page.screenshot({ path }); captures.push(path); }
 try {
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }, { width: 320, height: 740 }]) {
-    const page = await sourcePage(viewport); await page.goto(new URL("/results", origin).href);
+    const page = await sourcePage(viewport); await page.goto(new URL("/results?tab=attempts", origin).href);
     await page.locator("[data-result-media]").first().scrollIntoViewIfNeeded();
     const gallery = page.getByRole("region", { name: "Human supplemental images" }); await expect(gallery.getByRole("img")).toBeVisible();
     await expect(page.getByRole("heading", { name: record.conclusion, exact: true })).toBeVisible();
@@ -84,7 +84,7 @@ try {
     if (viewport.width < 768) { const nav = page.getByRole("navigation", { name: "Primary (compact)", exact: true }); await nav.getByRole("link", { name: "Overview", exact: true }).click(); await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible(); await page.goBack(); await expect(page.getByRole("heading", { name: "Results", exact: true })).toBeVisible(); }
     await page.close();
   }
-  const expired = await sourcePage({ width: 390, height: 844 }, true); await expired.goto(new URL("/results", origin).href);
+  const expired = await sourcePage({ width: 390, height: 844 }, true); await expired.goto(new URL("/results?tab=attempts", origin).href);
   const gallery = expired.getByRole("region", { name: "Human supplemental images" }); await expect(gallery.getByRole("img")).toBeVisible();
   await expect(gallery.getByText("Image expired. Refresh images to inspect current retention.", { exact: true })).toBeVisible(); await expect(gallery.getByRole("img")).toHaveCount(0); await capture(expired, "390-source-expired.png");
   expect(errors).toEqual([]); expect(unexpected).toEqual([]);

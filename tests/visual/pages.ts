@@ -89,7 +89,16 @@ export const SURFACES: Surface[] = [
     },
   },
   {
-    id: "results", assets: ["10-results-desktop-v2.png", "13-results-mobile-v2.png"], path: "/results",
+    id: "results-feed", assets: ["10-results-desktop-v2.png", "13-results-mobile-v2.png"], path: "/results",
+    ready: async (page) => {
+      const feed = page.getByRole("tabpanel", { name: "Feed" });
+      await expect(feed.getByRole("region", { name: "Specs in progress" })).toBeVisible();
+      await expect(feed.getByText("Spec progress is unavailable.")).toBeVisible();
+      await expect(feed.getByText("Highlights are unavailable.")).toBeVisible();
+    },
+  },
+  {
+    id: "results", assets: ["10-results-desktop-v2.png", "13-results-mobile-v2.png"], path: "/results?tab=attempts",
     ready: async (page) => { await expect(page.getByRole("list", { name: "Results feed" }).getByRole("article").first()).toBeVisible(); },
   },
   {

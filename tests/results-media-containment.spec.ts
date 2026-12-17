@@ -24,7 +24,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("an empty media listing renders the neutral note", async ({ page }) => {
-      await page.goto("/results?scenario=results-media");
+      await page.goto("/results?tab=attempts&scenario=results-media");
       const card = cards(page).first();
       await expect(card).toBeVisible();
       await expect(card.getByText("No supplemental images are retained for this exact report.")).toBeVisible();
@@ -32,7 +32,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
 
     test("RR-01: a media listing contract failure stays in the card; the feed and shell keep working", async ({ page }) => {
       await driftMediaListing(page);
-      await page.goto("/results?scenario=results-media");
+      await page.goto("/results?tab=attempts&scenario=results-media");
       const card = cards(page).first();
       await expect(card.getByText("Supplemental images unavailable.")).toBeVisible();
       await expect(card.getByRole("button", { name: "Retry images" })).toBeVisible();
