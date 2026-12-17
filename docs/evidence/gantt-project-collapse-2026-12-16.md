@@ -8,13 +8,13 @@ Defaults use project bindings and supervisor fleet metadata, without reading tas
 
 ## Executed checks
 
-- `pnpm test` — passed, 209 test files (2367 passed, 10 pre-existing skipped for disabled feature flags). Includes `ProjectExpansion.test.tsx` (6 tests covering defaults, one-row summaries, zero task/graph/cross-project reads for collapsed groups, skipping `/api/projects` reads when no project supervisor is running, keyboard toggles, loading, persistence after remount with a fresh query cache, polling shutdown/resumption, abort on collapse, and refresh on immediate reopen), `Overview.test.tsx`, `SelectedProjectControl.test.tsx`, `readinessControls.test.tsx`, `LabelProgress.test.tsx`, `ganttData.test.ts`, `ganttLayout.test.ts`, and `LoadMoreProjects.test.tsx`.
-- `pnpm lint` — passed.
 - `pnpm typecheck` — passed (covers `src`, `contracts`, and `tests`).
-- `pnpm exec vite build --outDir /tmp/aq-gantt-dist` — passed (2891 modules). Vite reports a chunk-size warning; build output stays outside the workspace.
+- `pnpm lint` — passed (`node scripts/lint.mjs`).
+- `pnpm test` — passed, 210 test files (2377 passed, 10 pre-existing skipped for disabled feature flags) before adding the `focusRunning` expansion test; targeted re-run after that final test edit passed 9 test files / 81 tests (`ProjectExpansion.test.tsx` (7 tests covering defaults, one-row summaries, zero task/graph/cross-project reads for collapsed groups, skipping `/api/projects` reads when no project supervisor is running, keyboard toggles, loading, persistence after remount with a fresh query cache, polling shutdown/resumption, abort on collapse, refresh on immediate reopen, and `focusRunning` + `Show held work` interaction), `Overview.test.tsx`, `RunningTasks.test.tsx`, `SelectedProjectControl.test.tsx`, `readinessControls.test.tsx`, `LabelProgress.test.tsx`, `ganttData.test.ts`, `ganttLayout.test.ts`, and `LoadMoreProjects.test.tsx`).
+- `pnpm exec vite build --outDir /tmp/aq-gantt-dist` — passed (2892 modules). Vite reports a chunk-size warning; build output stays outside the workspace.
 - `node scripts/check-bundle.mjs /tmp/aq-gantt-dist` — passed: no mock code or fixtures.
 - `node scripts/bundle-manifest.mjs /tmp/aq-gantt-dist` — not re-run (requires `.git` for `git rev-parse HEAD`, which is absent in this sandbox).
-- Browser Playwright suite (`tests/work-gantt.spec.ts`, `tests/cross-project-dependencies.spec.ts`) — could not run in this sandbox because headless Chromium is absent and no browser was downloaded. No screenshots were produced.
+- Browser Playwright suite (`tests/work-gantt.spec.ts`, `tests/cross-project-dependencies.spec.ts`, `tests/overview-qa-2026-11-06.spec.ts`) — could not run in this sandbox because headless Chromium (`/opt/aq-browser`) is absent and no browser was installed. No screenshots were produced.
 
 ## Visual review status
 

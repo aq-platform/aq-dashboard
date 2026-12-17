@@ -193,14 +193,11 @@ async function captureGantt(page: Page, testInfo: TestInfo) {
   await overview.setViewportSize({ width: 1440, height: 900 });
   await overview.goto("/overview");
   const motion = overview.getByRole("region", { name: "Work in motion", exact: true });
-<<<<<<< HEAD
   const group = motion.locator(`[data-gantt-project="${project}"] button`);
   await expect(group).toBeVisible();
   if (await group.getAttribute("aria-expanded") === "false") await group.click();
-=======
   // Overview tracks show running work by default; the rest of the branching fixture is behind the toggle.
   await motion.getByRole("button", { name: /Show held work/ }).click();
->>>>>>> refs/remotes/central/main
   await expect(motion.locator("[data-gantt-dependency]")).toHaveCount(4);
   await motion.getByRole("button", { name: "Zoom out" }).click();
   await motion.getByRole("button", { name: "Zoom out" }).click();
@@ -425,7 +422,7 @@ for (const width of [1440, 390, 320]) {
 test("project groups default from supervisor state, persist toggles and stop collapsed reads", async ({ page }, testInfo) => {
   const projects = ["Fixture running", "Fixture stopped"].map((label, i) => ({
     id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, label,
-    tasks: fixtureTasks(`00000000-0000-0000-0000-0000006${i}`, 3, label),
+    tasks: fixtureTasks(`00000000-0000-0000-0000-0000006${i}`, 3, label).map((task, j) => j === 0 ? { ...task, state: "running" as const } : task),
   }));
   const fleet = JSON.parse(readFileSync("contracts/live/supervisors/list.example.json", "utf8"));
   const bindings = projects.map((project, i) => {

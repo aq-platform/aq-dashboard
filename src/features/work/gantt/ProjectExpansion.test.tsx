@@ -30,9 +30,9 @@ let hold: string | undefined;
 let release: (() => void) | undefined;
 let aborted = false;
 const taskReads = (project: string) => vi.mocked(apiGet).mock.calls.filter(([path]) => path.includes(`/projects/${project}/`));
-function show() {
+function show(focusRunning = false) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter><DependencyGantt /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter><DependencyGantt focusRunning={focusRunning} /></MemoryRouter></QueryClientProvider>);
 }
 const toggle = (name: string, expanded: boolean) => screen.getByRole("button", { name: `${expanded ? "Collapse" : "Expand"} ${name}` });
 const task = (name: string) => screen.queryByRole("link", { name: new RegExp(`${name} task`) });
@@ -160,4 +160,16 @@ test("skips project binding reads when no project supervisor is running", async 
     expect(taskReads(project.id)).toHaveLength(0);
   }
   expect(vi.mocked(apiGet).mock.calls.filter(([path]) => path.startsWith("/api/projects"))).toHaveLength(0);
+});
+
+test("focusRunning keeps collapsed summaries name-only and gates held work behind Show held work", async () => {
+  const user = userEvent.setup();
+  show(true);
+  await screen.findByRole("button", { name: "Show held work (1)" });
+  expect(within(toggle("Running", true).parentElement!).getByRole("note")).toHaveTextContent("No running tasks");
+  expect(task("Running")).not.toBeInTheDocument();
+  expect(within(toggle("Stopped", false).parentElement!).queryByRole("note")).not.toBeInTheDocument();
+  expect(taskReads(projects[1]!.id)).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Show held work (1)" }));
+  await screen.findByRole("link", { name: /Running task/ });
 });

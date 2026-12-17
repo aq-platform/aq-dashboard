@@ -6,7 +6,7 @@ import { ActionButton } from "../../../components/layout/Workspace";
 import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
-import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
+import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject, type GanttSnapshot } from "./ganttData";
 import { workStateFilter } from "../labels";
 import { taskSearch } from "../taskSearch";
 import { layoutGantt, type PositionedTask } from "./ganttLayout";
@@ -115,13 +115,8 @@ function AllProjectTracks({ compact, selected, search, focused, runningProjects,
   return <>
     <RetainedNotice query={projects} showOffline={false} />
     {remaining > 0 && <p className={styles.message}>Showing {loaded.length} of {ordered.length} projects. Scroll to the end of the tracks to load more.</p>}
-<<<<<<< HEAD
     <ProjectTracks projects={loaded} grouped defaultExpanded={running} moreProjects={remaining > 0 ? { remaining, load: loadMore } : undefined}
-      {...{ compact, selected, search, focused, showOffline }} />
-=======
-    <ProjectTracks projects={loaded} grouped moreProjects={remaining > 0 ? { remaining, load: loadMore } : undefined}
       {...{ compact, selected, search, focused, showOffline, focusRunning }} />
->>>>>>> refs/remotes/central/main
   </>;
 }
 
@@ -172,11 +167,7 @@ function emptyTracks(status: TrackStatus, filter: string, runningFocus: boolean)
 
 type TracksProps = {
   projects: GanttProject[]; grouped?: boolean; selected?: string; compact: boolean; search: string; focused: boolean; showOffline: boolean;
-<<<<<<< HEAD
-  moreProjects?: MoreProjects; defaultExpanded?: ReadonlySet<string>;
-=======
-  moreProjects?: MoreProjects; focusRunning?: boolean;
->>>>>>> refs/remotes/central/main
+  moreProjects?: MoreProjects; defaultExpanded?: ReadonlySet<string>; focusRunning?: boolean;
 };
 
 function ProjectTracks(props: TracksProps) {
@@ -209,17 +200,11 @@ function fullViewLink(props: TracksProps) {
   return <Link className={styles.openGantt} to={{ pathname: "/work", search: projectGanttSearch(project) }}>Open Gantt →</Link>;
 }
 
-<<<<<<< HEAD
 function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: MoreTasks; footer: ReactNode; expansion: ReturnType<typeof useProjectExpansion> }) {
-  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer, expansion } = props;
-  const { available, pending } = status;
-=======
-function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: MoreTasks; footer: ReactNode }) {
-  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer, focusRunning = false } = props;
+  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer, expansion, focusRunning = false } = props;
   const [showHeld, setShowHeld] = useState(false);
-  const { pending } = status;
+  const { available, pending } = status;
   const runningFocus = focusRunning && !showHeld;
->>>>>>> refs/remotes/central/main
   const fullView = fullViewLink(props);
   const selectedProject = grouped && new URLSearchParams(search).get("taskProject");
   const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
@@ -227,22 +212,18 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const filter = (q || label || "").toLowerCase();
   // Polls re-render the tracks; unchanged snapshots keep the same layout and link targets, so the
   // canvas's memoized rows do not re-render.
-<<<<<<< HEAD
   const snapshots = useSameItems(available);
+  const held = useMemo(() => focusRunning
+    ? snapshots.reduce((n, s) => n + s.tasks.filter(task => task.status !== "running").length, 0) : 0, [snapshots, focusRunning]);
   const projectRows = useSameItems(grouped ? props.projects.map(project => ({
     project, expanded: expansion.expanded(project.id),
     note: status.waiting.some(item => item.id === project.id) ? "Loading tasks…"
       : status.missing.some(item => item.id === project.id) ? "Tracks unavailable" : undefined,
   })) : [], (a, b) => a.project.id === b.project.id && a.project.label === b.project.label
     && a.expanded === b.expanded && a.note === b.note);
-  const layout = useMemo(() => layoutGantt(snapshots, grouped, filter, grouped ? projectRows : undefined), [snapshots, grouped, filter, projectRows]);
-=======
-  const snapshots = useSameSnapshots(status.available);
-  const held = useMemo(() => focusRunning
-    ? snapshots.reduce((n, s) => n + s.tasks.filter(task => task.status !== "running").length, 0) : 0, [snapshots, focusRunning]);
   const layout = useMemo(() => layoutGantt(runningFocus ? runningOnly(snapshots) : snapshots, grouped, filter,
-    runningFocus ? "running" : focusRunning ? "overview" : "work"), [snapshots, grouped, filter, focusRunning, runningFocus]);
->>>>>>> refs/remotes/central/main
+    runningFocus ? "running" : focusRunning ? "overview" : "work", grouped ? projectRows : undefined),
+  [snapshots, grouped, filter, focusRunning, runningFocus, projectRows]);
   const keepAllProjects = grouped && !compact;
   const linkTo = useCallback((task: PositionedTask) => ganttTaskTarget(task.project, task.id, search, keepAllProjects), [search, keepAllProjects]);
   const direct = layout.tasks.filter(task => task.searchMatch).length;
@@ -260,13 +241,8 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
     <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
     {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
-<<<<<<< HEAD
       linkTo={linkTo} toggleProject={grouped ? expansion.toggle : undefined} moreTasks={moreTasks} footer={footer} />
-      : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
-=======
-      linkTo={linkTo} moreTasks={moreTasks} footer={footer} />
       : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter, runningFocus)}</p>}{footer}</>}
->>>>>>> refs/remotes/central/main
     {!showCanvas && fullView}
   </>;
 }
