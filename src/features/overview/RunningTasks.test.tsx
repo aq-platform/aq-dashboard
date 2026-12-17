@@ -1,17 +1,24 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { MemoryRouter } from "react-router";
 import { setupServer } from "msw/node";
+import type { Bootstrap } from "../../api/wire/proposed";
 import type { SwarmView } from "../../api/adapters/swarm";
-import { handlersFor } from "../../mocks/handlers";
+import { envelope, handlersFor } from "../../mocks/handlers";
+import { SERVER_TIME } from "../../mocks/inspectionData";
+import { scenario } from "../../mocks/scenarios";
 import { SWARM_MOCKUP } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
+import { AgentSlotCard, SwarmTime } from "../agents/swarm/AgentSlotCard";
 import { runningOnly } from "../work/gantt/DependencyGantt";
 import type { GanttSnapshot } from "../work/gantt/ganttData";
 import { runningTasks } from "./RunningTasks";
 
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => { server.resetHandlers(); localStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); server.resetHandlers(); localStorage.clear(); });
 afterAll(() => server.close());
 
 type Agent = SwarmView["machines"][number]["nodes"][number]["agents"][number];
@@ -55,22 +62,104 @@ test("the gantt focus keeps running tasks and the edges between them", () => {
   expect(focused[1]!.tasks).toEqual([]);
 });
 
-test("Work in motion lists running tasks above the tracks, not waiting work", async () => {
+test("Work in motion renders running tasks as slot-style cards without node info above the tracks", async () => {
   renderApp("/overview");
   const list = await screen.findByRole("list", { name: "Running tasks" });
   const rows = within(list).getAllByRole("listitem");
   expect(rows).toHaveLength(SWARM_MOCKUP.machines.flatMap(m => m.nodes.flatMap(n => n.agents)).length);
   const first = SWARM_MOCKUP.machines[0]!.nodes[0]!.agents[0]!;
   const row = rows.find(r => r.textContent?.includes(first.task!.title))!;
-  expect(within(row).getByRole("link", { name: first.task!.title })).toHaveAttribute("href", expect.stringContaining(`/work/${first.task!.id}`));
-  expect(row).toHaveTextContent(first.project.label);
-  expect(row).toHaveTextContent("running 12m");
-  expect(row).toHaveTextContent("activity not reported");
-  expect(row).toHaveTextContent("local-1");
+  const link = within(row).getByRole("link", { name: new RegExp(first.task!.title) });
+  expect(link).toHaveAttribute("href", expect.stringContaining(`/work/${first.task!.id}`));
+  expect(link).toHaveAttribute("data-kind", "agent");
+  expect(link).toHaveAttribute("data-level", "standard");
+  expect(link).toHaveAttribute("data-phase", "running");
+  expect(link).toHaveAttribute("data-provider", first.provider);
+  expect(link.querySelector('[data-part="title"]')).toHaveTextContent(first.task!.title);
+  expect(link.querySelector("[data-clock]")).toHaveAttribute("data-clock", "12:00");
+  expect(link).toHaveTextContent(first.model!);
+  expect(row).not.toHaveTextContent("local-1");
+  expect(row).not.toHaveTextContent("desktop");
+  expect(row).not.toHaveTextContent(/Slot \d+|No slot/);
   expect(list).not.toHaveTextContent("Fix flaky host-cancel test");
   // The list sits above the dependency tracks.
   const tracks = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
   expect(list.compareDocumentPosition(tracks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("Overview running task cards tick their elapsed timer live each second", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  renderApp("/overview");
+  const list = await screen.findByRole("list", { name: "Running tasks" });
+  const first = SWARM_MOCKUP.machines[0]!.nodes[0]!.agents[0]!;
+  const card = within(list).getByRole("link", { name: new RegExp(first.task!.title) });
+  const clock = () => card.querySelector("[data-clock]")!.getAttribute("data-clock");
+  expect(clock()).toBe("12:00");
+  act(() => { vi.advanceTimersByTime(5_000); });
+  expect(clock()).toBe("12:05");
+});
+
+test("shared AgentSlotCard hides slot/node info when showNodeInfo is false while keeping card styling and timer", () => {
+  const startedAt = new Date(Date.parse(SERVER_TIME) - 63_000).toISOString();
+  const card = {
+    title: "Write an architecture overview",
+    who: "writer · Complex, low",
+    what: "claude-opus-5-5 · low effort",
+    phase: "finishing" as const,
+    startedAt,
+    level: "complex" as const,
+  };
+  const { rerender } = render(
+    <MemoryRouter>
+      <SwarmTime.Provider value={SERVER_TIME}>
+        <AgentSlotCard agent={card} provider="anthropic" slot={2} over={false} showNodeInfo asButton />
+      </SwarmTime.Provider>
+    </MemoryRouter>,
+  );
+  const treeButton = screen.getByRole("button");
+  expect(treeButton).toHaveTextContent("Slot 2");
+  expect(treeButton).toHaveTextContent("Finishing");
+  expect(treeButton.querySelector("[data-clock]")).toHaveAttribute("data-clock", "1:03");
+
+  rerender(
+    <MemoryRouter>
+      <SwarmTime.Provider value={SERVER_TIME}>
+        <AgentSlotCard agent={card} provider="anthropic" slot={2} over showNodeInfo={false} to="/work/t1" />
+      </SwarmTime.Provider>
+    </MemoryRouter>,
+  );
+  const overviewLink = screen.getByRole("link");
+  expect(overviewLink).toHaveAttribute("href", "/work/t1");
+  expect(overviewLink).toHaveAttribute("data-kind", "agent");
+  expect(overviewLink).toHaveAttribute("data-level", "complex");
+  expect(overviewLink).toHaveAttribute("data-phase", "finishing");
+  expect(overviewLink).toHaveAttribute("data-provider", "anthropic");
+  expect(overviewLink).not.toHaveAttribute("data-over");
+  expect(overviewLink).toHaveTextContent("Write an architecture overview");
+  expect(overviewLink).toHaveTextContent("writer · Complex, low");
+  expect(overviewLink).toHaveTextContent("Finishing");
+  expect(overviewLink).toHaveTextContent("claude-opus-5-5 · low effort");
+  expect(overviewLink).not.toHaveTextContent(/Slot 2|No slot/);
+  expect(overviewLink.querySelector("[data-clock]")).toHaveAttribute("data-clock", "1:03");
+});
+
+test("Overview running task cards render without a link when tasks.read is disabled and use a responsive grid", async () => {
+  const base = scenario("default").bootstrap;
+  const bootstrap: Bootstrap = {
+    ...base,
+    capabilities: base.capabilities.map(c => (c.name === "tasks.read" ? { ...c, enabled: false, reason: "Hidden" } : c)),
+  };
+  server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json(envelope(bootstrap))));
+  renderApp("/overview");
+  const list = await screen.findByRole("list", { name: "Running tasks" });
+  const first = SWARM_MOCKUP.machines[0]!.nodes[0]!.agents[0]!;
+  const card = within(list).getByText(first.task!.title).closest("[data-kind='agent']")!;
+  expect(card.tagName).toBe("DIV");
+  expect(within(list).queryByRole("link")).toBeNull();
+  expect(card.querySelector("[data-clock]")).toHaveAttribute("data-clock", "12:00");
+  expect(card).not.toHaveTextContent(/local-1|Slot \d+|No slot/);
+  const css = readFileSync("src/features/overview/Overview.module.css", "utf8");
+  expect(css).toMatch(/\.runningGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(264px,\s*100%\),\s*1fr\)\)/);
 });
 
 test("Work in motion says when nothing is running", async () => {

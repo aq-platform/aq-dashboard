@@ -1,4 +1,4 @@
-import { holdPriority, type AgentView, type HoldReasonView, type MachineView, type NodeView, type SwarmView } from "../../../api/adapters/swarm";
+import { agentClassLabel, holdPriority, type AgentView, type HoldReasonView, type MachineView, type NodeView, type SwarmView } from "../../../api/adapters/swarm";
 
 /**
  * What a slot is doing.
@@ -302,4 +302,50 @@ export function taskLabel(a: AgentView): string {
 export function levelLabel(a: AgentView): string | null {
   if (a.manual?.spec.profile_name) return a.manual.spec.profile_name;
   return a.routingProfile?.displayName ?? a.ranWith?.level ?? (a.routingProfile === undefined ? a.intelligenceClass : null);
+}
+
+/** The tag on a row that has no slot of its node. */
+export const NO_SLOT = "No slot";
+
+/** What an agent card shows, sized to be read: the task, who runs it, on what, in which phase and since when. */
+export type AgentCard = {
+  title: string;
+  who: string;
+  what: string;
+  phase: "starting" | "running" | "finishing" | "stopped";
+  startedAt: string | null;
+  level: Level | null;
+};
+
+function manualTitle(agent: AgentView) {
+  if (!agent.manual) return;
+  const names: Partial<Record<typeof agent.manual.status, string>> = { running: "Ready", pending: "Pending", preparing: "Starting" };
+  const label = names[agent.manual.status] ?? agent.manual.status;
+  return `${label} · ${agent.project.label}`;
+}
+
+function cardLevel(agent: AgentView) {
+  return agent.routingProfile?.displayName ?? agent.manual?.spec.profile_name ?? agent.ranWith?.level
+    ?? (agent.routingProfile === undefined ? agent.intelligenceClass : null);
+}
+
+/** The facts on an agent card: title first, then role and level, then model and effort. */
+export function agentCard(a: AgentView): AgentCard {
+  const phase = agentState(a), lines = agentLines(a);
+  const manual = manualTitle(a);
+  const level = cardLevel(a);
+  return {
+    title: manual || taskLabel(a),
+    who: [a.ranWith?.role, level].filter(Boolean).join(" · ") || agentClassLabel(a),
+    what: lines.what,
+    phase,
+    startedAt: a.startedAt,
+    level: levelKey(a),
+  };
+}
+
+export function agentCardState(agent: AgentView, phase: AgentCard["phase"]): MachineView["state"] | null {
+  if (!agent.manual) return phase === "starting" || phase === "finishing" ? "booting" : null;
+  if (agent.manual.status === "running") return "online";
+  return ["stopped", "failed"].includes(agent.manual.status) ? "stopped" : "booting";
 }

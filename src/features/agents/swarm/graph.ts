@@ -1,16 +1,16 @@
 import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
-import { agentClassLabel, type AgentView, type MachineView, type NodeView, type SwarmView } from "../../../api/adapters/swarm";
+import type { MachineView, NodeView, SwarmView } from "../../../api/adapters/swarm";
 import { formatAge } from "../../../components/time/relative";
-import { SLOT_LABEL, agentLines, agentState, busyOf, busyOnWorkers, heldCount, machineHold, levelKey, machineSlots, nodeBusy, nodeSlots, nodeStanding, overSlots, shownMachineState, slotCapacity, slotColumns, taskLabel, type Level, type NodeSlot } from "./slots";
+import { NO_SLOT, SLOT_LABEL, agentCard, agentCardState, busyOf, busyOnWorkers, heldCount, machineHold, machineSlots, nodeBusy, nodeSlots, nodeStanding, overSlots, shownMachineState, slotCapacity, slotColumns, type AgentCard, type NodeSlot } from "./slots";
+
+export { NO_SLOT, agentCard, type AgentCard };
 
 export type Selection =
   | { kind: "server" } | { kind: "machine"; machineId: string } | { kind: "node"; nodeId: string }
   | { kind: "agent"; sessionId: string } | { kind: "free"; nodeId: string; index: number } | { kind: "held"; nodeId: string; index: number }
   | { kind: "waiting" } | { kind: "waitingAgent"; taskId: string };
 export type CardKind = "server" | "machine" | "node" | "agent" | "free" | "held" | "waiting" | "waitingAgent";
-/** What an agent card shows, sized to be read: the task, who runs it, on what, in which phase and since when. */
-export type AgentCard = { title: string; who: string; what: string; phase: "starting" | "running" | "finishing" | "stopped"; startedAt: string | null; level: Level | null };
 interface CardFields {
   kind: CardKind; selection: Selection; label: string; sub: string | null; reason: string | null;
   state: MachineView["state"] | null; machineKind: "local" | "cloud" | "unknown" | null;
@@ -90,8 +90,6 @@ function machineSub(m: MachineView, now: string): string {
 const STANDING_TEXT = { holding: "holding", draining: "draining", stopped: "stopped", offline: "offline", booting: "booting", revoked: "revoked", unknown: "state unknown" } as const;
 const STANDING_STATE = { holding: "holding", draining: "holding", stopped: "stopped", offline: "offline", booting: "booting", revoked: "offline", unknown: "unknown" } as const;
 
-/** The tag on a row that has no slot of its node. */
-export const NO_SLOT = "No slot";
 /** What a worker node says under its name: what it is doing instead of taking work, or "3 of 8 slots busy". */
 export function nodeLine(m: MachineView, w: NodeView, now: string): string {
   const why = nodeStanding(m, w), seen = w.lastSeenAt ?? m.lastSeenAt;
@@ -104,36 +102,10 @@ export function overText(m: MachineView, w: NodeView): string {
   return `more agents than slots: ${nodeBusy(m, w)} on ${slotCapacity(w)}`;
 }
 
-function manualTitle(agent: AgentView) {
-  if (!agent.manual) return;
-  const names: Partial<Record<typeof agent.manual.status, string>> = { running: "Ready", pending: "Pending", preparing: "Starting" };
-  const label = names[agent.manual.status] ?? agent.manual.status;
-  return `${label} · ${agent.project.label}`;
-}
-function cardLevel(agent: AgentView) {
-  return agent.routingProfile?.displayName ?? agent.manual?.spec.profile_name ?? agent.ranWith?.level
-    ?? (agent.routingProfile === undefined ? agent.intelligenceClass : null);
-}
-/** The facts on an agent card: title first, then role and level, then model and effort. */
-export function agentCard(a: AgentView): AgentCard {
-  const phase = agentState(a), lines = agentLines(a);
-  const manual = manualTitle(a);
-  const level = cardLevel(a);
-  return {
-    title: manual || taskLabel(a), who: [a.ranWith?.role, level].filter(Boolean).join(" · ") || agentClassLabel(a), what: lines.what,
-    phase, startedAt: a.startedAt, level: levelKey(a),
-  };
-}
-
 type GraphOptions = { host: string; ready: number | null; now: string; stale?: boolean };
 type Graph = { nodes: Node<SwarmCardData>[]; edges: Edge[] };
 function link(graph: Graph, source: string, target: string, extra: Partial<Edge> = {}) {
   graph.edges.push({ id: `${source}->${target}`, source, target, ...extra });
-}
-function agentCardState(agent: AgentView, phase: AgentCard["phase"]): MachineView["state"] | null {
-  if (!agent.manual) return phase === "starting" || phase === "finishing" ? "booting" : null;
-  if (agent.manual.status === "running") return "online";
-  return ["stopped", "failed"].includes(agent.manual.status) ? "stopped" : "booting";
 }
 function agentSlotCard(slot: Extract<NodeSlot, { kind: "agent" }>, place: string | null) {
   const a = slot.agent, card = agentCard(a);
