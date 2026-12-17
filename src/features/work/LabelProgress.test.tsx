@@ -14,7 +14,7 @@ import { renderApp } from "../../test/renderApp";
 
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => { server.resetHandlers(); server.events.removeAllListeners(); });
+afterEach(() => { server.resetHandlers(); server.events.removeAllListeners(); localStorage.clear(); });
 afterAll(() => server.close());
 
 const project = task.project;
@@ -296,6 +296,9 @@ test.each([
   const totals = captureReads("/api/human/work/label-progress");
   const scopeValue = scopeName === "project" ? `project:${project.id}` : "all";
   const { router } = renderApp(`/work?scope=${scopeValue}&view=${view}&state=active`);
+  if (scopeName === "all" && view === "gantt") {
+    await userEvent.click(await screen.findByRole("button", { name: "Expand Contract fixture" }));
+  }
   const input = await screen.findByRole("searchbox", { name: "Search tasks" });
   for (const term of ["Alpha", "group:alpha", "label:group:alpha"]) {
     await userEvent.clear(input);

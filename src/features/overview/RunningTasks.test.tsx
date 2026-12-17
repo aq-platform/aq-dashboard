@@ -11,7 +11,7 @@ import { runningTasks } from "./RunningTasks";
 
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => server.resetHandlers());
+afterEach(() => { server.resetHandlers(); localStorage.clear(); });
 afterAll(() => server.close());
 
 type Agent = SwarmView["machines"][number]["nodes"][number]["agents"][number];
@@ -84,6 +84,7 @@ test("Work in motion says when nothing is running", async () => {
 test("the gantt shows running work by default and held work behind a toggle", async () => {
   renderApp("/overview");
   const tracks = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
+  await userEvent.click(within(tracks).getByRole("button", { name: "Expand Contract fixture" }));
   await within(tracks).findByRole("link", { name: /Replay reconciliation/ });
   expect(within(tracks).queryByRole("link", { name: /Approve recovery plan/ })).toBeNull();
   const toggle = screen.getByRole("button", { name: /Show held work \(\d+\)/ });
