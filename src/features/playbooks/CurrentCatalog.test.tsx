@@ -13,8 +13,8 @@ import { renderApp } from "../../test/renderApp";
 vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: false }));
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" })); afterEach(() => { server.resetHandlers(); vi.restoreAllMocks(); }); afterAll(() => server.close());
-function capability(enabled = true) { server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [...bootstrap.data.capabilities.filter(cap => !["playbooks.inspect", "playbooks.catalog.read", "playbooks.loaded-definitions.read"].includes(cap.name)), { name: "playbooks.inspect", version: "1", enabled: true }, { name: "playbooks.catalog.read", version: "1", enabled, reason: "Current namespace catalog is unavailable" }, { name: "playbooks.loaded-definitions.read", version: "1", enabled: true }] } }))); }
-function definitions() { capability(); server.use(http.get("/api/playbooks/inspection/catalog/definitions", () => HttpResponse.json(definitionCatalog()))); }
+function capability(enabled = true, graph = false) { server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [...bootstrap.data.capabilities.filter(cap => !["playbooks.definition-graph.read", "playbooks.inspect", "playbooks.catalog.read", "playbooks.loaded-definitions.read"].includes(cap.name)), { name: "playbooks.definition-graph.read", version: "1", enabled: graph }, { name: "playbooks.inspect", version: "1", enabled: true }, { name: "playbooks.catalog.read", version: "1", enabled, reason: "Current namespace catalog is unavailable" }, { name: "playbooks.loaded-definitions.read", version: "1", enabled: true }] } }))); }
+function definitions(graph = false) { capability(true, graph); server.use(http.get("/api/playbooks/inspection/catalog/definitions", () => HttpResponse.json(definitionCatalog()))); }
 test("direct current Definitions reads neither runs, admissions nor historical startup metadata", async () => {
   definitions(); let unrelated = 0;
   server.use(http.get("/api/playbooks/inspection/runs", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/admissions", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/loaded-definitions", () => { unrelated++; return HttpResponse.json({}); }));
@@ -24,6 +24,20 @@ test("direct current Definitions reads neither runs, admissions nor historical s
   await screen.findByRole("navigation", { name: "Primary" });
   await screen.findByRole("heading", { level: 1, name: "Playbooks" });
   await screen.findByRole("list", { name: "Current playbook definitions" }); expect(unrelated).toBe(0); expect(screen.queryByText(/Runtime startup configuration/)).toBeNull();
+});
+test.each(["all", "project"])("workflow reads use the selected %s scope, never an implicit namespace filter", async scope => {
+  definitions(true);
+  const { namespace, items } = definitionCatalog();
+  const filters: (string | null)[] = [];
+  server.use(http.get("/api/playbooks/inspection/definitions/:artifact/graph", ({ request }) => {
+    filters.push(new URL(request.url).searchParams.get("project_id"));
+    return HttpResponse.json({ api_version: "playbooks-definition-graph-1", namespace, artifact: items[0]!.key, graph: null });
+  }));
+  renderApp(scope === "project" ? `/playbooks?scope=project:${namespace.project_id}` : "/playbooks");
+  const list = await screen.findByRole("list", { name: "Current playbook definitions" });
+  await userEvent.click(within(list).getByRole("button", { name: /^Contract fixture/ }));
+  await waitFor(() => expect(filters.length).toBeGreaterThan(0));
+  expect(new Set(filters)).toEqual(new Set([scope === "project" ? namespace.project_id : null]));
 });
 test("selection makes an exact stamped read, shows immutable pins, and restores roster focus", async () => {
   capability(); const requests: URLSearchParams[] = [];
