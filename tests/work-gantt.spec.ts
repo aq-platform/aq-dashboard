@@ -187,8 +187,8 @@ async function checkBarGeometry({ running, approval, implementation, join }: Ret
   return { firstColumn, joinStart, unit };
 }
 
-async function captureGantt(page: Page, testInfo: TestInfo) {
-  await page.screenshot({ animations: "disabled", path: testInfo.outputPath("gantt-branching-desktop.png") });
+async function checkOverviewBranch(page: Page, testInfo: TestInfo) {
+  if (process.env.GANTT_EVIDENCE) await page.screenshot({ animations: "disabled", path: testInfo.outputPath("gantt-branching-desktop.png") });
   const overview = await page.context().newPage();
   await overview.setViewportSize({ width: 1440, height: 900 });
   await overview.goto("/overview");
@@ -196,13 +196,20 @@ async function captureGantt(page: Page, testInfo: TestInfo) {
   const group = motion.locator(`[data-gantt-project="${project}"] button`);
   await expect(group).toBeVisible();
   if (await group.getAttribute("aria-expanded") === "false") await group.click();
-  // Overview tracks show running work by default; the rest of the branching fixture is behind the toggle.
-  await motion.getByRole("button", { name: /Show held work/ }).click();
+  // Both branches and the shared downstream task belong in the default view.
+  await expect(motion.getByRole("link", { name: /Validate crash recovery/ })).toHaveCount(1);
   await expect(motion.locator("[data-gantt-dependency]")).toHaveCount(4);
-  await motion.getByRole("button", { name: "Zoom out" }).click();
-  await motion.getByRole("button", { name: "Zoom out" }).click();
-  await motion.evaluate(el => el.scrollIntoView({ block: "center" }));
-  await overview.screenshot({ animations: "disabled", path: testInfo.outputPath("gantt-branching-overview.png") });
+  await expect(motion.getByRole("button", { name: /Show other work/ })).toHaveCount(0);
+  if (process.env.GANTT_EVIDENCE) {
+    await motion.getByRole("button", { name: "Zoom out" }).click();
+    await motion.getByRole("button", { name: "Zoom out" }).click();
+    for (const width of [1440, 390, 320]) {
+      await overview.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await motion.getByRole("region", { name: chartName }).evaluate(el => el.scrollIntoView({ block: "center" }));
+      expect(await overview.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await overview.screenshot({ animations: "disabled", path: testInfo.outputPath(`gantt-branching-overview-${width}.png`) });
+    }
+  }
   await overview.close();
 }
 
@@ -235,7 +242,7 @@ test("story points set bar lengths and a shared dependent waits for the latest f
   await running.locator("[data-gantt-label]").hover();
   await expect(connector(0)).toHaveAttribute("data-highlight", "true");
   await expect(connector(1)).toHaveAttribute("data-highlight", "true");
-  if (process.env.GANTT_EVIDENCE) await captureGantt(page, testInfo);
+  await checkOverviewBranch(page, testInfo);
   await bar(running).click();
   await expect(page.getByRole("heading", { name: "Fixture: Replay reconciliation", exact: true })).toBeVisible();
 
