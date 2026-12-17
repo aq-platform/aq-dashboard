@@ -193,9 +193,14 @@ async function captureGantt(page: Page, testInfo: TestInfo) {
   await overview.setViewportSize({ width: 1440, height: 900 });
   await overview.goto("/overview");
   const motion = overview.getByRole("region", { name: "Work in motion", exact: true });
+<<<<<<< HEAD
   const group = motion.locator(`[data-gantt-project="${project}"] button`);
   await expect(group).toBeVisible();
   if (await group.getAttribute("aria-expanded") === "false") await group.click();
+=======
+  // Overview tracks show running work by default; the rest of the branching fixture is behind the toggle.
+  await motion.getByRole("button", { name: /Show held work/ }).click();
+>>>>>>> refs/remotes/central/main
   await expect(motion.locator("[data-gantt-dependency]")).toHaveCount(4);
   await motion.getByRole("button", { name: "Zoom out" }).click();
   await motion.getByRole("button", { name: "Zoom out" }).click();

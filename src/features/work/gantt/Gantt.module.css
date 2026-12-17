@@ -232,7 +232,13 @@
 .task[data-status=ready] .bar { background:var(--color-status-ready); border-inline-start:3px solid var(--color-text); }
 .task[data-status=completed] .bar { background:color-mix(in srgb, var(--color-success) 55%, var(--color-panel)); }
 
+<<<<<<< HEAD
 .groupToggle { display: flex; align-items: center; gap: var(--space-1); border-block: 0; border-inline-start: 0; text-align: start; cursor: pointer; }
 .groupToggle span { overflow: hidden; text-overflow: ellipsis; }
 .groupToggle svg { flex: none; }
 .groupToggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+=======
+/* Overview: the toggle that brings held, waiting and queued tasks back into the tracks. */
+.heldToggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.heldToggle .message { margin: 0; }
+>>>>>>> refs/remotes/central/main

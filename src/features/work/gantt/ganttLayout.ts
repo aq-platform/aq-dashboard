@@ -94,9 +94,9 @@ function connectedMatches(graph: TrackGraph, search: string) {
   return matches;
 }
 
-function emptyNote(project: GanttSnapshot, search: string) {
+function emptyNote(project: GanttSnapshot, search: string, shown: string) {
   const scope = project.continuation ? ` in the first ${project.read} tasks read` : "";
-  return search ? `No matching tasks${scope}` : `No unfinished tasks${scope}`;
+  return search ? `No matching tasks${scope}` : `No ${shown} tasks${scope}`;
 }
 
 class Timeline {
@@ -108,13 +108,22 @@ class Timeline {
   totalPoints = 1;
   unresolved = false;
 
+<<<<<<< HEAD
   append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>, group?: ProjectTrackState) {
+=======
+  append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>, shown: string) {
+>>>>>>> refs/remotes/central/main
     const more = Boolean(project.continuation);
     // Supplied project controls stay visible even when a search has no matches.
     if (!group && !matches.length && (search || !grouped) && !more) return;
     if (grouped) {
+<<<<<<< HEAD
       const note = group?.expanded === false ? undefined : group?.note ?? (matches.length ? undefined : emptyNote(project, search));
       this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note, expanded: group?.expanded });
+=======
+      const note = matches.length ? undefined : emptyNote(project, search, shown);
+      this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note });
+>>>>>>> refs/remotes/central/main
     }
     for (const item of matches) {
       const length = span(item), start = starts.get(item.key) ?? 0;
@@ -133,7 +142,12 @@ class Timeline {
   }
 }
 
+<<<<<<< HEAD
 export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string, projectRows?: ProjectTrackState[]) {
+=======
+/** Expanded Overview prioritizes running rows. Work keeps its readiness order. */
+export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string, view: "work" | "running" | "overview" = "work") {
+>>>>>>> refs/remotes/central/main
   const timeline = new Timeline();
   const graph = trackGraph(projects);
   const { starts, queue, visited } = schedule(graph);
@@ -149,6 +163,7 @@ export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search:
     const task = graph.byId.get(id)!;
     if (matches.has(id)) rows.get(task.project)!.push(task);
   }
+<<<<<<< HEAD
   const displayed = projectRows ?? projects.map(project => ({ project: project.project, expanded: true }));
   for (const group of displayed) {
     const snapshot = projects.find(item => item.project.id === group.project.id) ?? {
@@ -156,6 +171,13 @@ export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search:
     };
     timeline.append(snapshot, grouped, search, rows.get(group.project.id)?.sort(order) ?? [], starts, projectRows ? group : undefined);
   }
+=======
+  const rowOrder = view === "overview"
+    ? (a: Track, b: Track) => Number(b.status === "running") - Number(a.status === "running") || order(a, b)
+    : order;
+  for (const project of projects) timeline.append(project, grouped, search, rows.get(project.project.id)!.sort(rowOrder), starts,
+    view === "running" ? "running" : "unfinished");
+>>>>>>> refs/remotes/central/main
   timeline.addEdges(graph.edges.values());
   const { tasks, edges, groups, more, rowCount, totalPoints, unresolved } = timeline;
   return { tasks, edges, groups, more, rowCount, totalPoints, unresolved };

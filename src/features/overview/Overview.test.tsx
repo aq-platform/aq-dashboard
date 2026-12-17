@@ -78,8 +78,15 @@ test("project scope narrows attention to that project", async () => {
 test("shows work in motion and recent outcomes", async () => {
   renderApp("/overview");
   const motion = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
+<<<<<<< HEAD
   await userEvent.click(within(motion).getByRole("button", { name: "Expand Contract fixture" }));
   expect((await within(motion).findAllByRole("link")).length).toBeGreaterThan(1);
+=======
+  // Running work by default; held and waiting tasks join the tracks behind the toggle.
+  expect(within(motion).getAllByRole("link")).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", { name: /Show held work/ }));
+  await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).getAllByRole("link").length).toBeGreaterThan(1));
+>>>>>>> refs/remotes/central/main
   const outcomes = screen.getByRole("region", { name: "Recent outcomes" });
   expect(within(outcomes).getByText("Renderer fix")).toBeInTheDocument();
   expect(within(outcomes).getByText(/merged/i)).toBeInTheDocument();
