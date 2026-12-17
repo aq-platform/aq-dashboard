@@ -6,6 +6,7 @@
 .chart[data-compact] { --gantt-axis-width: clamp(150px, 19vw, 224px); }
 .toolbar, .controls, .legend { display: flex; align-items: center; }
 .toolbar { margin-block-end: var(--space-2); justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.toolbarEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-3); margin-inline-start: auto; min-inline-size: 0; }
 .controls { gap: 3px; }
 .controls button { min-inline-size: var(--control-height); padding-inline: var(--space-2); }
 .legend { gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--font-size-xs); }
@@ -239,3 +240,4 @@
 /* Overview: the toggle that brings held, waiting and queued tasks back into the tracks. */
 .heldToggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .heldToggle .message { margin: 0; }
+.toolbarEnd .heldToggle .message { font-size: var(--font-size-xs); }

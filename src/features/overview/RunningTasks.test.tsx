@@ -163,6 +163,10 @@ test("the gantt shows running work by default and unrelated work behind a toggle
   expect(within(tracks).queryByRole("link", { name: /Approve recovery plan/ })).toBeNull();
   const toggle = screen.getByRole("button", { name: /Show other work \(\d+\)/ });
   expect(toggle).toHaveAttribute("aria-pressed", "false");
+  // The toggle sits in the toolbar row with the zoom and return-to-start controls, not on its own row.
+  const controls = screen.getByRole("group", { name: "Gantt controls" });
+  expect(toggle.closest("[class*=toolbar]")).not.toBeNull();
+  expect(toggle.closest("[class*=toolbar]")).toBe(controls.closest("[class*=toolbar]"));
   await userEvent.click(toggle);
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).getByRole("link", { name: /Approve recovery plan/ })).toBeInTheDocument());
   expect(screen.getByRole("button", { name: "Hide other work" })).toHaveAttribute("aria-pressed", "true");
