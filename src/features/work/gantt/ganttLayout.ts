@@ -79,13 +79,16 @@ function schedule(graph: TrackGraph) {
   return { starts, queue, visited };
 }
 
-function connectedMatches(graph: TrackGraph, search: string) {
+function connectedMatches(graph: TrackGraph, search: string, runningFocus: boolean) {
   const { incoming, outgoing } = graph;
-  const matches = new Set(graph.tasks.filter(task => task.searchMatch ?? task.title.toLowerCase().includes(search)).map(task => task.key));
-  // Search retains the connected tracks so a match never loses the context of its prerequisites.
+  const matches = new Set(graph.tasks.filter(task => runningFocus
+    ? task.status === "running"
+    : task.searchMatch ?? task.title.toLowerCase().includes(search)).map(task => task.key));
+  // Search includes prerequisites too. Overview follows only downstream edges so a
+  // shared dependent cannot pull an unrelated prerequisite into the focused chart.
   const included = [...matches];
   for (const id of included) {
-    for (const neighbor of [...incoming.get(id)!, ...outgoing.get(id)!]) {
+    for (const neighbor of runningFocus ? outgoing.get(id)! : [...incoming.get(id)!, ...outgoing.get(id)!]) {
       if (matches.has(neighbor)) continue;
       matches.add(neighbor);
       included.push(neighbor);
@@ -133,12 +136,12 @@ class Timeline {
   }
 }
 
-/** Expanded Overview prioritizes running rows. Work keeps its readiness order. */
+/** Overview prioritizes running rows. Work keeps its readiness order. */
 export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string, view: "work" | "running" | "overview" = "work", projectRows?: ProjectTrackState[]) {
   const timeline = new Timeline();
   const graph = trackGraph(projects);
   const { starts, queue, visited } = schedule(graph);
-  const matches = connectedMatches(graph, search);
+  const matches = connectedMatches(graph, search, view === "running");
   const rows = new Map(projects.map(p => [p.project.id, [] as Track[]]));
   for (const id of matches) {
     if (!visited.has(id)) {
@@ -150,7 +153,7 @@ export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search:
     const task = graph.byId.get(id)!;
     if (matches.has(id)) rows.get(task.project)!.push(task);
   }
-  const rowOrder = view === "overview"
+  const rowOrder = view !== "work"
     ? (a: Track, b: Track) => Number(b.status === "running") - Number(a.status === "running") || order(a, b)
     : order;
   const shown = view === "running" ? "running" : "unfinished";

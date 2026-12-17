@@ -5,8 +5,6 @@ import type { SwarmView } from "../../api/adapters/swarm";
 import { handlersFor } from "../../mocks/handlers";
 import { SWARM_MOCKUP } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
-import { runningOnly } from "../work/gantt/DependencyGantt";
-import type { GanttSnapshot } from "../work/gantt/ganttData";
 import { runningTasks } from "./RunningTasks";
 
 const server = setupServer(...handlersFor("default"));
@@ -42,19 +40,6 @@ test("running tasks are started attempts only; starting, taskless and waiting wo
   expect(runningTasks(swarm([agent(1), agent(2)]), "p2").map(row => row.task.id)).toEqual(["t2"]);
 });
 
-test("the gantt focus keeps running tasks and the edges between them", () => {
-  const snapshot = (id: string, statuses: string[], more = false): GanttSnapshot => ({
-    project: { id, label: id }, partial: false, read: statuses.length, continuation: more ? { pages: [], cursor: "c" } : null,
-    tasks: statuses.map((status, i) => ({ id: `${id}${i}`, title: `${id}${i}`, status: status as GanttSnapshot["tasks"][number]["status"], storyPoints: 1 })),
-    dependencies: [{ id: "e1", source: `${id}0`, target: `${id}1` }, { id: "e2", source: `${id}0`, target: `${id}2` }],
-  });
-  const focused = runningOnly([snapshot("a", ["running", "running", "held"]), snapshot("b", ["held", "waiting", "active"]), snapshot("c", ["draft"], true)]);
-  expect(focused.map(s => s.project.id)).toEqual(["a", "c"]);
-  expect(focused[0]!.tasks.map(t => t.id)).toEqual(["a0", "a1"]);
-  expect(focused[0]!.dependencies.map(e => e.id)).toEqual(["e1"]);
-  expect(focused[1]!.tasks).toEqual([]);
-});
-
 test("Work in motion lists running tasks above the tracks, not waiting work", async () => {
   renderApp("/overview");
   const list = await screen.findByRole("list", { name: "Running tasks" });
@@ -81,17 +66,17 @@ test("Work in motion says when nothing is running", async () => {
   expect(within(motion).queryByRole("list", { name: "Running tasks" })).toBeNull();
 });
 
-test("the gantt shows running work by default and held work behind a toggle", async () => {
+test("the gantt shows running work by default and unrelated work behind a toggle", async () => {
   renderApp("/overview");
   const tracks = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
   await userEvent.click(within(tracks).getByRole("button", { name: "Expand Contract fixture" }));
   await within(tracks).findByRole("link", { name: /Replay reconciliation/ });
   expect(within(tracks).queryByRole("link", { name: /Approve recovery plan/ })).toBeNull();
-  const toggle = screen.getByRole("button", { name: /Show held work \(\d+\)/ });
+  const toggle = screen.getByRole("button", { name: /Show other work \(\d+\)/ });
   expect(toggle).toHaveAttribute("aria-pressed", "false");
   await userEvent.click(toggle);
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).getByRole("link", { name: /Approve recovery plan/ })).toBeInTheDocument());
-  expect(screen.getByRole("button", { name: "Hide held work" })).toHaveAttribute("aria-pressed", "true");
-  await userEvent.click(screen.getByRole("button", { name: "Hide held work" }));
+  expect(screen.getByRole("button", { name: "Hide other work" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Hide other work" }));
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).queryByRole("link", { name: /Approve recovery plan/ })).toBeNull());
 });

@@ -47,6 +47,11 @@ test("cross-project arrows and connected search span both project groups and kee
   expect(chart.tasks.map(t => [t.title, t.start])).toEqual([["consume", 5], ["ship", 6], ["publish", 0]]);
   expect(chart.unresolved).toBe(false);
   expect(layoutGantt([b], false, "").tasks[0]?.external.incoming).toEqual(["a · publish"]);
+  source.status = "running";
+  const focus = layoutGantt([a, b], true, "", "running");
+  expect(focus.tasks.map(t => t.title)).toEqual(["publish", "consume", "ship"]);
+  expect(focus.edges).toHaveLength(2);
+  expect(layoutGantt([b], true, "", "running").tasks).toHaveLength(0);
   b.cross[0]!.other = null;
   expect(layoutGantt([b], false, "").tasks[0]?.external.incoming).toEqual(["unavailable task in another project"]);
   b.cross[0]!.satisfied = true;
@@ -59,4 +64,25 @@ test("expanded Overview puts running work first without changing the Work order"
   project.tasks[1]!.status = "running";
   expect(layoutGantt([project], false, "", "overview").tasks.map(t => t.title)).toEqual(["running", "ready"]);
   expect(layoutGantt([project], false, "").tasks.map(t => t.title)).toEqual(["ready", "running"]);
+});
+
+test("Overview follows downstream work once through forks, joins and loops without including other prerequisites", () => {
+  const project = snapshot("p", ["run", "held", "waiting", "join", "other"]);
+  const [run, held, waiting, join, other] = project.tasks;
+  run!.status = "running";
+  held!.status = "held";
+  waiting!.status = "waiting";
+  project.dependencies = [[run, held], [run, waiting], [held, join], [waiting, join], [other, join]]
+    .map(([from, to], index) => ({ id: String(index), source: from!.id, target: to!.id }));
+  const focus = () => layoutGantt([project], false, "", "running");
+  const chart = focus();
+  expect(chart.tasks[0]?.title).toBe("run");
+  expect(chart.tasks.map(t => t.title).sort()).toEqual(["held", "join", "run", "waiting"]);
+  expect(chart.edges).toHaveLength(4);
+  expect(chart.tasks.find(t => t.title === "join")?.start).toBe(2);
+  project.dependencies.push({ id: "loop", source: join!.id, target: held!.id });
+  expect(focus().unresolved).toBe(true);
+  expect(focus().tasks).toHaveLength(4);
+  run!.status = "ready";
+  expect(focus().tasks).toHaveLength(0);
 });
