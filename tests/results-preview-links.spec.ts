@@ -48,7 +48,7 @@ test("Markdown preview links in a Results summary open a disposable preview at t
       detail: envelope(detail, detail.result.project_id),
       comments: envelope({ items: [], next_cursor: null }, detail.result.project_id),
     });
-    await page.goto("/results");
+    await page.goto("/results?tab=attempts");
     const card = page.getByRole("list", { name: "Results feed" }).getByRole("article").first();
     await expect(card.getByRole("heading", { level: 2 })).toHaveText("Task Completed");
     const summaryBlock = card.locator("[id^=result-summary-]");
@@ -89,7 +89,7 @@ for (const width of [1440, 390, 320, 900]) {
     // The destination is intercepted: this verifies navigation without relying on a live preview.
     await context.route(/^https?:\/\/(localhost:3102|preview\.example\.org)\//, route =>
       route.fulfill({ contentType: "text/html", body: "<title>Fixture preview</title>Preview opened" }));
-    await page.goto("/results");
+    await page.goto("/results?tab=attempts");
     const card = page.getByRole("list", { name: "Results feed" }).getByRole("article").first();
     const summaryBlock = card.locator("[id^=result-summary-]");
     await expect(summaryBlock).toHaveAttribute("data-clamped", "true");

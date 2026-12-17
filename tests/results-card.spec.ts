@@ -53,7 +53,7 @@ for (const vp of VIEWPORTS) {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("result cards follow the RS-H card anatomy", async ({ page }) => {
-      await page.goto("/results");
+      await page.goto("/results?tab=attempts");
       const cards = page.getByRole("list", { name: "Results feed" }).getByRole("article", { name: /^Result / });
       await expect(cards).toHaveCount(3);
       await expect(cards.first().getByRole("button", { name: /^Comments \d/ })).toBeVisible();

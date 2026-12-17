@@ -12,6 +12,7 @@ import {useSession} from "../../app/session";
 import {scopeSearch,useScope} from "../../app/scope";
 import {useProjects} from "../../app/useProjects";
 import {ScopePicker} from "../../components/ScopePicker";
+import {nextTab} from "../../components/nextTab";
 import {QueryStatus} from "../../components/QueryStatus/QueryStatus";
 import {ActionButton} from "../../components/layout/Workspace";
 import {Icon} from "../../components/icons";
@@ -22,6 +23,7 @@ import { ResultCard } from "./ResultCard";
 import {ResultDiscussion} from "./ResultDiscussion";
 import {FeedbackDraft} from "./FeedbackDraft";
 import { useComments } from "./useResultComments";
+import {ExecutiveFeed} from "./ExecutiveFeed";
 import styles from "./Results.module.css";
 const ranges=[['any','Any time'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days'],['custom','Custom…']] as const;
 const rangeMs:Record<string,number>={"24h":864e5,"7d":7*864e5,"30d":30*864e5};
@@ -46,16 +48,58 @@ function feedFilters(params:URLSearchParams){
  return {mode,task,media,since,until,range};
 }
 const reading=new Map<string,number>();
+const views = ["feed", "attempts"] as const;
+type ResultsView = (typeof views)[number];
+const viewTabId = (view: ResultsView) => `results-view-${view}`;
+const viewPanelId = (view: ResultsView) => `results-view-panel-${view}`;
+// Existing filtered links from Work, Decisions and bookmarks address the attempts list.
+const hasAttemptFilters = (params: URLSearchParams) =>
+  ["mode", "task", "media", "range", "since", "until", "feedback_operation"].some(name => params.has(name));
+
 export function Results(){
  const [scope,setScope]=useScope(),[params,setParams]=useLatestSearchParams(),{resultId,revision}=useParams(),{queryContext,bootstrap}=useSession(),projects=useProjects();
  const [checking,setChecking]=useState(false),check=useRef<()=>void>(()=>undefined);
+ const tabs = useRef<HTMLDivElement>(null);
  if(!bootstrap.capability("results.read").enabled)return <p>{capReason(bootstrap.capability("results.read"))}</p>;
  const f=feedFilters(params),exact=!!(resultId&&revision);
+ const view = params.get("tab") === "feed" ? "feed" : params.get("tab") === "attempts" || hasAttemptFilters(params) ? "attempts" : "feed";
+ const selectView = (next: ResultsView) => setParams(old => {
+   const updated = new URLSearchParams(old);
+   if (next === "feed" && !hasAttemptFilters(old)) updated.delete("tab");
+   else updated.set("tab", next);
+   return updated;
+ });
+ const projectOptions = projects.data?.view ?? [];
  // The toolbar lives outside the per-filter feed, so changing a tab or filter never remounts it and focus stays put (RA-06);
  // it also stays through loading and errors, so a filter can be corrected and a detail view keeps Back to results (RA-20).
- return <div className={styles.layout}>
-  <FeedToolbar exact={exact} scope={scope} {...f} checking={checking} projects={projects.data?.view??[]} onScope={setScope} onCheck={()=>check.current()} onChange={changes=>setParams(old=>{const next=new URLSearchParams(old);for(const [name,value] of Object.entries(changes)){if(value)next.set(name,value);else next.delete(name);}return next;})}/>
+ const attempts = (exact || view === "attempts") && <>
+  <FeedToolbar exact={exact} scope={scope} {...f} checking={checking} projects={projectOptions} onScope={setScope} onCheck={()=>check.current()} onChange={changes=>setParams(old=>{const next=new URLSearchParams(old);for(const [name,value] of Object.entries(changes)){if(value)next.set(name,value);else next.delete(name);}return next;})}/>
   <Feed key={JSON.stringify([queryContext,scope,resultId,revision,f.mode,f.task,f.media,f.range,f.since,f.until])} scope={scope} checking={checking} onChecking={setChecking} checkRef={check}/>
+ </>;
+ return <div className={styles.layout}>
+  {exact ? attempts : <>
+   <div className={styles.viewToolbar}>
+    <div ref={tabs} role="tablist" aria-label="Results view" className={styles.viewTabs} onKeyDown={event => {
+      const next = nextTab(views, view, event.key);
+      if (!next) return;
+      event.preventDefault();
+      tabs.current?.querySelector<HTMLButtonElement>(`#${viewTabId(next)}`)?.focus();
+      if (next !== view) void selectView(next);
+    }}>
+     {views.map(value => <button key={value} type="button" role="tab" id={viewTabId(value)} aria-selected={view === value}
+       aria-controls={viewPanelId(value)} tabIndex={view === value ? 0 : -1} onClick={() => { if (view !== value) void selectView(value); }}>
+       {value === "feed" ? "Feed" : "All attempts"}
+     </button>)}
+    </div>
+    {view === "feed" && <ScopePicker className={styles.picker} scope={scope} onChange={setScope} projects={projectOptions}/>}
+   </div>
+   <div role="tabpanel" id={viewPanelId("feed")} aria-labelledby={viewTabId("feed")} hidden={view !== "feed"} tabIndex={0}>
+    {view === "feed" && <ExecutiveFeed scope={scope} projects={projectOptions}/>}
+   </div>
+   <div role="tabpanel" id={viewPanelId("attempts")} aria-labelledby={viewTabId("attempts")} hidden={view !== "attempts"}>
+    {attempts && <div className={styles.tabpanel}>{attempts}</div>}
+   </div>
+  </>}
  </div>;
 }
 function Feed({scope,checking,onChecking:setChecking,checkRef}:{scope:Scope;checking:boolean;onChecking(value:boolean):void;checkRef:{current:()=>void}}){
@@ -106,8 +150,10 @@ function FeedToolbar({exact,scope,projects,checking,onScope,onCheck,onChange,...
   const next=e.key==="ArrowRight"?(at+1)%modes.length:e.key==="ArrowLeft"?(at+last)%modes.length:e.key==="Home"?0:e.key==="End"?last:null;
   if(next===null)return;e.preventDefault();const [value]=modes[next]!;bar.current?.querySelector<HTMLElement>(`#${tabId(value)}`)?.focus();onChange({mode:value});
  }
+ const backSearch = new URLSearchParams(scopeSearch(scope));
+ backSearch.set("tab", "attempts");
  return <><div ref={bar} className={styles.toolbar}>
-  {exact?<Link className={styles.back} to={{pathname:"/results",search:scopeSearch(scope)}}>Back to results</Link>:<div role="tablist" aria-label="Result feed mode" className={styles.tabs} onKeyDown={tabKeys}>{modes.map(([value,label])=><button key={value} id={tabId(value)} type="button" role="tab" aria-selected={f.mode===value} aria-controls={FEED_PANEL} tabIndex={f.mode===value?0:-1} onClick={()=>{if(f.mode!==value)onChange({mode:value});}}>{label}</button>)}</div>}
+  {exact?<Link className={styles.back} to={{pathname:"/results",search:`?${backSearch}`}}>Back to results</Link>:<div role="tablist" aria-label="Result feed mode" className={styles.tabs} onKeyDown={tabKeys}>{modes.map(([value,label])=><button key={value} id={tabId(value)} type="button" role="tab" aria-selected={f.mode===value} aria-controls={FEED_PANEL} tabIndex={f.mode===value?0:-1} onClick={()=>{if(f.mode!==value)onChange({mode:value});}}>{label}</button>)}</div>}
   <div className={styles.controls}><ScopePicker className={styles.picker} scope={scope} onChange={onScope} projects={projects}/>
    {!exact&&<><select className={styles.media} aria-label="Media type" value={f.media} onChange={e=>onChange({media:e.target.value==="any"?"":e.target.value})}>{medias.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
    <select className={styles.time} aria-label="Time range" value={range} onChange={e=>pickRange(e.target.value)}>{ranges.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>

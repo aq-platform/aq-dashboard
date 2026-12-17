@@ -1,7 +1,7 @@
 import { matches, type Rule } from "./resultsFeedbackSchema";
-import schema from "../../../contracts/pinned/results-feedback/v1/schema.json";
+import schema from "../../../contracts/pinned/results-feedback/v1/schema-feed.json";
 import actions from "../../../contracts/pinned/dashboard-actions/v1/schema.json";
-import { ContractError, isRecord } from "./contract";
+import { ContractError, isRecord, timestampMs } from "./contract";
 /**
  * A Results read that fails validation degrades the Results view only. It is a
  * plain Error on purpose: ContractError is a protected-read failure and would
@@ -17,7 +17,7 @@ export function viewScoped<T>(read: () => T): T {
     throw error;
   }
 }
-import type { Anchor, Detail, ResultsPage, CommentsPage, Scope } from "../wire/resultsFeedback";
+import type { Anchor, Detail, ResultsPage, CommentsPage, Scope, Envelope5, Envelope6 } from "../wire/resultsFeedback";
 import type { MediaBinding } from "./resultMedia";
 export type { Detail as ResultDetail, CommentProjection as ResultComment, Anchor as ResultAnchor } from "../wire/resultsFeedback";
 const fail = (): never => { throw new ContractError("Invalid Results feedback contract"); };
@@ -86,6 +86,26 @@ export function adaptResultsFeed(raw: unknown,scope: Scope): ResultsPage {
   check(data.items.length<=10 && new Set(data.items.map(x=>x.result.id)).size===data.items.length);
   for (const item of data.items) { detailSemantics(item); check(scope.kind!=="project"||scope.project_id===item.result.project_id); }
   for (let i=1;i<data.items.length;i++) { const a=data.items[i-1]!.revision,b=data.items[i]!.revision; check(a.submitted_at_ms>b.submitted_at_ms || a.submitted_at_ms===b.submitted_at_ms && a.report_id>b.report_id); }
+  return data;
+}
+export function adaptHighlights(raw: unknown, scope: Scope) {
+  const { data, server_time } = envelope(raw, "Envelope5", scope) as unknown as Envelope5;
+  check(Number.isFinite(Date.parse(server_time)));
+  check(new Set(data.items.map(item => item.id)).size === data.items.length);
+  for (const item of data.items) {
+    check(scope.kind !== "project" || item.project_id === scope.project_id);
+    check(timestampMs(item.delivered_at_ms));
+    check(item.kind === "milestone" ? !!item.task_id : !!item.label);
+  }
+  return { ...data, anchor: { serverTime: server_time, receivedAt: performance.now() } };
+}
+export function adaptProgress(raw: unknown, scope: Scope) {
+  const { data } = envelope(raw, "Envelope6", scope) as unknown as Envelope6;
+  check(new Set(data.items.map(item => JSON.stringify([item.project_id, item.label]))).size === data.items.length);
+  for (const item of data.items) {
+    check(scope.kind !== "project" || item.project_id === scope.project_id);
+    check(item.tasks_total > 0 && item.tasks_completed <= item.tasks_total && item.points_completed <= item.points_total);
+  }
   return data;
 }
 export function adaptResultDetail(raw: unknown,exact: {id:string;revision:string},project?: string): Detail {
