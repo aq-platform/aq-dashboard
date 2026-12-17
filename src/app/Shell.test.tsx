@@ -17,7 +17,6 @@ afterAll(() => server.close());
 
 const useScenario = (name: string) => server.use(...handlersFor(name));
 
-const hiddenOut = (label: string) => !NAV_HIDDEN.has(label.toLowerCase() as never);
 // The Decisions badge lives on the Decisions link, so its tests wait until that link is back in the nav.
 const decisionsTest = test.skipIf(NAV_HIDDEN.has("decisions"));
 
@@ -45,7 +44,7 @@ test("rail lists destinations in the specified order with Supervisor below Overv
   const links = within(await rail()).getAllByRole("link");
   // The first span is the label; a pending badge may follow it.
   expect(links.map((l) => l.querySelector("span")?.textContent)).toEqual(
-    ["Overview", "Supervisor", "Agents", "Work", "Results", "Decisions", "Playbooks", "Knowledge", "Settings"].filter(hiddenOut),
+    ["Overview", "Supervisor", "Agents", "Work", "Results", "Playbooks", "Knowledge", "Settings"],
   );
 });
 
@@ -61,12 +60,12 @@ test("phone navigation offers Overview, Results, Supervisor, Agents and More", a
   renderApp("/overview");
   const phone = await screen.findByRole("navigation", { name: "Primary (compact)" });
   expect(within(phone).getAllByRole("link").map((l) => l.textContent)).toEqual(
-    ["Overview", "Results", "Supervisor", "Agents"].filter(hiddenOut),
+    ["Overview", "Results", "Supervisor", "Agents"],
   );
   await userEvent.click(within(phone).getByRole("button", { name: "More" }));
   const more = within(phone).getByRole("list", { name: "More destinations" });
   expect(within(more).getAllByRole("link").map((l) => l.querySelector("span")?.textContent)).toEqual(
-    ["Work", "Decisions", "Playbooks", "Knowledge", "Settings"].filter(hiddenOut),
+    ["Work", "Playbooks", "Knowledge", "Settings"],
   );
 });
 
