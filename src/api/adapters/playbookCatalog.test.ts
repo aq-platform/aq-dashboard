@@ -36,3 +36,19 @@ test("empty current catalog is valid; opaque activations still require closed co
   expect(() => adaptCatalog(activationCatalog([unknownControls]), "activations", null)).toThrow();
   expect(() => adaptCatalog(activationCatalog([catalogActivation(), catalogActivation(`sha256:${"d".repeat(64)}`)]), "activations", null)).toThrow();
 });
+
+test("catalog preserves concrete project scopes alongside legacy names", () => {
+  const scoped = catalogDefinition(`sha256:${"b".repeat(64)}`);
+  const scope = "project:c8fb7af5-c55b-51cb-8d44-fe9978c204f2";
+  scoped.record.metadata.scope = scope;
+  const raw = definitionCatalog([catalogDefinition(), scoped]);
+  expect(adaptCatalog(raw, "definitions", null).items).toMatchObject([{ scope: "project" }, { scope }]);
+  scoped.record.metadata.name = scope;
+  expect(() => adaptCatalog(raw, "definitions", null)).toThrow();
+});
+
+test.each(["project:", "project:<uuid>", "project:bad", "team:c8fb7af5-c55b-51cb-8d44-fe9978c204f2"])("catalog rejects invalid scope %s", scope => {
+  const row = catalogDefinition();
+  row.record.metadata.scope = scope;
+  expect(() => adaptCatalog(definitionCatalog([row]), "definitions", null)).toThrow();
+});
