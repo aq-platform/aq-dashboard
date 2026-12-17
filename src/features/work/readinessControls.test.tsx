@@ -31,7 +31,7 @@ function countsFor(state: string | null, decimal: boolean) {
 const requests: URL[] = [];
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => { server.resetHandlers(); requests.length = 0; });
+afterEach(() => { server.resetHandlers(); requests.length = 0; localStorage.clear(); });
 afterAll(() => server.close());
 function install() {
   server.use(
@@ -149,6 +149,9 @@ for (const scope of ["project", "all"] as const) {
     install();
     const base = `view=gantt${scope === "project" ? `&scope=project:${task.project.id}` : ""}`;
     const { router } = renderApp(`/work?${base}`);
+    if (scope === "all") {
+      await userEvent.click(await screen.findByRole("button", { name: "Expand Contract fixture" }));
+    }
     for (const state of WORK_STATE_FILTERS) {
       await act(() => router.navigate(`/work?${base}&state=${state}`));
       const expected = state === "open" ? [...OPEN_STATES] : state === "all" ? [...states] : [state];

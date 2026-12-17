@@ -8,13 +8,13 @@ Defaults use project bindings and supervisor fleet metadata, without reading tas
 
 ## Executed checks
 
-- `pnpm test src/features/work/gantt/ProjectExpansion.test.tsx src/features/work/gantt/ganttData.test.ts src/features/work/gantt/ganttLayout.test.ts src/features/work/gantt/LoadMoreProjects.test.tsx` — passed, 17 tests. Five new component tests cover defaults, one-row summaries, zero task/graph/cross-project reads for collapsed groups, keyboard toggles, loading, persistence after remount with a fresh query cache, polling shutdown/resumption, abort on collapse, and refresh on immediate reopen.
-- `pnpm test src/features/overview/Overview.test.tsx` — passed, 19 tests. Updated task-link assertions to explicitly expand the stopped fixture. An earlier run hit the shared lazy-route setup hook deadline; a later run exposed the old always-expanded assertion, which was updated for the requested behavior. jsdom reports its existing unsupported canvas context warning.
-- `pnpm typecheck` — passed.
-- `pnpm exec vite build --outDir /tmp/aq-gantt-dist` — passed. Vite reports a chunk-size warning; build output stays outside the workspace.
+- `pnpm test` — passed, 209 test files (2367 passed, 10 pre-existing skipped for disabled feature flags). Includes `ProjectExpansion.test.tsx` (6 tests covering defaults, one-row summaries, zero task/graph/cross-project reads for collapsed groups, skipping `/api/projects` reads when no project supervisor is running, keyboard toggles, loading, persistence after remount with a fresh query cache, polling shutdown/resumption, abort on collapse, and refresh on immediate reopen), `Overview.test.tsx`, `SelectedProjectControl.test.tsx`, `readinessControls.test.tsx`, `LabelProgress.test.tsx`, `ganttData.test.ts`, `ganttLayout.test.ts`, and `LoadMoreProjects.test.tsx`.
+- `pnpm lint` — passed.
+- `pnpm typecheck` — passed (covers `src`, `contracts`, and `tests`).
+- `pnpm exec vite build --outDir /tmp/aq-gantt-dist` — passed (2891 modules). Vite reports a chunk-size warning; build output stays outside the workspace.
 - `node scripts/check-bundle.mjs /tmp/aq-gantt-dist` — passed: no mock code or fixtures.
-- `node scripts/bundle-manifest.mjs /tmp/aq-gantt-dist` — failed because source provenance invokes `git rev-parse HEAD`, and this sandbox has no `.git`. No provenance was fabricated.
-- `pnpm exec playwright test tests/work-gantt.spec.ts --project=chromium --grep 'project groups default' --output=/tmp/aq-gantt-playwright` — could not launch Chromium: the Playwright executable is absent. No browser was downloaded. No screenshots were produced.
+- `node scripts/bundle-manifest.mjs /tmp/aq-gantt-dist` — not re-run (requires `.git` for `git rev-parse HEAD`, which is absent in this sandbox).
+- Browser Playwright suite (`tests/work-gantt.spec.ts`, `tests/cross-project-dependencies.spec.ts`) — could not run in this sandbox because headless Chromium is absent and no browser was downloaded. No screenshots were produced.
 
 ## Visual review status
 

@@ -34,6 +34,9 @@ test("wheel, keyboard zoom and drag pan preserve the All projects chart through 
   await page.setViewportSize({ width: 1150, height: 820 });
   await page.goto("/work?view=gantt");
   const tracks = page.getByRole("region", { name: chartName });
+  const group = tracks.locator(`[data-gantt-project="${project}"] button`);
+  await expect(group).toBeVisible();
+  if (await group.getAttribute("aria-expanded") === "false") await group.click();
   await tracks.focus();
   await page.keyboard.press("+");
   await page.keyboard.press("+");
@@ -428,14 +431,23 @@ test("project groups default from supervisor state, persist toggles and stop col
   await installTaskLists(page, { projects, workspace: id("002"), replaceProjects: true });
   await page.addInitScript(({ projects, fleet, bindings }) => {
     const fetch = window.fetch.bind(window);
-    window.fetch = (input, init) => {
+    window.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, location.href);
-      if (url.pathname === "/api/supervisors") return Promise.resolve(Response.json({
+      if (url.pathname === "/api/v1/bootstrap") {
+        const response = await fetch(input, init);
+        const body = await response.json();
+        body.data.capabilities = [
+          ...body.data.capabilities.filter((c: { name: string }) => c.name !== "supervisor.history.read"),
+          { name: "supervisor.history.read", version: "1", enabled: true },
+        ];
+        return Response.json(body);
+      }
+      if (url.pathname === "/api/supervisors") return Response.json({
         ...fleet, supervisors: projects.map((project, i) => ({
           ...fleet.supervisors[0], project_id: project.id, enabled: i === 0, phase: i === 0 ? "running" : "stopped",
         })),
-      }));
-      if (url.pathname === "/api/projects") return Promise.resolve(Response.json({ items: bindings, next_cursor: null }));
+      });
+      if (url.pathname === "/api/projects") return Response.json({ items: bindings, next_cursor: null });
       return fetch(input, init);
     };
   }, { projects, fleet, bindings });

@@ -38,9 +38,12 @@ export function useRunningGanttProjects() {
     queryFn: ({ signal }) => readSupervisors(signal),
     refetchInterval: GANTT_POLL_MS, retry: false, meta: PANEL_READ,
   });
+  const hasRunningSupervisor = Boolean(supervisors.data?.supervisors.some(
+    supervisor => Boolean(supervisor.project_id) && supervisor.enabled && supervisor.phase === "running",
+  ));
   const bindings = useQuery({
     queryKey: queryKey(queryContext, "gantt-project-controls", {}),
-    enabled: bootstrap.capability("projects.read").enabled,
+    enabled: bootstrap.capability("projects.read").enabled && hasRunningSupervisor,
     queryFn: async ({ signal }) => {
       const items = [];
       let after: string | null = null;
@@ -55,6 +58,7 @@ export function useRunningGanttProjects() {
       }
       return items;
     },
+    staleTime: 0,
     refetchInterval: GANTT_POLL_MS, retry: false, meta: PANEL_READ,
   });
   const running = new Set<string>();

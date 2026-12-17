@@ -72,6 +72,11 @@ for (const width of [1440, 390, 320]) {
     await page.goto("/work?view=gantt");
     const chart = page.getByRole("region", { name: "Scrollable dependency tracks" });
     await chart.waitFor();
+    for (const projectId of [home, library]) {
+      const button = chart.locator(`[data-gantt-project="${projectId}"] button`);
+      await expect(button).toBeVisible();
+      if (await button.getAttribute("aria-expanded") === "false") await button.click();
+    }
     const arrow = chart.locator("path[data-cross]");
     await expect(arrow).toHaveCount(1);
     const row = chart.getByRole("link", { name: /Contract fixture: task inspection/ });
@@ -115,6 +120,11 @@ test("label matches retain cross-project prerequisites as context", async ({ pag
   await page.goto("/work?view=gantt&label=JIRA-512");
   const chart = page.getByRole("region", { name: "Scrollable dependency tracks" });
   await chart.waitFor();
+  for (const projectId of [home, library]) {
+    const button = chart.locator(`[data-gantt-project="${projectId}"] button`);
+    await expect(button).toBeVisible();
+    if (await button.getAttribute("aria-expanded") === "false") await button.click();
+  }
   await expect(chart.locator("path[data-cross]")).toHaveCount(1);
   await expect(chart.getByRole("link", { name: /Contract fixture: task inspection/ })).toHaveAttribute("data-search-match", "true");
   await expect(chart.getByRole("link", { name: /Fixture: Publish library/ })).toHaveAttribute("data-search-match", "false");

@@ -147,3 +147,17 @@ test("reopening a recently loaded project refreshes its cached tracks", async ()
   await waitFor(() => expect(taskReads(projects[0]!.id).filter(([path]) => path.endsWith("/graph"))).toHaveLength(1));
   expect(task("Running")).toBeInTheDocument();
 });
+
+test("skips project binding reads when no project supervisor is running", async () => {
+  vi.mocked(readSupervisors).mockResolvedValue({ ...fleet, supervisors: [{
+    ...fleet.supervisors[0]!, project_id: projects[0]!.id, enabled: false, phase: "stopped" as const,
+  }] } as Awaited<ReturnType<typeof readSupervisors>>);
+  show();
+  await waitFor(() => expect(readSupervisors).toHaveBeenCalled());
+  expect(document.querySelectorAll("[data-gantt-project]")).toHaveLength(4);
+  for (const project of projects) {
+    expect(toggle(project.label, false)).toHaveAttribute("aria-expanded", "false");
+    expect(taskReads(project.id)).toHaveLength(0);
+  }
+  expect(vi.mocked(apiGet).mock.calls.filter(([path]) => path.startsWith("/api/projects"))).toHaveLength(0);
+});
