@@ -73,6 +73,26 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       if (evidence) await page.screenshot({ path: `${evidence}/legacy-${vp.name}.png` });
     });
 
+    test("the current route explains the selected agent and exclusions", async ({ page }) => {
+      const replay = "00000000-0000-0000-0000-000000000105";
+      await page.goto(`/work/${replay}?${scope}&view=gantt`);
+      const route = inspector(page).locator("[data-task-route]");
+      const disclosure = route.getByText("Why this route");
+      await disclosure.click();
+      await expect(route).toContainText("Selected Claude Code");
+      const excluded = route.getByRole("list", { name: "Excluded candidates" });
+      await expect(excluded).toContainText("OpenCode · local-fixture");
+      await expect(excluded).toContainText("Antigravity · cloud-fixture");
+      await expect(excluded).toContainText("Fixture: no valid credential was available.");
+      await excluded.scrollIntoViewIfNeeded();
+      expect(await route.locator("li").evaluateAll(rows => rows.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (evidence) await page.screenshot({ path: `${evidence}/work-routing-${vp.name}.png` });
+      await axe(page);
+      await disclosure.click();
+      await expect(excluded).toBeHidden();
+    });
+
     test("the owner sets a route on a task that waits for routing, then clears it", async ({ page }) => {
       await page.goto(`/work/${approve}?${scope}&view=list`);
       const panel = inspector(page);
@@ -86,16 +106,16 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       };
       const set = await choose("Set route");
       await set.getByLabel("Level").selectOption("standard-high");
-      await set.getByLabel("Preferred harness").selectOption("claude");
-      await set.getByLabel("Preferred provider").selectOption("fixture-provider");
+      await set.getByLabel("Required harness").selectOption("claude");
+      await set.getByLabel("Required provider").selectOption("fixture-provider");
       if (evidence) await page.screenshot({ path: `${evidence}/work-inspector-set-route-${vp.name}.png` });
       await axe(page);
       await set.getByRole("button", { name: "Submit" }).click();
       await expect(set.getByText("Route set to Standard · High")).toBeVisible();
       await set.getByRole("button", { name: "Close action" }).click();
       await expect(route).toContainText("Standard · High");
-      await expect(route).toContainText("Preferred harness: Claude");
-      await expect(route).toContainText("Preferred provider: fixture-provider");
+      await expect(route).toContainText("Required harness: Claude");
+      await expect(route).toContainText("Required provider: fixture-provider");
       await expect(route).toContainText("Set by the owner");
       await route.getByText("Why this route").click();
       await expect(route.getByText("Fixture: the owner set this route.")).toBeVisible();

@@ -99,7 +99,11 @@ function HoldDetails({ hold, work, now, search, close }: { hold: Hold; work: Tas
         <dt>Current action</dt><dd>{hold.recovery.action ? humanize(hold.recovery.action) : "Unavailable"}</dd>
       </>}
       <dt>Implementation finished</dt><dd><Time at={hold.finishedAt} /></dd>
-      <dt>Last observation</dt><dd><Time at={hold.observedAt} /></dd>
+      {hold.recovery?.blocked_since_ms != null && <><dt>Blocked since</dt><dd><Time at={hold.recovery.blocked_since_ms} /></dd></>}
+      {hold.recovery?.last_progress_at_ms != null && <><dt>Last progress</dt><dd><Time at={hold.recovery.last_progress_at_ms} /></dd></>}
+      {hold.recovery?.last_checked_at_ms != null
+        ? <><dt>Last evidence check</dt><dd><Time at={hold.recovery.last_checked_at_ms} /></dd></>
+        : <><dt>Last observation</dt><dd><Time at={hold.observedAt} /></dd></>}
       <Schedule label="check" at={hold.checkAt} now={now} current={!hold.explanation} />
       {(hold.retryAt !== undefined || evidence?.code?.startsWith("recovery_")) &&
         <Schedule label="retry" at={hold.retryAt} now={now} current={!hold.explanation} />}

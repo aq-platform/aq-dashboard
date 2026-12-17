@@ -7,6 +7,8 @@ import { handlersFor } from "../../mocks/handlers";
 import { loadedDefinitions, loadedDefinition } from "../../test/loadedDefinitions";
 import { renderApp } from "../../test/renderApp";
 
+// The legacy library displays startup definitions when a current catalog is unavailable.
+vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: false }));
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers()); afterAll(() => server.close());

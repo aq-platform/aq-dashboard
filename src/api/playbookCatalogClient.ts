@@ -1,6 +1,7 @@
+import { apiPath } from "./mount";
 import { parseUnsignedJson } from "./unsignedJson";
 import { collectResponseBytes } from "./responseBytes";
-import { ApiError } from "./client";
+import { ApiError, retryAfterMs } from "./client";
 import { catalogUrl, type CatalogKind, type CatalogRequest } from "./adapters/playbookCatalog";
 const MAX_BYTES = 262144;
 function untilAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -11,7 +12,7 @@ function untilAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 async function requestCatalog(path: string, signal: AbortSignal): Promise<Response> {
-  const pending = fetch(path, {
+  const pending = fetch(apiPath(path), {
     method: "GET", credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store",
     signal, headers: { Accept: "application/json" },
   });
@@ -27,7 +28,7 @@ async function requestCatalog(path: string, signal: AbortSignal): Promise<Respon
 
 function catalogReader(response: Response): ReadableStreamDefaultReader<Uint8Array> {
   // Refusals are classified at headers, even when the body never finishes.
-  if (!response.ok) throw new ApiError("http", `AQ responded ${response.status}`, { status: response.status });
+  if (!response.ok) throw new ApiError("http", `AQ responded ${response.status}`, { status: response.status, retryAfterMs: retryAfterMs(response) });
   const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/json" || !response.body) throw new ApiError("contract", "Invalid current playbook catalog response");
   return response.body.getReader();

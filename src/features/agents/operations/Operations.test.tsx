@@ -53,7 +53,7 @@ test("health shows each observation with its own time and no invented stall rung
   const rows = within(health).getByRole("list", { name: "Health observations" });
   expect(within(rows).getByText("Heartbeat").closest("li")).toHaveTextContent(/observed \d+s ago/);
   expect(within(rows).getByText("Provider output").closest("li")).toHaveTextContent("2s ago");
-  expect(within(rows).getByText("Semantic progress").closest("li")).toHaveTextContent("Not reported by this AQ server");
+  expect(within(rows).getByText("Semantic progress").closest("li")).toHaveTextContent("Last progress 1m ago");
   expect(within(rows).getByText("Wait observation").closest("li")).toHaveTextContent("No wait observed");
   expect(health).toHaveTextContent("Stall state unavailable on this AQ server");
   expect(health).not.toHaveTextContent(/rung \d/i);

@@ -13,6 +13,9 @@ const FORBIDDEN = [
   "account-sample-",
   "fixture-provider-usage",
   "Synthetic authority fixture",
+  "Fixture AQ-23",
+  "Example lookup fixture",
+  "Broken fixture neighbor",
 ];
 
 const dir = process.argv[2] ?? "dist";

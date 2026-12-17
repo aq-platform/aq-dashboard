@@ -60,6 +60,20 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report/results.json
         run: pnpm test:e2e --shard=${{ matrix.shard }}/2 --reporter=list,json
+      # Save successful lookup evidence before the scoped run clears test-results.
+      - name: Upload lookup desktop and phone captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lookup-captures-shard-${{ matrix.shard }}
+          path: test-results/**/lookup-*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+      - name: Check the release playbook views in the scoped build
+        env:
+          VITE_SCOPED_PLAYBOOKS: "true"
+        run: pnpm test:e2e 'tests/.*playbook.*spec.ts' --shard=${{ matrix.shard }}/2
       - name: Upload shard report
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,19 +1,19 @@
-# Scoped playbooks Library (D2)
+# Scoped playbook Library
 
-The `scoped_playbooks` build flag is exposed as `VITE_SCOPED_PLAYBOOKS=true`, following the dashboard's Vite build-time environment convention. It defaults to off. It replaces only Library; the existing Run history remains the second view. Build with:
+Build with `VITE_SCOPED_PLAYBOOKS=true pnpm build` against an AQ server built with the `scoped_playbooks` feature. The flag is off by default. Run history remains the second view.
 
+The Library reads `/api/playbooks/library/`, `/{id}` and `/{id}/graph`. A project list request carries `project_id`. The tree groups project and server nodes separately. The `playbook` query parameter selects a playbook by ID, including children. The selected node reads its active workflow. The Versions tab can read a retained graph with `?compile=<id>`.
+
+The tree supports arrow keys, Home, End, Enter and Space. The selected playbook shows its calls, events, inputs, outcomes and callers. Workflow draws a selectable button for every compiled step. Follow a call to a child or return to the caller through the trail or browser history. Source links open the Description tab and focus the matching passage when the text is unchanged. A child shares the parent's read-only description.
+
+Compile and Versions show the actor who started each compile and the editor when recorded. Delete refusals link to [Playbooks in Settings](scoped-playbook-settings.md) for each affected assignment.
+
+Select a project to start an active workflow from a manual entry. The dashboard requires `dashboard.actions` and `playbooks.runs.start`. The action carries the library ID as its binding, the source revision as its expected version and the current artifact digest. The shared dialog accepts named text, number and boolean inputs and tracks the operation receipt.
+
+## Visual and interaction checks
+
+Use the [approved Playbooks reference](../design/06-playbooks.png) and the [visual acceptance checklist](../design/visual-acceptance.md). The scoped suite covers the Library, inspector, editing, history, call navigation and Settings at desktop and phone widths. The fixture build uses labelled sample data. Live deployment qualification is separate.
+
+```sh
+VITE_SCOPED_PLAYBOOKS=true pnpm exec playwright test tests/scoped-playbooks.spec.ts --workers=1
 ```
-VITE_SCOPED_PLAYBOOKS=true pnpm exec vite build --outDir /tmp/aq-scoped-build --emptyOutDir
-```
-
-The Library reads `/api/playbooks/`, `/{id}` and `/{id}/graph` using the ticket's plain JSON contracts. A project list request carries `project_id`; the tree groups project and server nodes separately. The `playbook` query parameter selects a playbook by ID, including children. Reads carry no compile/version pin. Mock mode serves explicitly labelled deterministic contract fixtures, including two projects, parent/child nodes, all compilation statuses and a chain containing two individually selectable joins.
-
-The tree supports Up/Down, Left/Right, Home/End and Enter/Space with roving focus. The selected playbook shows five linked contract lists and Workflow, Description, Compile and Versions tabs. Only Workflow is implemented here; D5/D6 own the other contents. Each graph step is a native selectable button; chain outlines preserve all steps. Phone layouts show the selected detail with an All playbooks exit and scroll the diagram inside its own labelled region.
-
-Visual reference: `docs/design/06-playbooks.png` and the Library/workflow composition described in `docs/design/visual-acceptance.md`. Delivered subset: tree, header, tabs and Workflow. No screenshot comparison or visual acceptance is claimed: this sandbox has no Chromium executable. The added `tests/scoped-playbooks.spec.ts` exercises 1440px, 390px and 320px overflow/axe checks plus child selection, reload, Back and tree keyboard navigation when run in a browser-equipped environment:
-
-```
-VITE_SCOPED_PLAYBOOKS=true pnpm exec playwright test tests/scoped-playbooks.spec.ts --workers=1 --output=/tmp/scoped-playwright
-```
-
-Description editing, compilation actions and version management remain outside D2. Server integration has not been verified; the server contract is being implemented in parallel.

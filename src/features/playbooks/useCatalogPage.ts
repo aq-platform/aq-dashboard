@@ -9,7 +9,7 @@ import { useSession } from "../../app/session";
 export function useCatalogPage(kind: CatalogKind, offered: boolean) {
   const { bootstrap, queryContext } = useSession(); const [scope] = useScope();
   const project = scope.kind === "project" ? scope.project_id : null, readable = bootstrap.capability(CATALOG_CAPABILITY).enabled;
-  const query = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-action-catalog", { kind }), enabled: offered && readable, retry: false, refetchOnWindowFocus: false,
+  const query = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-action-catalog", { kind }), enabled: offered && readable, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => adaptCatalog(await playbookCatalogJson(kind, project, {}, signal), kind, project, {}) });
   const unavailable = !readable ? `Current playbook ${kind} are not readable` : query.isError ? `Current playbook ${kind} could not be loaded` : !query.data ? `Loading current playbook ${kind}` : undefined;
   return { page: query.data, unavailable, refetch: query.refetch };

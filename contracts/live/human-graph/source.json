@@ -1,14 +1,19 @@
 {
   "repository": "ElectricJack/aq-server",
-  "commit": "9a1bffeb7a08ca5f64dd7a1336ca0daa9020de5d",
+  "commit": "ec2f4a7e854379950d935d76fd1daf8e896ed8a2",
   "path": "protocol/human-graph/v1",
   "files": {
-    "README.md": "b6c9792e048f197030e556cfc52e7a24a3cb37c5e66b9a8ee3a2a198a30bd18c",
+    "README.md": "cec8849b9356fe81457fed84d89412657838d26b275356a10f0c690a5b60117c",
     "examples/comments.json": "b334a762abcacb991c96d163f5c0abbccb4924be61443f8480c725d062ebafc7",
-    "examples/history.json": "5be1cd297388cf647438df0e1205eb34238dcfc0ba73042f6495147e43255d7d",
+    "examples/history.json": "161b6c84fccdd7809d12f1accf98cb34c24350a4113c37ec286f1f842a19670d",
     "examples/task.json": "4586a0bf70a025f3b7dd3ee5506fff8175e055bc56fa00065a84e67a81baca43",
-    "examples/work.json": "0a073ae9c9027896fd3bb75b18f75c91b9f1f081fb11224bdc481dfe35808026",
-    "schema.json": "0c2d0280a7378223c04820bfda35f16b6e002bbf689cc911c9ccf01ef864c03b"
+    "examples/work-hold-observations.json": "65115111d2f60ef54a2aa765bdbc573181b6fc1b75d99c7c9c5d39cc0d779f8b",
+    "examples/work-label-progress/label-alpha.json": "888fc01a2f64e37db55687fe4f7c5826523a6b7cfa84ae16d0f311fc0dea4b5a",
+    "examples/work-label-progress/prefix-group-open.json": "888fc01a2f64e37db55687fe4f7c5826523a6b7cfa84ae16d0f311fc0dea4b5a",
+    "examples/work-label-progress/prefix-group.json": "85df0ba7f8ec7246b89f71fc591bd62eaeb101f74e788e5c34e340763dc3a820",
+    "examples/work-label-progress/tasks.json": "6c218531f57a75f4d24b94d68fa9c021f78ccb82ebcdb026e034ad95a0a676a5",
+    "examples/work.json": "5825099b5f8af0c25285bf180fbd3c05b6a803033ca0629d0642c5d033217252",
+    "schema.json": "7b5b688cf032e81ab08efec3f7527451c892e80b31cc6598aeb6dd32b7e37e8f"
   },
-  "note": "Copied from aq-server main at 9a1bffeb (aq-server #271: attempt recovery waits, launch retry backoff, owner_retry_pending with an attempt, at most 8 reasons)."
+  "note": "Copied from the approved read-only AQ Server revision; includes task-list readiness and scoped counts (#732, #572)."
 }

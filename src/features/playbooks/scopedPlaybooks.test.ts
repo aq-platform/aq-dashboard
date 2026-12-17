@@ -35,3 +35,10 @@ it("keeps every normal and error transition while omitting terminal edges from l
   expect(graph?.steps.get("return")?.transitions).toEqual([{ label: "On error", to: "return", error: true }]);
   expect(graph?.steps.get("return")?.scoped?.exits[0]?.ends_run).toBe(true);
 });
+
+it("reads the compiled entry point record returned by the library", () => {
+  const graph = { ...scopedGraphFixture, entries: { main: { start: "invoke", input: {}, outcomes: {} } } };
+  expect(adaptScopedGraph(graph, graph.artifact).graph?.entries.get("main")).toBe("invoke");
+  graph.entries.main.start = "absent";
+  expect(() => adaptScopedGraph(graph, graph.artifact)).toThrow("Invalid scoped playbook graph");
+});

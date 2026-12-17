@@ -22,6 +22,7 @@ import { Rail,TopBar,type ConnectionState } from "./ShellHeader";
 import {useShellSearch} from "./useShellSearch";
 import { PhoneNav } from "./ShellNavigation";
 import styles from "./Shell.module.css";
+import { PluginShell, PluginWorkNotices } from "../plugins/PluginShell";
 /** Matches the phone breakpoint in Shell.module.css. */
 const PHONE_QUERY = "(max-width: 767px)";
 function focusedRoute(location: ReturnType<typeof useLocation>) {
@@ -41,6 +42,9 @@ function connectionState(connection: Connection, online: boolean, unreachable: b
   return connection === "connected" && !unreachable ? "connected" : "reconnecting";
 }
 export function Shell() {
+  return <PluginShell><ShellContent /></PluginShell>;
+}
+function ShellContent() {
   const { bootstrap, connection } = useSession();
   const hostDecisions = bootstrap.capability(HOST_DECISIONS).enabled;
   const destinations = navigationDestinations(hostDecisions, bootstrap.capability(PERFORMANCE).enabled);
@@ -84,6 +88,7 @@ export function Shell() {
       <TopBar {...nav} canSearch={canSearch} usage={usage} searchAction={searchAction} />
       <main id="content" ref={content} className={styles.main}>
         <BundleNotice />
+        <PluginWorkNotices />
         <TitleFocusContext value={lastTitlePath}>
           <DocumentTitleProvider>
             <SupervisorWorkspace>

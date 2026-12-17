@@ -11,9 +11,9 @@ const resultId = "00000000-0000-0000-0000-000000000010";
 const recorded = { attempt_id: stopped.attempt_id, result_id: resultId, code: "result_ready", message: "A result is recorded." };
 const base = { freshness: "current", observed_at_ms: at - 1_000, valid_until_ms: end };
 
-function read(observation?: unknown, reasons: unknown[] = [stopped], now = at, retained = false) {
+function read(observation?: unknown, reasons: unknown[] = [stopped], now = at, retained = false, recovery?: unknown) {
   const raw = { ...example, data: {
-    ...example.data, hold_observation: observation, readiness: { ...example.data.readiness, reasons },
+    ...example.data, hold_observation: observation, readiness: { ...example.data.readiness, reasons, recovery },
   } };
   const { data } = adaptTaskWork(raw, example.project.id, example.data.task_id);
   const readAt = typeof observation === "object" && observation !== null && "observed_at_ms" in observation
@@ -92,4 +92,30 @@ test("unknown or conflicting observation fields keep the rest of the work read u
   expect(read({ ...observations.dependency, dependency_task_id: "not-a-uuid" }).status.tone).toBe("neutral");
   expect(read({ ...observations.queue_position, pr_url: "https://forge.example/aq/repo/pull/42?token=not-allowed" }).status.tone).toBe("neutral");
   expect(read("unavailable").status.tone).toBe("neutral");
+});
+
+test.each([
+  [observations.checks_progress, "Delivering · 8 of 10 checks passed"],
+  [observations.queue_position, "Delivering · merge queue #3"],
+  [observations.delivery_pending, "Finishing · awaiting delivery"],
+] as const)("specific delivery evidence takes precedence over effects reconciliation for %j", (observation, label) => {
+  const current = { ...base, ...observation, valid_until_ms: end };
+  for (const action of ["reconcile_worker_effects", "reconcile_delivery_effects"]) {
+    const recovery = { owner: "aq_worker", action, next_check_at: new Date(end).toISOString() };
+    const hold = read(current, [stopped], at, false, recovery);
+    expect(hold.recovery?.action).toBe(action);
+    expect(hold.status.label).toBe(label);
+    expect(read(current, [stopped], end, false, recovery).status.label).toBe("Progress unconfirmed");
+    const owner = { ...recovery, owner: "project_owner", open_decision: { id: resultId, kind: "review" } };
+    expect(read(current, [stopped], at, false, owner).status.label).toBe("Waiting on you");
+  }
+});
+
+test("a task waiting for a compatible workspace has no result to recover", () => {
+  const { data } = adaptTaskWork(example, example.project.id, example.data.task_id);
+  const reason = { code: "hosted_workspace_capacity_unavailable", message: "Waiting for a qualified worker." };
+  const held = { ...data, state: "held" as const, execution: null, reasons: [reason] };
+  expect(taskHoldStatus(held, null, at, at, false)?.status).toEqual({
+    label: "Waiting for workspace capacity", tone: "neutral", actor: undefined, reason,
+  });
 });

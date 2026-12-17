@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { AttachmentRequestError, attachmentRefusal } from "./attachmentRefusal";
 export { AttachmentRequestError } from "./attachmentRefusal";
 import { readBoundedBody } from "./responseBytes";
@@ -25,7 +26,7 @@ type AttachmentRequest = { path: string; init: RequestInit & { method: keyof typ
 
 async function attachmentRequest({ path, init, signal }: AttachmentRequest): Promise<Response> {
   try {
-    return await fetch(path, {
+    return await fetch(apiPath(path), {
       credentials: "same-origin", mode: "same-origin", cache: "no-store", redirect: "error", ...init,
     });
   } catch (error) {

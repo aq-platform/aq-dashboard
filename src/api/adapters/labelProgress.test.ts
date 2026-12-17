@@ -96,6 +96,6 @@ test("request and URL parameters", () => {
   expect(labelProgressSearch({ label: "group:alpha" }).toString()).toBe("label=group%3Aalpha");
   expect(labelProgressSearch({ label_prefix: "group:", open_only: true, limit: 100 }).toString()).toBe("label_prefix=group%3A&open_only=true&limit=100");
   const next = new URLSearchParams(withLabel("?scope=all&q=slice&state=completed&cursor=x&focus=1&view=gantt", "group:alpha"));
-  expect(Object.fromEntries(next)).toEqual({ scope: "all", q: "slice", state: "completed", view: "list", label: "group:alpha" });
+  expect(Object.fromEntries(next)).toEqual({ scope: "all", q: "slice", state: "completed", view: "gantt", focus: "1", label: "group:alpha" });
   expect(PROGRESS_STATES).toEqual(["draft", "active", "completed", "canceled"]);
 });

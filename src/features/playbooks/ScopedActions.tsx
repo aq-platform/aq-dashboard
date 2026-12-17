@@ -1,3 +1,4 @@
+import { apiPath } from "../../api/mount";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
@@ -59,7 +60,7 @@ export function DeletePlaybook({ playbook }: { playbook: PlaybookNode }) {
   async function remove() {
     setPending(true); setError(null); setAssigned(null);
     try {
-      const response = await fetch(`${base}/${encodeURIComponent(playbook.id)}?${new URLSearchParams({ expected_revision: String(playbook.revision) })}`, { method: "DELETE", credentials: "same-origin", headers: { Accept: "application/json", "X-AQ-Request": "1" } });
+      const response = await fetch(apiPath(`${base}/${encodeURIComponent(playbook.id)}?${new URLSearchParams({ expected_revision: String(playbook.revision) })}`), { method: "DELETE", credentials: "same-origin", headers: { Accept: "application/json", "X-AQ-Request": "1" } });
       if (!response.ok) throw httpError(response, await response.json().catch(() => undefined));
       setOpen(false);
       setSearch(previous => { const next = new URLSearchParams(previous); next.delete("playbook"); next.delete("playbookTab"); next.delete("step"); return next; });
@@ -72,7 +73,7 @@ export function DeletePlaybook({ playbook }: { playbook: PlaybookNode }) {
       <Toolbar><ActionButton disabled={pending || assigned !== null} onClick={() => void remove()}>Delete</ActionButton><ActionButton disabled={pending} onClick={() => setOpen(false)}>Cancel</ActionButton></Toolbar>
       {error && <p role="alert">{error}</p>}
       {assigned && <ul aria-label="Playbook assignments">{assigned.map((assignment, index) => {
-        const query = new URLSearchParams({ tab: "roles", scope: assignment.project_id === null ? "all" : `project:${assignment.project_id}`, role: assignment.role });
+        const query = new URLSearchParams({ tab: "playbooks", scope: assignment.project_id === null ? "all" : `project:${assignment.project_id}`, role: assignment.role });
         const projectName = projects.data?.view.find(p => p.id === assignment.project_id)?.label ?? assignment.project_id;
         return <li key={index}><Link to={`/settings?${query}`}>{assignment.project_id === null ? "Server default" : projectName} · {assignment.role}</Link></li>;
       })}</ul>}

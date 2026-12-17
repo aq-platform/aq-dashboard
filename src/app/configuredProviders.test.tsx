@@ -16,7 +16,7 @@ test("configured account appears without quota RPC or authentication claims", as
   capabilities(); let quotas = 0;
   server.use(http.get("/api/v1/provider-usage", () => { quotas++; return HttpResponse.json({}); }), http.get("/api/human/provider-accounts", () => HttpResponse.json(page)));
   renderApp("/overview");
-  const summary = await screen.findByText("OpenAI", { selector: "summary span span:first-child" });
+  const summary = await screen.findByText("Codex", { selector: "summary span span:first-child" });
   expect(summary).toBeInTheDocument();
   const header = await screen.findByRole("banner");
   expect(header.querySelector("summary")).toHaveTextContent("Enabled · server credentials present · quota unavailable");
@@ -36,10 +36,10 @@ test("disabled or unsupported configured capability makes no account request", a
 });
 test("a revoked read never leaves cached configured accounts visible", async () => {
   capabilities(); server.use(http.get("/api/human/provider-accounts", () => HttpResponse.json(page)));
-  const { queryClient } = renderApp("/overview"); await screen.findByText("OpenAI", { selector: "summary span span:first-child" });
+  const { queryClient } = renderApp("/overview"); await screen.findByText("Codex", { selector: "summary span span:first-child" });
   server.use(http.get("/api/human/provider-accounts", () => HttpResponse.json({}, { status: 403 })));
   await act(async () => { await queryClient.refetchQueries({ queryKey: ["aq"], type: "active" }); });
-  await waitFor(() => expect(screen.queryByText("OpenAI", { selector: "summary span span:first-child" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText("Codex", { selector: "summary span span:first-child" })).not.toBeInTheDocument());
   // QA §2A: a refused header read stays in the header; the rest of the dashboard remains.
   expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Access denied" })).not.toBeInTheDocument();

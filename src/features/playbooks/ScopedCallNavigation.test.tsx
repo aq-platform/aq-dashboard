@@ -23,7 +23,7 @@ beforeEach(() => {
   scroll.mockClear();
   server.resetHandlers(...handlersFor("default", { fixtures: true }));
   for (const [id, step] of [["recovery", call("publish", "review", "Publish")], ["review", call("ship", "routing", "Ship")]] as const) {
-    server.use(http.get(`/api/playbooks/${id}/graph`, () => HttpResponse.json({ ...scopedGraphFixture, steps: [step], chains: [] })));
+    server.use(http.get(`/api/playbooks/library/${id}/graph`, () => HttpResponse.json({ ...scopedGraphFixture, steps: [step], chains: [] })));
   }
 });
 afterAll(() => { server.close(); delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView; });
@@ -34,12 +34,12 @@ async function selectedTree(name: RegExp) {
 test("double click, inspector button and Enter follow IDs, retain every hop and restore caller steps with history", async () => {
   const { router } = renderApp("/playbooks?playbook=recovery");
   const publishNode = await screen.findByRole("button", { name: "call Publish" });
-  act(() => screen.getByRole("treeitem", { name: /^Recovery,/ }).focus());
+  act(() => screen.getByRole("treeitem", { name: /^Recovery / }).focus());
   await userEvent.keyboard("{ArrowLeft}");
-  expect(screen.queryByRole("treeitem", { name: /^Review child,/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("treeitem", { name: /^Review child / })).not.toBeInTheDocument();
   await userEvent.dblClick(publishNode);
   const ship = await screen.findByRole("button", { name: "call Ship" });
-  await selectedTree(/^Review child,/);
+  await selectedTree(/^Review child /);
   expect(router.state.location.search).toContain("playbook=review");
   expect(screen.getByRole("navigation", { name: "Playbook call trail" })).toHaveTextContent('Recovery > step "Publish" > Review child');
   await userEvent.click(ship);
@@ -50,7 +50,7 @@ test("double click, inspector button and Enter follow IDs, retain every hop and 
   expect(open).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   await screen.findByRole("button", { name: "join First join" });
-  await selectedTree(/^Routing,/);
+  await selectedTree(/^Routing /);
   const destination = router.state.location.search;
   expect(screen.getByRole("navigation", { name: "Playbook call trail" })).toHaveTextContent('Recovery > step "Publish" > Review child > step "Ship" > Routing');
   await act(() => router.navigate(-1));
@@ -68,12 +68,12 @@ test("double click, inspector button and Enter follow IDs, retain every hop and 
   expect(screen.queryByRole("navigation", { name: "Playbook call trail" })).not.toBeInTheDocument();
   await userEvent.keyboard("{Enter}");
   await screen.findByRole("button", { name: "call Ship" });
-  await selectedTree(/^Review child,/);
+  await selectedTree(/^Review child /);
 });
 
 test("trail survives direct URL loading and Called by selects the caller step", async () => {
   const trail = JSON.stringify([{ playbook: "recovery", name: "Recovery", step: "publish", title: "Publish" }]);
-  server.use(http.get("/api/playbooks/review", async () => {
+  server.use(http.get("/api/playbooks/library/review", async () => {
     const { scopedFixtures } = await import("../../mocks/scopedPlaybooks");
     return HttpResponse.json({ ...scopedFixtures.find(p => p.id === "review"), called_by: [{ playbook_id: "recovery", playbook_name: "Recovery", step_id: "publish" }] });
   }));
@@ -86,7 +86,7 @@ test("trail survives direct URL loading and Called by selects the caller step", 
 
 
 test("calling the same playbook creates another hop and resets its workflow selection", async () => {
-  server.use(http.get("/api/playbooks/recovery/graph", () => HttpResponse.json({ ...scopedGraphFixture, steps: [call("again", "recovery", "Repeat")], chains: [] })));
+  server.use(http.get("/api/playbooks/library/recovery/graph", () => HttpResponse.json({ ...scopedGraphFixture, steps: [call("again", "recovery", "Repeat")], chains: [] })));
   const { router } = renderApp("/playbooks?playbook=recovery");
   await userEvent.click(await screen.findByRole("button", { name: "call Repeat" }));
   await userEvent.click(screen.getByRole("button", { name: "Open called playbook" }));
@@ -98,13 +98,13 @@ test("calling the same playbook creates another hop and resets its workflow sele
 
 
 test("a call to another project opens its graph and tree selection, and Back restores the project scope", async () => {
-  server.use(http.get("/api/playbooks/project-child/graph", () => HttpResponse.json({ ...scopedGraphFixture, steps: [call("cross-project", "second-project", "Other project")], chains: [] })));
+  server.use(http.get("/api/playbooks/library/project-child/graph", () => HttpResponse.json({ ...scopedGraphFixture, steps: [call("cross-project", "second-project", "Other project")], chains: [] })));
   const { router } = renderApp("/playbooks?scope=project:p1&playbook=project-child");
   const node = await screen.findByRole("button", { name: "call Other project" });
   act(() => node.focus());
   await userEvent.keyboard("{Enter}");
   await screen.findByRole("button", { name: "join First join" });
-  await selectedTree(/^Second project policy,/);
+  await selectedTree(/^Second project policy /);
   expect(new URLSearchParams(router.state.location.search).has("scope")).toBe(false);
   await act(() => router.navigate(-1));
   expect(await screen.findByRole("button", { name: "call Other project", pressed: true })).toHaveFocus();

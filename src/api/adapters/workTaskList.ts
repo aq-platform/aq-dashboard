@@ -1,11 +1,12 @@
 import { ContractError, isRecord } from "./contract";
+import { adaptListReadiness, adaptReadinessCounts, OPEN_STATES, type ListReadiness, type ReadinessCounts } from "./taskListReadiness";
 import { validGraphId } from "./humanGraph";
 
 export const WORK_PAGE_SIZE = 50;
 
 export type WorkProject = { id: string; workspace_id: string; name: string };
-export type WorkTask = { id: string; workspace_id: string; title: string; task_state: string; updated_at: string };
-type WorkPage = { items: WorkTask[]; projects: WorkProject[]; unavailable_projects: number; next_cursor: string | null };
+export type WorkTask = ListReadiness & { id: string; workspace_id: string; title: string; task_state: string; updated_at: string };
+type WorkPage = { items: WorkTask[]; projects: WorkProject[]; unavailable_projects: number; next_cursor: string | null; state_counts?: ReadinessCounts };
 
 function check(ok: unknown): asserts ok {
   if (!ok) throw new ContractError("Invalid all-project Work page");
@@ -35,7 +36,10 @@ function validateTasks(rows: unknown[], workspaces: Set<string>, state?: string)
     check(validGraphId(task.workspace_id) && workspaces.has(task.workspace_id));
     check(validText(task.title, 512));
     check(typeof task.task_state === "string" && ["draft", "active", "completed", "canceled"].includes(task.task_state));
-    check(!state || task.task_state === state);
+    adaptListReadiness(task);
+    if (state === "draft") check(task.task_state === "draft");
+    else if (state && OPEN_STATES.includes(state as typeof OPEN_STATES[number])) check(task.state === state);
+    else check(!state || task.task_state === state);
     check(typeof task.updated_at === "string" && Number.isFinite(Date.parse(task.updated_at)));
     seen.add(task.id);
     usedWorkspaces.add(task.workspace_id);
@@ -56,5 +60,5 @@ export function adaptWorkTaskList(raw: unknown, state?: string): WorkPage {
     raw.unavailable_projects >= 0 && raw.unavailable_projects + raw.projects.length <= 4096);
   check(validCursor(raw.next_cursor, raw.items.length));
   validateTasks(raw.items, projectWorkspaces(raw.projects), state);
-  return { items: raw.items, projects: raw.projects, unavailable_projects: raw.unavailable_projects, next_cursor: raw.next_cursor };
+  return { state_counts: adaptReadinessCounts(raw.state_counts, "all"), items: raw.items, projects: raw.projects, unavailable_projects: raw.unavailable_projects, next_cursor: raw.next_cursor };
 }

@@ -36,8 +36,8 @@ export const DESTINATIONS: readonly Destination[] = [
   { id: "settings", label: "Settings", capability: null, workPackage: "D03", phone: "more" },
 ];
 
-/** Incomplete surfaces kept out of the navigation; their routes and deep links still work. Empty it to restore them. */
-export const NAV_HIDDEN: ReadonlySet<DestinationId> = new Set<DestinationId>(["decisions", "knowledge"]);
+/** Decisions appears in navigation when the host enables it. Deep links remain available. */
+export const NAV_HIDDEN: ReadonlySet<DestinationId> = new Set<DestinationId>(["decisions"]);
 
 export const NAV_DESTINATIONS: readonly Destination[] = navigationDestinations(false);
 

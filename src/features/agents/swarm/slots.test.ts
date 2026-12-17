@@ -156,7 +156,7 @@ describe("a machine's hold", () => {
     const holding = machineOf([{ ...worker(8, 0, []), holding: [{ ...hold, message: "Capability report expired" }] }, worker(null, 1, [agent(1)])], { state: "holding", holding: [hold] });
     expect(holdingNodes(holding)).toHaveLength(1);
     expect(shownMachineState(holding)).toBe("holding");
-    expect(workerCounts(viewOf([holding])).machines.map(machineShare)).toEqual(["Machine: 1 of 9 slots busy · holding"]);
+    expect(workerCounts(viewOf([holding])).machines.map(machineShare)).toEqual(["Machine: 1 of 9 slots busy · holding: Local Worker 1: Capability report expired"]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { BarChart3, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   formatPercent, LABEL_PREFIX_PARAM, LABEL_PROGRESS_LIMIT, labelParam, OPEN_ONLY_PARAM, PROGRESS_STATES,
   withLabel, type LabelDocument, type LabelGroup, type ProgressState, type StateTotals,
@@ -76,29 +76,40 @@ function unavailableNote(count: number) {
 }
 
 /** Server-supplied totals for the exact label applied to Work. */
-export function LabelSummary({ label, projectFor }: { label: string; projectFor: ProjectForWorkspace }) {
-  const progress = useLabelProgress({ label });
+export function LabelSummary({ label, q, project, projectFor }: {
+  label: string | null; q: string; project?: string; projectFor?: ProjectForWorkspace;
+}) {
+  const term = label ?? labelParam(q);
+  const progress = useLabelProgress(term ? { label: term, project_id: project } : null);
   const refresh = () => void progress.refetch();
   const group = progress.data?.groups[0];
-  return <Panel className={styles.summary} title={<>Label <span className={styles.labelName}>{label}</span></>}
-    actions={<ActionButton disabled={progress.isFetching} onClick={refresh}>Refresh progress</ActionButton>}>
-    {!progress.data ? <QueryStatus status={progress.isError ? "error" : "pending"} error={progress.error} label="label progress" subject="collection" onRetry={refresh}/>
+  if (!term || (!label && !group)) return null;
+  const counts = group?.task_counts;
+  return <section className={styles.summary} aria-label={`Label ${term}`}>
+    <details key={term} open={!group}>
+      <summary><span className={styles.labelName}>{term}</span>
+        {counts && <> · {counts.completed} of {plural(nonCanceled(counts), "task")} completed</>}
+        {group && group.percent_complete.by_points !== null && <> · <span className={styles.completedPoints}>{formatPercent(group.percent_complete.by_points)} of points</span></>}
+      </summary>
+      {!progress.data ? <QueryStatus status={progress.isError ? "error" : "pending"} error={progress.error} label="label progress" subject="collection" onRetry={refresh}/>
       : !group ? <p>No live tasks or documents in available projects carry this label.</p> : <>
         <div className={styles.stats}><GroupMeters group={group}/></div>
         <StateTable group={group}/>
         <p className={styles.meta}>{plural(group.unestimated_tasks, "unestimated task")}</p>
-        <DocumentLinks group={group} projectFor={projectFor}/>
+        <DocumentLinks group={group} projectFor={projectFor ?? (() => project)}/>
+        <ActionButton disabled={progress.isFetching} onClick={refresh}>Refresh progress</ActionButton>
       </>}
+    </details>
     {progress.data && unavailableNote(progress.data.unavailable_projects)}
-  </Panel>;
+  </section>;
 }
 
 /**
  * Gate for a label-filtered list: rows appear only after the server answered the label read, so an older
  * backend that ignores `label` shows its read problem rather than an unfiltered list.
  */
-export function LabelGate({ label, children }: { label: string | null; children: ReactNode }) {
-  const progress = useLabelProgress(label ? { label } : null);
+export function LabelGate({ label, project, children }: { label: string | null; project?: string; children: ReactNode }) {
+  const progress = useLabelProgress(label ? { label, project_id: project } : null);
   if (!label || progress.data) return children;
   return <QueryStatus status={progress.isError ? "error" : "pending"} error={progress.error} label="tasks with this label" subject="collection" onRetry={() => void progress.refetch()}/>;
 }
@@ -117,23 +128,17 @@ export function LabelChips({ labels, search, current, max, className }: {
 
 export const rowChipStyles = { list: styles.rowChips, item: styles.labelled, inspector: styles.inspectorChips };
 
-/** Toolbar: the active exact label with a clear control, and the way to the progress view. */
-export function LabelToolbar({ label, onClear }: { label: string | null; onClear(): void }) {
-  const [params] = useLatestSearchParams();
-  const scope = params.get("scope");
-  return <>
-    {label && <div className={styles.active} role="group" aria-label="Label filter">
-      <span title={label}>Label: {label}</span>
-      <button type="button" className={styles.clear} aria-label={`Clear label filter ${label}`} onClick={onClear}><X size={16} aria-hidden/></button>
-    </div>}
-    <Link className={styles.toolLink} to={{ pathname: LABEL_PROGRESS_ROUTE, search: scope ? `?${new URLSearchParams({ scope })}` : "" }}>
-      <BarChart3 size={18} aria-hidden/>Label progress
-    </Link>
-  </>;
+/** Only combined links need an independent clear control for their label. */
+export function LabelToolbar({ label, onClear }: { label: string; onClear(): void }) {
+  return <div className={styles.active} role="group" aria-label="Label filter">
+    <span title={label}>Label: {label}</span>
+    <button type="button" className={styles.clear} aria-label={`Clear label filter ${label}`} onClick={onClear}><X size={16} aria-hidden/></button>
+  </div>;
 }
 
 function workLink(label: string, scope: string | null) {
   const params = new URLSearchParams(scope ? { scope } : {});
+  params.set("view", "list");
   return { pathname: "/work", search: withLabel(params, label) };
 }
 

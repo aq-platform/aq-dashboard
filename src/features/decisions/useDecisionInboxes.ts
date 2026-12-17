@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
 import { adaptDecisions } from "../../api/adapters/decisions";
 import { adaptHostDecisions, HOST_DECISIONS_ROOT } from "../../api/adapters/hostDecisions";
+import { ContractError } from "../../api/adapters/contract";
 import { adaptQuestions, QUESTIONS_ROOT } from "../../api/adapters/questions";
 import { queryKey } from "../../api/queryKeys";
 import { PANEL_READ, useSession } from "../../app/session";
@@ -25,9 +26,21 @@ function useInboxes(state: InboxState, project: string | undefined, offered: { r
     queryFn: async ({ pageParam, signal }) => { const q = requestParams(state, project, pageParam); return adaptDecisions(await apiGet(`${ROOT}?${q}`, signal), project); },
     getNextPageParam: (last, pages) => pages.length < 4 ? last.cursor ?? undefined : undefined,
   });
-  const questions = useQuery({
+  const questions = useInfiniteQuery({
     queryKey: queryKey(queryContext, "question-inbox", { project, state }), enabled: offered.questions,
-    queryFn: async ({ signal }) => { const q = requestParams(state, project); return adaptQuestions(await apiGet(`${QUESTIONS_ROOT}?${q}`, signal), state === "open", project); },
+    initialPageParam: null as string | null,
+    queryFn: async ({ signal, pageParam }) => {
+      const q = requestParams(state === "dismissed" ? "open" : state, project, pageParam);
+      if (state === "dismissed") q.set("dismissed_only", "true");
+      const page = adaptQuestions(await apiGet(`${QUESTIONS_ROOT}?${q}`, signal), state !== "closed", project);
+      if (state === "dismissed" && page.items.some(item => !item.dismissible)) throw new ContractError("Unexpected dismissed question");
+      return page;
+    },
+    getNextPageParam: last => last.cursor ?? undefined,
+    select: ({ pages }) => {
+      const rows = pages.flatMap(page => page.items);
+      return { ...pages.at(-1)!, items: [...new Map(rows.map(row => [row.decisionId, row])).values()] };
+    },
   });
   const host = useQuery({
     queryKey: queryKey(queryContext, "host-decision-inbox", {}),
@@ -68,7 +81,7 @@ function reportedError(read: { isError: boolean; error: unknown }) {
 function questionRows(read: Reads["questions"], enabled: boolean) {
   if (!enabled) return;
   const data = read.data;
-  return { rows: data?.items, error: reportedError(read), more: Boolean(data?.cursor),
+  return { rows: data?.items, error: reportedError(read), more: Boolean(data?.cursor), loading: read.isFetching, load: () => void read.fetchNextPage(),
     serverTime: data?.serverTime, updatedAt: read.dataUpdatedAt };
 }
 

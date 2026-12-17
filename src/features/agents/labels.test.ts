@@ -3,7 +3,7 @@ import { observationDescription, observationReasonText, observedEnded, observedR
 test("each observation state has a plain label and a description", () => {
   expect(OBSERVATION_LABEL).toMatchObject({
     working: "Working", quiet: "No progress lately", stale: "No recent activity",
-    awaiting: "Starting", unknown: "Not observed", ended: "Ended",
+    awaiting: "Awaiting report", unknown: "Not observed", ended: "Ended",
   });
   for (const state of Object.keys(OBSERVATION_LABEL) as (keyof typeof OBSERVATION_LABEL)[]) {
     expect(OBSERVATION_DESCRIPTION[state]).toMatch(/\.$/);

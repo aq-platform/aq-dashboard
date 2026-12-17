@@ -60,6 +60,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("activation detail separates activate and rollback for new runs", async ({ page }) => {
+      test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       await page.goto("/playbooks?view=activations");
       await page.getByRole("list", { name: "Current playbook activations" }).getByRole("button").first().click();
       const panel = page.getByRole("region", { name: "Activation for new runs" });

@@ -91,9 +91,10 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
   // `?scenario=questions` (fixture mode) adds the labelled F5 agent questions to the decision inbox.
   // `?scenario=question-choices` adds creator-defined choices and Results-linked questions (proposed contract).
   const choices = fixtures && name === "question-choices";
-  const questions = fixtures && (name === "questions" || choices);
+  const supervisor = fixtures && name === "supervisor-questions";
+  const questions = fixtures && (name === "questions" || choices || supervisor);
   const decisionBootstrap = fixtures ? withDecisionFixtures(withFixtureCapabilities(s.bootstrap, s.media)) : s.bootstrap;
-  const bootstrap = questions ? withQuestionFixtures(decisionBootstrap) : decisionBootstrap;
+  const bootstrap = questions ? withQuestionFixtures(decisionBootstrap, supervisor) : decisionBootstrap;
   const workspaceResources = fixtures && name === "workspace-resources";
   const playbookNames: readonly string[] = fixtures ? PLAYBOOK_CAPABILITIES : [];
   const playbookCaps = fixtures ? playbookCapabilities(playbookMode(name)) : [];
@@ -108,13 +109,14 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
   };
 
   return [
+    http.get("*/api/plugins", () => HttpResponse.json({ plugins: [] })),
     ...(scoped_playbooks ? scopedPlaybookSettingsHandlers() : []),
     ...(fixtures ? performanceHandlers(name) : []),
     ...(workspaceResources ? workspaceResourceHandlers() : []),
     ...supervisorHandlers(name),
     ...decisionHandlers({ reads: s.reads, conflict: name === "decision-conflict", principal: bootstrap.principal.id }),
     ...(fixtures ? [...terminalHandlers(FIXTURE_TERMINALS), ...resultsHandlers({ media: s.media })] : []),
-    ...(questions ? questionHandlers({ choices }) : []),
+    ...(questions ? questionHandlers({ choices, supervisor }) : []),
     ...swarmDemoGraphHandlers(name),
     ...humanGraphHandlers(s.reads, s.graph),
     ...labelProgressHandlers(),

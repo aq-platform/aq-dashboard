@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { ApiError } from "./client";
 import { ContractError, isRecord } from "./adapters/contract";
 import { resultMediaPath } from "./resultMediaClient";
@@ -67,7 +68,7 @@ function unboundError(value: unknown) {
 }
 
 async function fetchUpload(path: string, action: UploadAction, deadline: AbortSignal, frozen?: FrozenUpload): Promise<Response> {
-  try { return await fetch(path, requestInit(action, deadline, frozen)); }
+  try { return await fetch(apiPath(path), requestInit(action, deadline, frozen)); }
   catch (error) {
     if (deadline.aborted) throw error;
     throw new ApiError("transport", "Upload status is unknown", { effectUnknown: action !== "lookup" });

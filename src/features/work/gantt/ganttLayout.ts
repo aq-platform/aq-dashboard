@@ -1,9 +1,11 @@
-import { ganttTaskPriority, type GanttSnapshot, type GanttTask } from "./ganttData";
+import { ganttTaskPriority, type GanttProject, type GanttDependency, type GanttSnapshot, type GanttTask } from "./ganttData";
 
-export type PositionedTask = GanttTask & { kind: "task"; key: string; project: string; row: number; start: number; span: number };
+type Track = GanttTask & { key: string; project: string; external: { incoming: string[]; outgoing: string[] } };
+export type PositionedTask = Track & { kind: "task"; row: number; start: number; span: number };
 type PositionedEdge = { id: string; source: PositionedTask; target: PositionedTask };
 /** `note` says why a shown project has no tracks, so a project is never silently omitted. */
-type ProjectRow = { kind: "project"; id: string; title: string; row: number; note?: string };
+type ProjectRow = { kind: "project"; id: string; title: string; row: number; note?: string; expanded?: boolean };
+export type ProjectTrackState = { project: GanttProject; expanded: boolean; note?: string };
 /** The end of a project's tracks while its task list has more to load. */
 export type MoreTasksRow = { kind: "more"; id: string; title: string; row: number; read: number };
 
@@ -12,25 +14,50 @@ export type MoreTasksRow = { kind: "more"; id: string; title: string; row: numbe
 const span = (task: GanttTask) => task.storyPoints ?? 1;
 const order = (a: GanttTask, b: GanttTask) => ganttTaskPriority(a.status) - ganttTaskPriority(b.status) || a.id.localeCompare(b.id);
 
-function projectGraph(project: GanttSnapshot) {
-  const byId = new Map(project.tasks.map(task => [task.id, task]));
-  const incoming = new Map(project.tasks.map(task => [task.id, new Set<string>()]));
-  const outgoing = new Map(project.tasks.map(task => [task.id, new Set<string>()]));
-  for (const edge of project.dependencies) {
-    incoming.get(edge.target)!.add(edge.source);
-    outgoing.get(edge.source)!.add(edge.target);
+const keyOf = (project: string, id: string) => `${project}/${id}`;
+
+/** Schedule once across all loaded projects. The same edge can be read from either
+ * endpoint. Project-qualified keys keep independent workspaces distinct. */
+function trackGraph(projects: GanttSnapshot[]) {
+  const tasks: Track[] = projects.flatMap(({ project, tasks }) => tasks.map(task => ({
+    ...task, key: keyOf(project.id, task.id), project: project.id, external: { incoming: [], outgoing: [] },
+  })));
+  const byId = new Map(tasks.map(task => [task.key, task]));
+  const incoming = new Map(tasks.map(task => [task.key, new Set<string>()]));
+  const outgoing = new Map(tasks.map(task => [task.key, new Set<string>()]));
+  const edges = new Map<string, GanttDependency>();
+  function connect(id: string, source: string, target: string) {
+    if (!byId.has(source) || !byId.has(target) || edges.has(id)) return;
+    incoming.get(target)!.add(source);
+    outgoing.get(source)!.add(target);
+    edges.set(id, { id, source, target });
   }
-  return { incoming, outgoing, byId };
+  for (const { project, dependencies, cross } of projects) {
+    for (const edge of dependencies) {
+      connect(keyOf(project.id, edge.id), keyOf(project.id, edge.source), keyOf(project.id, edge.target));
+    }
+    for (const { task_id, edge_id, direction, satisfied, other } of cross ?? []) {
+      const task = byId.get(keyOf(project.id, task_id));
+      if (!task || satisfied) continue;
+      const remote = other && keyOf(other.project_id, other.task_id);
+      if (!remote || !other.enabled || !byId.has(remote)) {
+        const name = other ? `${other.project_name} · ${other.title}` : "unavailable task in another project";
+        task.external[direction].push(name);
+      } else if (direction === "incoming") connect(edge_id, remote, task.key);
+      else connect(edge_id, task.key, remote);
+    }
+  }
+  return { tasks, incoming, outgoing, byId, edges };
 }
 
-type ProjectGraph = ReturnType<typeof projectGraph>;
+type TrackGraph = ReturnType<typeof trackGraph>;
 
-function schedule(project: GanttSnapshot, graph: ProjectGraph) {
+function schedule(graph: TrackGraph) {
   const { incoming, outgoing, byId } = graph;
   const starts = new Map<string, number>();
   const tracks = new Map<string, number>();
   const remaining = new Map([...incoming].map(([id, sources]) => [id, sources.size]));
-  const roots = project.tasks.filter(task => !remaining.get(task.id)).sort(order).map(task => task.id);
+  const roots = graph.tasks.filter(task => !remaining.get(task.key)).sort(order).map(task => task.key);
   const queue = [...roots];
   roots.forEach((id, index) => {
     starts.set(id, 0);
@@ -52,13 +79,16 @@ function schedule(project: GanttSnapshot, graph: ProjectGraph) {
   return { starts, queue, visited };
 }
 
-function connectedMatches(project: GanttSnapshot, graph: ProjectGraph, search: string) {
+function connectedMatches(graph: TrackGraph, search: string, runningFocus: boolean) {
   const { incoming, outgoing } = graph;
-  const matches = new Set(project.tasks.filter(task => task.title.toLowerCase().includes(search)).map(task => task.id));
-  // Search retains the connected tracks so a match never loses the context of its prerequisites.
+  const matches = new Set(graph.tasks.filter(task => runningFocus
+    ? task.status === "running"
+    : task.searchMatch ?? task.title.toLowerCase().includes(search)).map(task => task.key));
+  // Search includes prerequisites too. Overview follows only downstream edges so a
+  // shared dependent cannot pull an unrelated prerequisite into the focused chart.
   const included = [...matches];
   for (const id of included) {
-    for (const neighbor of [...incoming.get(id)!, ...outgoing.get(id)!]) {
+    for (const neighbor of runningFocus ? outgoing.get(id)! : [...incoming.get(id)!, ...outgoing.get(id)!]) {
       if (matches.has(neighbor)) continue;
       matches.add(neighbor);
       included.push(neighbor);
@@ -67,9 +97,9 @@ function connectedMatches(project: GanttSnapshot, graph: ProjectGraph, search: s
   return matches;
 }
 
-function emptyNote(project: GanttSnapshot, search: string) {
+function emptyNote(project: GanttSnapshot, search: string, shown: string) {
   const scope = project.continuation ? ` in the first ${project.read} tasks read` : "";
-  return search ? `No matching tasks${scope}` : `No unfinished tasks${scope}`;
+  return search ? `No matching tasks${scope}` : `No ${shown} tasks${scope}`;
 }
 
 class Timeline {
@@ -81,54 +111,60 @@ class Timeline {
   totalPoints = 1;
   unresolved = false;
 
-  append(project: GanttSnapshot, grouped: boolean, search: string) {
-    const graph = projectGraph(project);
-    const { starts, queue, visited } = schedule(project, graph);
-    const matches = connectedMatches(project, graph, search);
+  append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>, shown: string, group?: ProjectTrackState) {
     const more = Boolean(project.continuation);
-    // A search hides projects without matches; otherwise every grouped project keeps its row.
-    if (!matches.size && (search || !grouped) && !more) return;
+    // Supplied project controls stay visible even when a search has no matches.
+    if (!group && !matches.length && (search || !grouped) && !more) return;
     if (grouped) {
-      const note = matches.size ? undefined : emptyNote(project, search);
-      this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note });
+      const note = group?.expanded === false ? undefined : group?.note ?? (matches.length ? undefined : emptyNote(project, search, shown));
+      this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note, expanded: group?.expanded });
     }
-
-    const positioned = new Map<string, PositionedTask>();
-    const place = (id: string) => {
-      const item = graph.byId.get(id)!;
-      const task = this.placeTask(project.project.id, item, starts.get(id) ?? 0);
-      positioned.set(id, task);
-    };
-    for (const id of queue) if (matches.has(id)) place(id);
-    // Cycles and work downstream of them retain their observed links.
-    for (const id of matches) {
-      if (visited.has(id)) continue;
-      this.unresolved = true;
-      place(id);
+    for (const item of matches) {
+      const length = span(item), start = starts.get(item.key) ?? 0;
+      this.totalPoints = Math.max(this.totalPoints, start + length);
+      this.tasks.push({ ...item, kind: "task", row: this.rowCount++, start, span: length });
     }
-    this.addEdges(project, positioned);
     if (more) this.more.push({ kind: "more", id: project.project.id, title: project.project.label, row: this.rowCount++, read: project.read });
   }
 
-  private placeTask(project: string, item: GanttTask, start: number) {
-    const length = span(item);
-    this.totalPoints = Math.max(this.totalPoints, start + length);
-    const task: PositionedTask = { ...item, kind: "task", key: `${project}/${item.id}`, project, row: this.rowCount++, start, span: length };
-    this.tasks.push(task);
-    return task;
-  }
-
-  private addEdges(project: GanttSnapshot, positioned: Map<string, PositionedTask>) {
-    for (const edge of project.dependencies) {
-      const source = positioned.get(edge.source), target = positioned.get(edge.target);
-      if (source && target) this.edges.push({ id: `${project.project.id}/${edge.id}`, source, target });
+  addEdges(edges: Iterable<GanttDependency>) {
+    const positioned = new Map(this.tasks.map(task => [task.key, task]));
+    for (const { id, source, target } of edges) {
+      const from = positioned.get(source), to = positioned.get(target);
+      if (from && to) this.edges.push({ id, source: from, target: to });
     }
   }
 }
 
-export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string) {
+/** Overview prioritizes running rows. Work keeps its readiness order. */
+export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string, view: "work" | "running" | "overview" = "work", projectRows?: ProjectTrackState[]) {
   const timeline = new Timeline();
-  for (const project of projects) timeline.append(project, grouped, search);
+  const graph = trackGraph(projects);
+  const { starts, queue, visited } = schedule(graph);
+  const matches = connectedMatches(graph, search, view === "running");
+  const rows = new Map(projects.map(p => [p.project.id, [] as Track[]]));
+  for (const id of matches) {
+    if (!visited.has(id)) {
+      timeline.unresolved = true;
+      queue.push(id);
+    }
+  }
+  for (const id of queue) {
+    const task = graph.byId.get(id)!;
+    if (matches.has(id)) rows.get(task.project)!.push(task);
+  }
+  const rowOrder = view !== "work"
+    ? (a: Track, b: Track) => Number(b.status === "running") - Number(a.status === "running") || order(a, b)
+    : order;
+  const shown = view === "running" ? "running" : "unfinished";
+  const displayed = projectRows ?? projects.map(project => ({ project: project.project, expanded: true }));
+  for (const group of displayed) {
+    const snapshot = projects.find(item => item.project.id === group.project.id) ?? {
+      project: group.project, tasks: [], dependencies: [], partial: false, read: 0, continuation: null,
+    };
+    timeline.append(snapshot, grouped, search, rows.get(group.project.id)?.sort(rowOrder) ?? [], starts, shown, projectRows ? group : undefined);
+  }
+  timeline.addEdges(graph.edges.values());
   const { tasks, edges, groups, more, rowCount, totalPoints, unresolved } = timeline;
   return { tasks, edges, groups, more, rowCount, totalPoints, unresolved };
 }

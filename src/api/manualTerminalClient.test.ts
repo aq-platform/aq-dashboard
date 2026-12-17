@@ -114,3 +114,33 @@ describe('supervisor pane authority', () => {
     });
   }
 });
+
+describe('queued attempt input policy', () => {
+  it.each([
+    ['older worker with stdin closed', {}, true, true, false],
+    ['older worker with a native terminal', {}, false, true, true],
+    ['explicit keyboard support', { owner_input: true }, true, true, true],
+    ['explicit refusal', { owner_input: false }, false, true, false],
+    ['invalid signal', { owner_input: 'yes' }, false, true, false],
+    ['missing control capability', { owner_input: true }, true, false, false],
+  ] as const)('%s', async (_label, response, watchByDefault, allowControl, writable) => {
+    vi.stubGlobal('WebSocket', Socket);
+    vi.mocked(apiSend).mockResolvedValue({ generation: 7, ...response });
+    const states: TerminalState[] = [];
+    const c = connectManualTerminal({
+      terminalId: '10000000-0000-4000-8000-000000000001', watchByDefault, allowControl,
+      read: vi.fn(), write: vi.fn(async () => {}), reset: vi.fn(), state: s => states.push(s),
+    }, '/api/attempt-terminals/attempt/terminal', 'attempt');
+    try {
+      await vi.waitFor(() => expect(Socket.instances).toHaveLength(1));
+      const socket = Socket.instances[0]!;
+      expect(new URL(socket.url).searchParams.get('read_only')).toBe(String(!writable));
+      socket.frame(JSON.stringify({ kind: 'ready', server_time_ms: Date.now(), columns: 120, rows: 40 }));
+      await vi.waitFor(() => expect(states.at(-1)?.connected).toBe(true));
+      expect(states.at(-1)).toMatchObject({ controlling: writable, canControl: writable,
+        message: writable ? 'Connected — ready for typing' : 'Connected · Output only' });
+      c.sendInput(Uint8Array.of(65)); c.sendEscape(); c.resize(80, 10);
+      expect(socket.sent).toHaveLength(writable ? 3 : 0);
+    } finally { c.close(); }
+  });
+});

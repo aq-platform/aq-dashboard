@@ -12,7 +12,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() => {
   server.resetHandlers(...handlersFor("default", { fixtures: true })); writes = [];
   server.events.on("request:start", async ({ request }) => {
-    if (request.method !== "GET" && new URL(request.url).pathname.startsWith("/api/playbooks")) writes.push({ method: request.method, path: new URL(request.url).pathname + new URL(request.url).search, body: request.method === "DELETE" ? null : await request.clone().json() });
+    if (request.method !== "GET" && new URL(request.url).pathname.startsWith("/api/playbooks/library")) writes.push({ method: request.method, path: new URL(request.url).pathname + new URL(request.url).search, body: request.method === "DELETE" ? null : await request.clone().json() });
   });
 });
 afterEach(() => { server.resetHandlers(); server.events.removeAllListeners(); });
@@ -27,9 +27,9 @@ test("Save sends exact Markdown at its read revision without compiling; Not now 
   await editDescription();
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByText("Compile your changes to this playbook?");
-  expect(writes).toEqual([{ method: "PUT", path: "/api/playbooks/recovery/description", body: { markdown: "  # Revised\n\nExact Markdown.\n", expected_revision: 1 } }]);
+  expect(writes).toEqual([{ method: "PUT", path: "/api/playbooks/library/recovery/description", body: { markdown: "  # Revised\n\nExact Markdown.\n", expected_revision: 1 } }]);
   await userEvent.click(screen.getByRole("button", { name: "Not now" }));
-  expect(screen.getByRole("treeitem", { name: "Recovery, Edited and not compiled" })).toBeInTheDocument();
+  expect(screen.getByRole("treeitem", { name: "Recovery Edited and not compiled" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
   await userEvent.click(screen.getByRole("tab", { name: "Description" }));
   expect(await screen.findByText("Exact Markdown.")).toBeInTheDocument();
@@ -42,12 +42,12 @@ test("Compile is a separate request using the saved revision and shows compiling
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   const prompt = await screen.findByRole("region", { name: "Compile saved changes" });
   await userEvent.click(within(prompt).getByRole("button", { name: "Compile" }));
-  expect(await screen.findByRole("treeitem", { name: "Recovery, Compiling" })).toBeInTheDocument();
-  expect(writes[1]).toEqual({ method: "POST", path: "/api/playbooks/recovery/compiles", body: { expected_revision: 2 } });
+  expect(await screen.findByRole("treeitem", { name: "Recovery Compiling" })).toBeInTheDocument();
+  expect(writes[1]).toEqual({ method: "POST", path: "/api/playbooks/library/recovery/compiles", body: { expected_revision: 2 } });
 });
 
 test("a stale save preserves the draft and requires explicit reload", async () => {
-  server.use(http.put("/api/playbooks/recovery/description", () => HttpResponse.json({ error: "conflict", message: "changed" }, { status: 409 })));
+  server.use(http.put("/api/playbooks/library/recovery/description", () => HttpResponse.json({ error: "conflict", message: "changed" }, { status: 409 })));
   renderApp("/playbooks?playbook=recovery&playbookTab=description");
   await editDescription(); await userEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your edits are preserved");
@@ -68,7 +68,7 @@ test.each([[null, null], ["p1", "p1"], ["p1", "00000000-0000-0000-0000-000000000
   await userEvent.click(screen.getByRole("button", { name: "Add playbook" }));
   await waitFor(() => expect(screen.getByRole("tab", { name: "Description" })).toHaveAttribute("aria-selected", "true"));
   expect(await screen.findByRole("region", { name: "New policy" })).toBeInTheDocument();
-  expect(writes).toEqual([{ method: "POST", path: "/api/playbooks/", body: { name: "New policy", purpose: "Handle requests", scope: chosen ? { kind: "project", project_id: chosen } : { kind: "server" } } }]);
+  expect(writes).toEqual([{ method: "POST", path: "/api/playbooks/library/", body: { name: "New policy", purpose: "Handle requests", scope: chosen ? { kind: "project", project_id: chosen } : { kind: "server" } } }]);
   const query = new URLSearchParams(app.router.state.location.search);
   expect(query.get("playbook")).toBeTruthy();
   expect(query.get("playbookTab")).toBe("description");
@@ -87,10 +87,11 @@ test("delete refusal lists every assignment, including default, with Settings li
   for (const [i, role] of ["default", "developer", "reviewer"].entries()) {
     const target = new URL(links[i]!.getAttribute("href")!, "http://localhost");
     expect(target.pathname).toBe("/settings");
+    expect(target.searchParams.get("tab")).toBe("playbooks");
     expect(target.searchParams.get("role")).toBe(role);
     expect(target.searchParams.get("scope")).toBe(i === 0 ? "all" : `project:p${i}`);
   }
-  expect(writes).toEqual([{ method: "DELETE", path: "/api/playbooks/recovery?expected_revision=1", body: null }]);
+  expect(writes).toEqual([{ method: "DELETE", path: "/api/playbooks/library/recovery?expected_revision=1", body: null }]);
 });
 
 test("delete cancellation sends nothing, and successful 204 removes the selection and tree node", async () => {
@@ -100,7 +101,7 @@ test("delete cancellation sends nothing, and successful 204 removes the selectio
   expect(writes).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "Delete playbook" }));
   await userEvent.click(screen.getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Edited workflow, Edited and not compiled" })).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Edited workflow Edited and not compiled" })).not.toBeInTheDocument());
   expect(app.router.state.location.search).not.toContain("playbook=");
 });
 

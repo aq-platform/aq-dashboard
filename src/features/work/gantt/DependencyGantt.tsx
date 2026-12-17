@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { validGraphId } from "../../../api/adapters/humanGraph";
 import { useProjects, useProjectsCapability } from "../../../app/useProjects";
@@ -7,7 +7,10 @@ import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
 import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
-import { layoutGantt } from "./ganttLayout";
+import { workStateFilter } from "../labels";
+import { taskSearch } from "../taskSearch";
+import { layoutGantt, type PositionedTask } from "./ganttLayout";
+import { useProjectExpansion, useRunningGanttProjects } from "./projectExpansion";
 import styles from "./Gantt.module.css";
 
 export function ganttTaskTarget(project: string, id: string, search = "", keepAllProjects = false) {
@@ -22,11 +25,13 @@ export function ganttTaskTarget(project: string, id: string, search = "", keepAl
   return { pathname: `/work/${encodeURIComponent(id)}`, search: `?${params}` };
 }
 
-export function DependencyGantt({ project, selected, compact = false, search = "", focused = false, runningProjects = [], showOffline = true }: {
+/** Overview follows running tasks through their dependents. The toggle reveals unrelated work. */
+export function DependencyGantt({ project, selected, compact = false, search = "", focused = false, runningProjects = [], showOffline = true, focusRunning = false }: {
   project?: string; selected?: string; compact?: boolean; search?: string; focused?: boolean; runningProjects?: string[]; showOffline?: boolean;
+  focusRunning?: boolean;
 }) {
-  if (project) return <ProjectTracks projects={[{ id: project, label: project }]} {...{ selected, compact, search, focused, showOffline }} />;
-  return <AllProjectTracks {...{ compact, selected, search, focused, runningProjects, showOffline }} />;
+  if (project) return <ProjectTracks projects={[{ id: project, label: project }]} {...{ selected, compact, search, focused, showOffline, focusRunning }} />;
+  return <AllProjectTracks {...{ compact, selected, search, focused, runningProjects, showOffline, focusRunning }} />;
 }
 
 function prioritizeProjects(valid: GanttProject[], runningProjects: string[]) {
@@ -40,19 +45,29 @@ type MoreProjects = { remaining: number; load: () => void };
 /**
  * Loads the next batch when it scrolls into view at the end of the tracks, once the
  * loaded projects have settled. It stays a visible button for keyboard and touch users.
+ *
+ * The button is observed only while the loaded projects are settled. Projects arrive one at a time,
+ * and while only some have arrived the short tracks leave the button in view. An observation made
+ * then must not load more after the rest arrive and push the button out of view. Observing again
+ * once settled gives a fresh first observation of the final layout.
  */
-function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
+export function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [inView, setInView] = useState(false);
   const { load, remaining } = more;
   useEffect(() => {
     const target = button.current;
-    if (!target || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => setInView(entries.some(entry => entry.isIntersecting)));
+    if (busy || !target || typeof IntersectionObserver === "undefined") return;
+    let loaded = false;
+    const observer = new IntersectionObserver(entries => {
+      if (loaded || !entries.some(entry => entry.isIntersecting)) return;
+      // One batch per observation: the next batch observes again once it settles.
+      loaded = true;
+      observer.disconnect();
+      load();
+    });
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
-  useEffect(() => { if (inView && !busy) load(); }, [inView, busy, load]);
+  }, [busy, load, remaining]);
   return <div className={styles.loadMore}>
     <ActionButton ref={button} disabled={busy} onClick={load} data-gantt-load-projects>
       {busy ? "Loading projects…" : `Load more projects (${remaining} more)`}
@@ -60,9 +75,10 @@ function LoadMoreProjects({ more, busy }: { more: MoreProjects; busy: boolean })
   </div>;
 }
 
-function AllProjectTracks({ compact, selected, search, focused, runningProjects, showOffline }: {
-  compact: boolean; selected?: string; search: string; focused: boolean; runningProjects: string[]; showOffline: boolean;
+function AllProjectTracks({ compact, selected, search, focused, runningProjects, showOffline, focusRunning }: {
+  compact: boolean; selected?: string; search: string; focused: boolean; runningProjects: string[]; showOffline: boolean; focusRunning: boolean;
 }) {
+  const running = useRunningGanttProjects();
   const capability = useProjectsCapability();
   const projects = useProjects();
   const [shown, setShown] = useState(GANTT_PROJECT_BATCH);
@@ -79,24 +95,31 @@ function AllProjectTracks({ compact, selected, search, focused, runningProjects,
   return <>
     <RetainedNotice query={projects} showOffline={false} />
     {remaining > 0 && <p className={styles.message}>Showing {loaded.length} of {ordered.length} projects. Scroll to the end of the tracks to load more.</p>}
-    <ProjectTracks projects={loaded} grouped moreProjects={remaining > 0 ? { remaining, load: loadMore } : undefined}
-      {...{ compact, selected, search, focused, showOffline }} />
+    <ProjectTracks projects={loaded} grouped defaultExpanded={running} moreProjects={remaining > 0 ? { remaining, load: loadMore } : undefined}
+      {...{ compact, selected, search, focused, showOffline, focusRunning }} />
   </>;
 }
 
 type ProjectQueries = ReturnType<typeof useGanttProjects>;
 
+/** The previous list while it holds the same snapshots, so memoized layout survives a re-render. */
+function useSameItems<T>(snapshots: T[], equal: (a: T, b: T) => boolean = Object.is) {
+  const [kept, keep] = useState(snapshots);
+  const same = kept.length === snapshots.length && kept.every((snapshot, index) => equal(snapshot, snapshots[index]!));
+  if (!same) keep(snapshots);
+  return same ? kept : snapshots;
+}
+
 function trackStatus(queries: ProjectQueries, projects: GanttProject[]) {
   const available = queries.flatMap(query => query.data ?? []);
   const pending = queries.some(query => query.isPending);
   const error = queries.find(query => query.isError);
-  const refresh = () => queries.forEach(query => void query.refetch());
   const missing = projects.filter((_, index) => queries[index]!.isError && !queries[index]!.data);
-  const waiting = projects.filter((_, index) => queries[index]!.isPending);
+  const waiting = projects.filter((_, index) => queries[index]!.isPending || (queries[index]!.isFetching && !queries[index]!.isFetchedAfterMount));
   const partial = available.filter(snapshot => snapshot.partial);
   const loaded = queries.filter(query => query.data);
   const retained = loaded.find(query => query.isError) ?? loaded[0];
-  return { available, pending, error, refresh, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length), fetching: queries.some(query => query.isFetching) };
+  return { available, pending, error, missing, waiting, partial, retained, incomplete: Boolean(error || partial.length) };
 }
 
 type TrackStatus = ReturnType<typeof trackStatus>;
@@ -106,45 +129,49 @@ function TrackMessage({ show, children }: { show: boolean; children: ReactNode }
 }
 
 function TrackNotices({ status, grouped, showOffline }: { status: TrackStatus; grouped: boolean; showOffline: boolean }) {
-  const { retained, pending, missing, waiting, partial, incomplete, refresh, fetching } = status;
+  const { retained, pending, missing, waiting, partial } = status;
   return <>
     {retained && <RetainedNotice query={retained} showOffline={showOffline} />}
     <TrackMessage show={pending}>{grouped ? `Loading dependency tracks for ${waiting.map(p => p.label).join(", ")}…` : "Loading more dependency tracks…"}</TrackMessage>
     <TrackMessage show={missing.length > 0}>Tracks unavailable for {missing.map(m => m.label).join(", ")}.</TrackMessage>
     <TrackMessage show={partial.length > 0}>{grouped ? `Partial dependency coverage for ${partial.map(s => s.project.label).join(", ")}.` : "Some tasks or dependencies are unavailable in this view."}</TrackMessage>
-    {incomplete && <ActionButton disabled={fetching} onClick={refresh}>Refresh tracks</ActionButton>}
   </>;
 }
 
-function emptyTracks(status: TrackStatus, filter: string) {
+function emptyTracks(status: TrackStatus, filter: string, runningFocus: boolean) {
   if (filter) return "No matching tasks in these tracks.";
+  if (runningFocus) return "No tasks are running in these tracks.";
   if (status.incomplete) return "No unfinished tasks in the available tracks.";
   return "No unfinished tasks.";
 }
 
 type TracksProps = {
   projects: GanttProject[]; grouped?: boolean; selected?: string; compact: boolean; search: string; focused: boolean; showOffline: boolean;
-  moreProjects?: MoreProjects;
+  moreProjects?: MoreProjects; defaultExpanded?: ReadonlySet<string>; focusRunning?: boolean;
 };
 
 function ProjectTracks(props: TracksProps) {
-  const { projects, moreProjects } = props;
+  const { projects, moreProjects, grouped = false } = props;
+  const expansion = useProjectExpansion(props.defaultExpanded ?? new Set<string>());
+  const expandedProjects = grouped ? projects.filter(project => expansion.expanded(project.id)) : projects;
   // Task batches loaded per project (default 1); a partial project continues from its list cursor.
   const [batches, setBatches] = useState<Record<string, number>>({});
-  const queries = useGanttProjects(projects, batches);
-  const status = trackStatus(queries, projects);
+  const params = new URLSearchParams(props.search);
+  const queries = useGanttProjects(expandedProjects, batches, { ...taskSearch(params), state: workStateFilter(params.get("state")) });
+  const status = trackStatus(queries, expandedProjects);
   const moreTasks: MoreTasks = {
     load: project => setBatches(current => ({ ...current, [project]: (current[project] ?? 1) + 1 })),
-    loading: project => Boolean(queries[projects.findIndex(p => p.id === project)]?.isPlaceholderData),
+    loading: project => Boolean(queries[expandedProjects.findIndex(p => p.id === project)]?.isPlaceholderData),
   };
-  const { available, pending, error, refresh } = status;
+  const { available, pending, error } = status;
+  const retry = () => queries.forEach(query => void query.refetch());
   const footer = moreProjects && <LoadMoreProjects more={moreProjects} busy={pending} />;
-  if (!available.length) return <>
-    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={refresh} />
+  if (!grouped && !available.length) return <>
+    <QueryStatus status={pending ? "pending" : "error"} error={error?.error} label="dependency tracks" onRetry={retry} />
     {!pending && footer}
   </>;
 
-  return <AvailableTracks {...props} status={status} moreTasks={moreTasks} footer={footer} />;
+  return <AvailableTracks {...props} status={status} moreTasks={moreTasks} footer={footer} expansion={expansion} />;
 }
 
 function fullViewLink(props: TracksProps) {
@@ -153,20 +180,51 @@ function fullViewLink(props: TracksProps) {
   return <Link className={styles.openGantt} to={{ pathname: "/work", search: projectGanttSearch(project) }}>Open Gantt →</Link>;
 }
 
-function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: MoreTasks; footer: ReactNode }) {
-  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer } = props;
+function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: MoreTasks; footer: ReactNode; expansion: ReturnType<typeof useProjectExpansion> }) {
+  const { grouped = false, selected, compact, search, focused, showOffline, status, moreTasks, footer, expansion, focusRunning = false } = props;
+  const [showAll, setShowAll] = useState(false);
   const { available, pending } = status;
+  const runningFocus = focusRunning && !showAll;
   const fullView = fullViewLink(props);
-  const filter = (new URLSearchParams(search).get("q") ?? "").trim().slice(0, 256).toLowerCase();
-  const layout = layoutGantt(available, grouped, filter);
+  const selectedProject = grouped && new URLSearchParams(search).get("taskProject");
+  const selectedKey = selectedProject && selected ? `${selectedProject}/${selected}` : selected;
+  const { q, label } = taskSearch(new URLSearchParams(search));
+  const filter = (q || label || "").toLowerCase();
+  // Polls re-render the tracks; unchanged snapshots keep the same layout and link targets, so the
+  // canvas's memoized rows do not re-render.
+  const snapshots = useSameItems(available);
+  const projectRows = useSameItems(grouped ? props.projects.map(project => ({
+    project, expanded: expansion.expanded(project.id),
+    note: status.waiting.some(item => item.id === project.id) ? "Loading tasks…"
+      : status.missing.some(item => item.id === project.id) ? "Tracks unavailable" : undefined,
+  })) : [], (a, b) => a.project.id === b.project.id && a.project.label === b.project.label
+    && a.expanded === b.expanded && a.note === b.note);
+  const layout = useMemo(() => layoutGantt(snapshots, grouped, filter,
+    runningFocus ? "running" : focusRunning ? "overview" : "work", grouped ? projectRows : undefined),
+  [snapshots, grouped, filter, focusRunning, runningFocus, projectRows]);
+  const hidden = runningFocus ? snapshots.reduce((n, s) => n + s.tasks.length, 0) - layout.tasks.length : 0;
+  const keepAllProjects = grouped && !compact;
+  const linkTo = useCallback((task: PositionedTask) => ganttTaskTarget(task.project, task.id, search, keepAllProjects), [search, keepAllProjects]);
+  const direct = layout.tasks.filter(task => task.searchMatch).length;
+  const related = layout.tasks.filter(task => task.searchMatch === false).length;
   // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
-  const showCanvas = layout.tasks.length > 0 || layout.more.length > 0 || Boolean(footer);
+  const showCanvas = layout.groups.length > 0 || layout.tasks.length > 0 || layout.more.length > 0 || Boolean(footer);
+  // The toggle shares the canvas toolbar row with zoom and return-to-start; without a canvas it stands alone.
+  const heldToggle = focusRunning && (hidden > 0 || showAll) && <div className={styles.heldToggle}>
+    <ActionButton aria-pressed={showAll} onClick={() => setShowAll(shown => !shown)} data-gantt-show-held>
+      {showAll ? "Hide other work" : `Show other work (${hidden})`}
+    </ActionButton>
+    <span className={styles.message}>{showAll ? "All unfinished tasks, running first." : "Running tasks and the work that depends on them."}</span>
+  </div>;
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
+    {!showCanvas && heldToggle}
+    <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
-    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selected}
-      linkTo={task => ganttTaskTarget(task.project, task.id, search, grouped && !compact)} moreTasks={moreTasks} footer={footer} />
-      : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter)}</p>}{footer}</>}
+    {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
+      linkTo={linkTo} toggleProject={grouped ? expansion.toggle : undefined} moreTasks={moreTasks} footer={footer}
+      actions={heldToggle || undefined} />
+      : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter, runningFocus)}</p>}{footer}</>}
     {!showCanvas && fullView}
   </>;
 }

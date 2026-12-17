@@ -1,0 +1,5998 @@
+{
+  "$defs": {
+    "Accuracy": {
+      "enum": [
+        "exact",
+        "estimated",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "AcknowledgmentState": {
+      "description": "What the supervisor acknowledged (`message.ack`): nothing yet, `received`\nor `read`. Independent of delivery.",
+      "enum": [
+        "unacknowledged",
+        "received",
+        "read"
+      ],
+      "type": "string"
+    },
+    "ActionDescriptor": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/EntityRef"
+        }
+      },
+      "required": [
+        "kind",
+        "label",
+        "subject"
+      ],
+      "type": "object"
+    },
+    "ActionOutcome": {
+      "oneOf": [
+        {
+          "const": "ok",
+          "description": "Authorized, and no failure was reported.",
+          "type": "string"
+        },
+        {
+          "const": "refused",
+          "description": "Refused by authorization.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Authorized, then reported failed (a non-zero exit).",
+          "type": "string"
+        }
+      ]
+    },
+    "ActivityFreshness": {
+      "oneOf": [
+        {
+          "const": "fresh",
+          "description": "The heartbeat is within `heartbeat_stale_ms`.",
+          "type": "string"
+        },
+        {
+          "const": "stale",
+          "description": "The heartbeat lapsed; `activity` is `unknown`.",
+          "type": "string"
+        },
+        {
+          "const": "disconnected",
+          "description": "No session, a stopped or disabled supervisor, or a heartbeat older\nthan twice `heartbeat_stale_ms`; `activity` is `disconnected`.",
+          "type": "string"
+        }
+      ]
+    },
+    "ActivitySource": {
+      "description": "What backs `activity`.",
+      "oneOf": [
+        {
+          "const": "native_event",
+          "description": "A native session event from the supervisor's harness.",
+          "type": "string"
+        },
+        {
+          "const": "heartbeat",
+          "description": "The controller's heartbeat: phase and idle observation.",
+          "type": "string"
+        },
+        {
+          "const": "inferred",
+          "description": "A command the server recorded for this supervisor.",
+          "type": "string"
+        }
+      ]
+    },
+    "AdmissionBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "artifacts_needed": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "bytes_needed": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "charged_artifacts": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "charged_bytes": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "charged_artifacts",
+        "charged_bytes",
+        "artifacts_needed",
+        "bytes_needed"
+      ],
+      "type": "object"
+    },
+    "AdmissionCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "authority_status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "charged_artifacts": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "delivery_hold": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "holds_task": {
+          "type": "boolean"
+        },
+        "owner_decision": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "protected_delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProtectedDelivery"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publication_operation": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "releasable_artifacts": {
+          "description": "Charge removed if this attempt ceases to be live in the observed snapshot.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "releasable_bytes": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "report_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retained_result_head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retention_state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "settlement_hold": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_transfer_pending": {
+          "type": "boolean"
+        },
+        "stopped": {
+          "type": "boolean"
+        },
+        "task_hold": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt_id",
+        "task_id",
+        "holds_task",
+        "stopped",
+        "charged_artifacts",
+        "releasable_artifacts",
+        "releasable_bytes",
+        "source_transfer_pending"
+      ],
+      "type": "object"
+    },
+    "AdmissionCapacity": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_count": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/AdmissionCandidate"
+          },
+          "type": "array"
+        },
+        "live_offer_stage": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "project": {
+          "$ref": "#/$defs/AdmissionBudget"
+        },
+        "project_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "recent_unattached": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "recent_unattached_expires_at_ms": {
+          "description": "First millisecond when all currently recent unattached charges have expired.\nLive attempt and offer-stage pins can still keep those artifacts charged.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server": {
+          "$ref": "#/$defs/AdmissionBudget"
+        },
+        "shared_between_attempts": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "project",
+        "server",
+        "recent_unattached",
+        "live_offer_stage",
+        "shared_between_attempts",
+        "candidate_count",
+        "candidates"
+      ],
+      "type": "object"
+    },
+    "AgentPhase": {
+      "description": "Where a slot-holding attempt is.",
+      "oneOf": [
+        {
+          "const": "starting",
+          "description": "Offered, preparing or granted; the agent has not started.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "The agent started and its grant is live.",
+          "type": "string"
+        },
+        {
+          "const": "finishing",
+          "description": "Stopped, cancelled or expired; the slot is not released yet.",
+          "type": "string"
+        }
+      ]
+    },
+    "AntigravityQuotaPool": {
+      "additionalProperties": false,
+      "properties": {
+        "five_hour": {
+          "$ref": "#/$defs/AntigravityQuotaWindow"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "weekly": {
+          "$ref": "#/$defs/AntigravityQuotaWindow"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "weekly",
+        "five_hour"
+      ],
+      "type": "object"
+    },
+    "AntigravityQuotaWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remaining_percent": {
+          "format": "double",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "resets_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ApiVersion": {
+      "enum": [
+        "dashboard-read-1"
+      ],
+      "type": "string"
+    },
+    "ArtifactSource": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "digest"
+      ],
+      "type": "object"
+    },
+    "AttentionDismissal": {
+      "additionalProperties": false,
+      "properties": {
+        "attention_id": {
+          "type": "string"
+        },
+        "dismissed": {
+          "description": "Always true on success; the entry stays cleared across refreshes.",
+          "type": "boolean"
+        },
+        "dismissed_at_ms": {
+          "description": "Original timestamp, unchanged on replay.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "expected_revision": {
+          "description": "The source revision whose notification was dismissed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attention_id",
+        "dismissed",
+        "expected_revision",
+        "dismissed_at_ms"
+      ],
+      "type": "object"
+    },
+    "AttentionItem": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionDescriptor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dismissible": {
+          "description": "True when the entry is informational and may be cleared with\n`POST /api/v1/attention/{attention_id}/dismiss`. Clearing hides this notification\nfor the caller only; it never resolves the underlying record. Absent\n(false) for unresolved decisions and other entries that need their own\ncontrols.",
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "impact": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AttentionKind"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "question": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AttentionQuestion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The open owner question behind a `question` entry. Absent for other kinds."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subject": {
+          "$ref": "#/$defs/EntityRef"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "reason",
+        "impact",
+        "subject"
+      ],
+      "type": "object"
+    },
+    "AttentionKind": {
+      "description": "Kinds an attention entry can have. Since 2026-12-09 the list carries the\ndecisions the owner answers (`decision`, `question`) and\n`sandbox_admission_deferred`, whose threshold is an owner Setting.\n`blocked`, `failed`, `uncertain_operation`, `worker_offline` and\n`internal_work` stay valid values for older clients and filters, but no\nentry has them: those records stay on their own reads.",
+      "enum": [
+        "decision",
+        "question",
+        "blocked",
+        "failed",
+        "uncertain_operation",
+        "worker_offline",
+        "sandbox_admission_deferred",
+        "internal_work"
+      ],
+      "type": "string"
+    },
+    "AttentionPage": {
+      "additionalProperties": false,
+      "description": "One page of the full attention list, with the coverage of every source behind it.",
+      "properties": {
+        "has_more": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/AttentionItem"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "description": "Per-source coverage, as in the overview, so a partial list is not read as complete.",
+          "items": {
+            "$ref": "#/$defs/SourceObservation"
+          },
+          "type": "array"
+        },
+        "total": {
+          "$ref": "#/$defs/Total",
+          "description": "Entries matching the filter. Unknown, not zero, while an owner is unavailable."
+        }
+      },
+      "required": [
+        "items",
+        "has_more",
+        "total",
+        "sources"
+      ],
+      "type": "object"
+    },
+    "AttentionQuestion": {
+      "additionalProperties": false,
+      "description": "An open owner question as the attention list shows it. The entry's\n`project` is the question's project and `subject` its decision; answering\nit (`question.answer`) removes the entry.",
+      "properties": {
+        "choices": {
+          "description": "The answer choices, in order: a choice question's options, else the\nchoices of a supervisor's escalation of this revision. Empty for a\nfree-text question nobody offered choices for.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "recommended_choice": {
+          "description": "The choice the escalating supervisor recommends, when there is one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task_id": {
+          "description": "The task the question is about. Absent for a question about no task,\nsuch as one a supervisor asks about a worker.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The question, as asked.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "choices"
+      ],
+      "type": "object"
+    },
+    "AvailabilityReason": {
+      "enum": [
+        "account_disabled",
+        "no_fresh_node_report",
+        "credential_unavailable_on_nodes"
+      ],
+      "type": "string"
+    },
+    "AvailabilityState": {
+      "enum": [
+        "available",
+        "unavailable",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_generation": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "attempt_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "lineage_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "project_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity2"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "task_id",
+        "lineage_id",
+        "attempt_id",
+        "attempt_generation",
+        "session"
+      ],
+      "type": "object"
+    },
+    "Bootstrap": {
+      "additionalProperties": false,
+      "properties": {
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "type": "array"
+        },
+        "contracts": {
+          "items": {
+            "$ref": "#/$defs/ContractRef"
+          },
+          "type": "array"
+        },
+        "default_scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "global_supervisor": {
+          "$ref": "#/$defs/Supervisor"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "principal": {
+          "$ref": "#/$defs/Principal"
+        },
+        "product": {
+          "$ref": "#/$defs/Product"
+        }
+      },
+      "required": [
+        "principal",
+        "product",
+        "contracts",
+        "capabilities",
+        "limits",
+        "default_scope",
+        "global_supervisor"
+      ],
+      "type": "object"
+    },
+    "Capability": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "operation_retention": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationRetention"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/CapabilityVersion"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "CapabilityVersion": {
+      "enum": [
+        "1"
+      ],
+      "type": "string"
+    },
+    "Capacity": {
+      "additionalProperties": false,
+      "description": "X1/X2 installation capacity: slot load, per-node placement eligibility and\nper-account provider availability. Owner-only and installation-wide.",
+      "properties": {
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/NodeCapacity"
+          },
+          "type": "array"
+        },
+        "providers": {
+          "items": {
+            "$ref": "#/$defs/ProviderAvailability"
+          },
+          "type": "array"
+        },
+        "slots": {
+          "$ref": "#/$defs/SlotSummary"
+        }
+      },
+      "required": [
+        "slots",
+        "nodes",
+        "providers"
+      ],
+      "type": "object"
+    },
+    "CheckpointCommentAnswer": {
+      "additionalProperties": false,
+      "description": "Who said what: the immutable comment revision, its human author, the\nacting supervisor (null when the owner acted directly) and the outcome.",
+      "properties": {
+        "acting_user_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "author_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "comment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "comment_revision": {
+          "pattern": "^[1-9][0-9]{0,18}$",
+          "type": "string"
+        },
+        "operation_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CheckpointCommentOutcome"
+        },
+        "recorded_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "supervisor_actor_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "operation_id",
+        "outcome",
+        "comment_id",
+        "comment_revision",
+        "author_id",
+        "acting_user_id",
+        "recorded_at_ms"
+      ],
+      "type": "object"
+    },
+    "CheckpointCommentOutcome": {
+      "enum": [
+        "approved",
+        "changes_requested"
+      ],
+      "type": "string"
+    },
+    "CheckpointSignoff": {
+      "description": "Who may approve a checkpoint question: the supervisor from the owner's\nunambiguous Results comment, or only the owner's own answer.",
+      "enum": [
+        "comment",
+        "explicit"
+      ],
+      "type": "string"
+    },
+    "Completeness": {
+      "enum": [
+        "complete",
+        "partial",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "Constraint": {
+      "additionalProperties": false,
+      "properties": {
+        "explanation": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "explanation"
+      ],
+      "type": "object"
+    },
+    "ContextSource": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/ArtifactSource"
+        },
+        "delivery": {
+          "type": "string"
+        },
+        "provenance": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "artifact",
+        "provenance",
+        "delivery",
+        "required"
+      ],
+      "type": "object"
+    },
+    "ContractRef": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/ContractVersion"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "digest"
+      ],
+      "type": "object"
+    },
+    "ContractVersion": {
+      "enum": [
+        "dashboard-read-1",
+        "dashboard-actions-1"
+      ],
+      "type": "string"
+    },
+    "Controller": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "Counts": {
+      "additionalProperties": false,
+      "properties": {
+        "needs_you": {
+          "$ref": "#/$defs/Total"
+        },
+        "ready": {
+          "$ref": "#/$defs/Total"
+        },
+        "recovering": {
+          "$ref": "#/$defs/Total"
+        },
+        "running": {
+          "$ref": "#/$defs/Total"
+        }
+      },
+      "required": [
+        "running",
+        "ready",
+        "needs_you",
+        "recovering"
+      ],
+      "type": "object"
+    },
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/Completeness"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "CreditPreferenceReason": {
+      "oneOf": [
+        {
+          "enum": [
+            "policy_expired",
+            "balance_missing",
+            "balance_stale",
+            "balance_exhausted"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "active",
+          "description": "Fresh positive balance: the account stays preferred past its included limit.",
+          "type": "string"
+        }
+      ]
+    },
+    "CreditPreferenceStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "ends_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "selection_reason": {
+          "$ref": "#/$defs/CreditPreferenceReason",
+          "description": "Why selection does or does not prefer the account now."
+        }
+      },
+      "required": [
+        "ends_at",
+        "selection_reason"
+      ],
+      "type": "object"
+    },
+    "DeliveryState": {
+      "description": "Whether the supervisor's session was handed the message: `delivered` once\nits recorded delivery cursor for the stream reached the message,\n`pending` before, `unknown` with no session record.",
+      "enum": [
+        "delivered",
+        "pending",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "Digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "Eligibility": {
+      "additionalProperties": false,
+      "properties": {
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/IneligibleReason"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/EligibilityState"
+        }
+      },
+      "required": [
+        "state",
+        "reasons"
+      ],
+      "type": "object"
+    },
+    "EligibilityState": {
+      "enum": [
+        "eligible",
+        "ineligible"
+      ],
+      "type": "string"
+    },
+    "EntityRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceRevision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "type": "object"
+    },
+    "Envelope": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Bootstrap"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope10": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Page2"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope11": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/AttentionPage"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope2": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Overview"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope3": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Search"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope4": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/$defs/ProviderUsage"
+          },
+          "type": "array"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope5": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Capacity"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope6": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Swarm"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope7": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/Page"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope8": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/SessionDetail"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "Envelope9": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/ApiVersion"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "data": {
+          "$ref": "#/$defs/SessionOperations"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "pending_operations": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "server_time": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "api_version",
+        "request_id",
+        "server_time",
+        "scope",
+        "data",
+        "observation",
+        "pending_operations",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "HoldCode": {
+      "enum": [
+        "worker_offline",
+        "worker_revoked",
+        "worker_stopped",
+        "worker_draining",
+        "capability_unreported",
+        "capability_expired",
+        "measurement_expired",
+        "measurement_unavailable",
+        "node_spend_ceiling_reached",
+        "node_spend_unaccounted",
+        "node_disk_pressure",
+        "sandbox_admission_deferred",
+        "cpu_above_threshold",
+        "memory_above_threshold",
+        "agent_maximum_reached",
+        "no_machine_online",
+        "no_eligible_machine",
+        "no_free_slot",
+        "history_rate_limited",
+        "history_cap_reached",
+        "tasks_held",
+        "launch_overdue"
+      ],
+      "type": "string"
+    },
+    "HoldReason": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/HoldCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "remedy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "HostProbe": {
+      "enum": [
+        "not_applicable",
+        "fresh",
+        "stale",
+        "missing"
+      ],
+      "type": "string"
+    },
+    "InMotion": {
+      "additionalProperties": false,
+      "properties": {
+        "last_progress_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_constraint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Constraint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "running": {
+          "$ref": "#/$defs/Total"
+        }
+      },
+      "required": [
+        "project",
+        "running"
+      ],
+      "type": "object"
+    },
+    "InboxAcknowledgment": {
+      "additionalProperties": false,
+      "properties": {
+        "at_ms": {
+          "description": "When the supervisor acknowledged; null while `unacknowledged`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/AcknowledgmentState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "InboxAttachment": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "media_type": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "size_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "name",
+        "media_type",
+        "size_bytes"
+      ],
+      "type": "object"
+    },
+    "InboxDelivery": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/DeliveryState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "InboxSender": {
+      "description": "Who sent a message, resolved by the server from the stored sender. A\nsender the server cannot place is `unknown`, never guessed.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The owner, in the supervisor's conversation.",
+          "properties": {
+            "kind": {
+              "const": "owner",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The global supervisor.",
+          "properties": {
+            "conversation_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "const": "global_supervisor",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "conversation_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A project supervisor, with the name of its project binding (null when\nthe binding has no name).",
+          "properties": {
+            "conversation_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "const": "project_supervisor",
+              "type": "string"
+            },
+            "project_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "project_name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "conversation_id",
+            "project_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A task session of a project.",
+          "properties": {
+            "kind": {
+              "const": "task_session",
+              "type": "string"
+            },
+            "project_id": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "project_name": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "task_id": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An AQ server component (`digest`, `internal_work`, `supervisor.nudge`,\n`stall_ladder`, ...).",
+          "properties": {
+            "component": {
+              "pattern": "^[a-z][a-z0-9_.]{0,63}$",
+              "type": "string"
+            },
+            "kind": {
+              "const": "system",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "component"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "unknown",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "InboxStream": {
+      "description": "Which of the supervisor's two mail streams a message is in: owner mail in\nits conversation, or the internal inbox (notices, digests, nudges, mail\nfrom other supervisors and task sessions).",
+      "enum": [
+        "owner",
+        "internal"
+      ],
+      "type": "string"
+    },
+    "IneligibleReason": {
+      "description": "Why placement would refuse new work on a node. Ceiling reasons are the\nplacement refusal codes.",
+      "oneOf": [
+        {
+          "enum": [
+            "worker_offline",
+            "worker_revoked",
+            "capability_unreported",
+            "capability_expired",
+            "node_concurrency_ceiling_reached",
+            "node_spend_ceiling_reached",
+            "node_spend_unaccounted",
+            "node_disk_pressure"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "sandbox_admission_deferred",
+          "description": "The node's machine cannot admit a sandbox now (`NodeCapacity.sandbox_admission`).",
+          "type": "string"
+        }
+      ]
+    },
+    "InstructionProvenance": {
+      "additionalProperties": false,
+      "description": "Where the launch instructions came from; credentials are never projected.",
+      "properties": {
+        "agent_profile": {
+          "$ref": "#/$defs/ArtifactSource"
+        },
+        "catalog": {
+          "$ref": "#/$defs/ArtifactSource"
+        },
+        "context": {
+          "items": {
+            "$ref": "#/$defs/ContextSource"
+          },
+          "type": "array"
+        },
+        "modules": {
+          "items": {
+            "$ref": "#/$defs/ArtifactSource"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "catalog",
+        "agent_profile",
+        "modules",
+        "context"
+      ],
+      "type": "object"
+    },
+    "IntelligenceClass": {
+      "enum": [
+        "fast",
+        "standard",
+        "deep"
+      ],
+      "type": "string"
+    },
+    "InventoryRejection": {
+      "additionalProperties": false,
+      "description": "The latest authenticated inventory refusal observed by this server.",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "observed_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "status": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "observed_at_ms",
+        "stage",
+        "status",
+        "code"
+      ],
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_page_size": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "snapshot_members": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "snapshot_ttl_ms": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page_size",
+        "max_page_size",
+        "snapshot_members",
+        "snapshot_ttl_ms"
+      ],
+      "type": "object"
+    },
+    "LineageUsage": {
+      "additionalProperties": false,
+      "description": "H2 task-lineage ledger totals; spend is a known lower bound unless complete.",
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "currency": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ledger_revision": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lineage_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "rate_card": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateCardRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Current configured rate-card revision for this session's provider and model."
+        },
+        "spent_microunits": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "lineage_id",
+        "ledger_revision",
+        "complete"
+      ],
+      "type": "object"
+    },
+    "LoadSource": {
+      "enum": [
+        "linux",
+        "windows_host"
+      ],
+      "type": "string"
+    },
+    "MachineControl": {
+      "additionalProperties": false,
+      "description": "The owner's control of a service machine (spec 0007 phase 1).",
+      "properties": {
+        "desired": {
+          "$ref": "#/$defs/MachineDesired"
+        },
+        "generation": {
+          "description": "Decimal compare-and-swap generation for worker.start/stop/drain.",
+          "pattern": "^[1-9][0-9]{0,18}$",
+          "type": "string"
+        },
+        "pending_handoffs": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "desired",
+        "generation",
+        "pending_handoffs"
+      ],
+      "type": "object"
+    },
+    "MachineCost": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "type": "string"
+        },
+        "micros_per_hour": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "started_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "currency",
+        "micros_per_hour",
+        "started_at"
+      ],
+      "type": "object"
+    },
+    "MachineDesired": {
+      "enum": [
+        "running",
+        "draining",
+        "stopped"
+      ],
+      "type": "string"
+    },
+    "MachineHardware": {
+      "additionalProperties": false,
+      "properties": {
+        "disk_free_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "disk_total_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "logical_cpus": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "memory_total_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "logical_cpus",
+        "memory_total_bytes"
+      ],
+      "type": "object"
+    },
+    "MachineKind": {
+      "enum": [
+        "local",
+        "cloud"
+      ],
+      "type": "string"
+    },
+    "MachineLoad": {
+      "additionalProperties": false,
+      "description": "Live machine load in basis points (0-10000).",
+      "properties": {
+        "cpu_avg_15m_bps": {
+          "description": "Mean of the samples in the last 15 minutes; null when there are none.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cpu_busy_bps": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "host_probe": {
+          "$ref": "#/$defs/HostProbe"
+        },
+        "memory_avg_15m_bps": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "memory_used_bps": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "samples_15m": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "$ref": "#/$defs/LoadSource"
+        }
+      },
+      "required": [
+        "source",
+        "host_probe",
+        "cpu_busy_bps",
+        "memory_used_bps",
+        "samples_15m",
+        "observed_at",
+        "fresh"
+      ],
+      "type": "object"
+    },
+    "MachineState": {
+      "enum": [
+        "online",
+        "holding",
+        "offline",
+        "stopped",
+        "booting"
+      ],
+      "type": "string"
+    },
+    "NodeCapacity": {
+      "additionalProperties": false,
+      "properties": {
+        "backend_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capability_fresh_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capability_observed_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eligibility": {
+          "$ref": "#/$defs/Eligibility"
+        },
+        "health": {
+          "$ref": "#/$defs/WorkerHealth"
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "$ref": "#/$defs/EntityRef"
+        },
+        "sandbox_admission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SandboxAdmission"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present while the node's machine defers sandbox admission; its slots are not idle."
+        },
+        "slots": {
+          "$ref": "#/$defs/NodeSlots"
+        },
+        "storage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeStorage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "node",
+        "name",
+        "health",
+        "slots",
+        "eligibility"
+      ],
+      "type": "object"
+    },
+    "NodeSlots": {
+      "additionalProperties": false,
+      "description": "A node's slots: `total`/`idle` are null when no backend advertises them.",
+      "properties": {
+        "availability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlotAvailabilityObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Worker source coverage and reasons; absent in older server responses."
+        },
+        "idle": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "occupied": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "occupied"
+      ],
+      "type": "object"
+    },
+    "NodeStorage": {
+      "additionalProperties": false,
+      "description": "The latest SBX25 storage report for a node.",
+      "properties": {
+        "disk_free_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disk_reserved_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disk_total_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disk_used_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "preserved_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "preserved_count": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used_bps": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "used_bps",
+        "disk_total_bytes",
+        "disk_used_bytes",
+        "disk_free_bytes",
+        "disk_reserved_bytes",
+        "preserved_count",
+        "preserved_bytes",
+        "observed_at"
+      ],
+      "type": "object"
+    },
+    "NudgeObservation": {
+      "additionalProperties": false,
+      "description": "H3 nudge (ladder or owner) and its F3 mailbox delivery.",
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "delivered_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery": {
+          "description": "`delivered`, `unknown`, `inbox_only` or `queued`.",
+          "type": "string"
+        },
+        "inbox_only": {
+          "type": "boolean"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "source": {
+          "description": "`stall_ladder` or `owner`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "source",
+        "created_at",
+        "inbox_only",
+        "delivery"
+      ],
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/Completeness"
+        },
+        "fresh_until": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed_at",
+        "fresh_until",
+        "source",
+        "quality",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "OperationRetention": {
+      "additionalProperties": false,
+      "properties": {
+        "minimum_days": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "retired_ids_indefinite": {
+          "type": "boolean"
+        },
+        "unresolved_indefinite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minimum_days",
+        "unresolved_indefinite",
+        "retired_ids_indefinite"
+      ],
+      "type": "object"
+    },
+    "Overview": {
+      "additionalProperties": false,
+      "properties": {
+        "attention": {
+          "items": {
+            "$ref": "#/$defs/AttentionItem"
+          },
+          "type": "array"
+        },
+        "counts": {
+          "$ref": "#/$defs/Counts"
+        },
+        "in_motion": {
+          "items": {
+            "$ref": "#/$defs/InMotion"
+          },
+          "type": "array"
+        },
+        "recent_outcomes": {
+          "items": {
+            "$ref": "#/$defs/RecentOutcome"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SourceObservation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "counts",
+        "attention",
+        "in_motion",
+        "recent_outcomes"
+      ],
+      "type": "object"
+    },
+    "OwnerAvailability": {
+      "additionalProperties": false,
+      "properties": {
+        "generation": {
+          "description": "Decimal compare-and-swap generation for swarm.availability.set.",
+          "pattern": "^[1-9][0-9]{0,18}$",
+          "type": "string"
+        },
+        "note": {
+          "description": "Why the state differs from the last switch, e.g. `unset` because the\nowner who set it is no longer an owner. Absent otherwise.",
+          "maxLength": 200,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/OwnerAvailabilityState"
+        }
+      },
+      "required": [
+        "state",
+        "generation"
+      ],
+      "type": "object"
+    },
+    "OwnerAvailabilityState": {
+      "description": "The owner's sticky availability switch (spec 0007 Q2). `unset` keeps the\nmanual observations of before; `off` stops new offers.",
+      "enum": [
+        "unset",
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
+    "Page": {
+      "additionalProperties": false,
+      "properties": {
+        "has_more": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SessionSummary"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "total": {
+          "$ref": "#/$defs/Total"
+        }
+      },
+      "required": [
+        "items",
+        "has_more",
+        "snapshot_id",
+        "total"
+      ],
+      "type": "object"
+    },
+    "Page2": {
+      "additionalProperties": false,
+      "properties": {
+        "has_more": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ProjectRef"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "snapshot_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "total": {
+          "$ref": "#/$defs/Total"
+        }
+      },
+      "required": [
+        "items",
+        "has_more",
+        "snapshot_id",
+        "total"
+      ],
+      "type": "object"
+    },
+    "PermissionScope": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "resource"
+      ],
+      "type": "object"
+    },
+    "PrepaidCredits": {
+      "additionalProperties": false,
+      "properties": {
+        "balance": {
+          "description": "Decimal balance exactly as reported, when stated.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_credits": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "state": {
+          "$ref": "#/$defs/ResetCreditState",
+          "description": "`known` only with an explicit `has_credits` and `unlimited` report."
+        },
+        "unlimited": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "observation"
+      ],
+      "type": "object"
+    },
+    "Principal": {
+      "additionalProperties": false,
+      "properties": {
+        "authorization_revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "authorization_revision"
+      ],
+      "type": "object"
+    },
+    "ProcessObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "fresh_until": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "last_observation_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the server last recorded an observation event of the attempt."
+        },
+        "last_progress_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it last recorded one that counts as progress."
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "When the server decided the state, and until when to trust it."
+        },
+        "reason": {
+          "description": "Why, for the states that need saying: `no_observation_source`\n(unknown), `no_observation_within_grace` (stale),\n`telemetry_ingress_refused` (degraded) or `no_progress_within_evidence_window` (quiet).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "One of `unknown`, `awaiting`, `working`, `quiet`, `stale`, `degraded`, `ended`\n(`aq_stall_ladder::freshness::State`), decided from the attempt's\nobservation ledger with the stall ladder's own windows.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "observed_at",
+        "fresh_until"
+      ],
+      "type": "object"
+    },
+    "Product": {
+      "additionalProperties": false,
+      "properties": {
+        "dashboard_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ProfileRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "name",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "ProgressObservation": {
+      "additionalProperties": false,
+      "description": "Latest semantic progress (turn, tool, question or assistant text), never terminal output.",
+      "properties": {
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "observed_at"
+      ],
+      "type": "object"
+    },
+    "ProjectRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "ProtectedDelivery": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "operation_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "protected_head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result_head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "operation_id"
+      ],
+      "type": "object"
+    },
+    "ProviderAvailability": {
+      "additionalProperties": false,
+      "description": "One configured provider account's availability from unexpired node\ncredential reports. `observed_at` is the newest report used; it is null\nwhen no unexpired node reports the account's credential profiles.",
+      "properties": {
+        "account_ref": {
+          "type": "string"
+        },
+        "available_nodes": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fresh_until": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AvailabilityReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/AvailabilityState"
+        }
+      },
+      "required": [
+        "provider_id",
+        "account_ref",
+        "state",
+        "available_nodes"
+      ],
+      "type": "object"
+    },
+    "ProviderScope": {
+      "enum": [
+        "provider_account"
+      ],
+      "type": "string"
+    },
+    "ProviderUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "account_label": {
+          "type": "string"
+        },
+        "account_ref": {
+          "type": "string"
+        },
+        "antigravity_quota_pools": {
+          "items": {
+            "$ref": "#/$defs/AntigravityQuotaPool"
+          },
+          "type": "array"
+        },
+        "availability_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credit_preference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreditPreferenceStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The owner's credit preference for this account, when one is set."
+        },
+        "preferred_window_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prepaid_credits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrepaidCredits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prepaid credit balance, independent of banked resets and of the\nincluded windows. Read only; never purchased or reloaded."
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "reset_credits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResetCredits"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/ProviderScope"
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/QuotaWindow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "provider_id",
+        "account_ref",
+        "account_label",
+        "scope",
+        "windows"
+      ],
+      "type": "object"
+    },
+    "Quality": {
+      "enum": [
+        "reported",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "QuestionAsker": {
+      "description": "The supervisor that asked a question.",
+      "enum": [
+        "global_supervisor",
+        "project_supervisor"
+      ],
+      "type": "string"
+    },
+    "QuestionCheckpoint": {
+      "additionalProperties": false,
+      "description": "The result revision a checkpoint question asks the owner to review.",
+      "properties": {
+        "comment_answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointCommentAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The answer a supervisor recorded from a Results comment; null when the\nquestion is pending or the owner answered it directly."
+        },
+        "report_id": {
+          "description": "The exact report of the reviewed revision.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "result_id": {
+          "description": "The Results aggregate (`/api/v1/results/{result_id}`).",
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "signoff": {
+          "$ref": "#/$defs/CheckpointSignoff"
+        }
+      },
+      "required": [
+        "result_id",
+        "report_id",
+        "revision",
+        "signoff"
+      ],
+      "type": "object"
+    },
+    "QuestionDelivery": {
+      "description": "How a recorded answer reached the asker: the waiting attempt's H4 wait,\ntask-addressed mail for an ended attempt, a verified technical handoff, or\nthe asking supervisor's inbox for a supervisor question.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "wait",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "task_mail",
+              "type": "string"
+            },
+            "message_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "supervisor_inbox",
+              "type": "string"
+            },
+            "message_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "message_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "comment_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "const": "technical_handoff",
+              "type": "string"
+            },
+            "project_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "source_comment_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "source_revision": {
+              "type": "string"
+            },
+            "task_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "project_id",
+            "task_id",
+            "comment_id",
+            "revision",
+            "source_comment_id",
+            "source_revision",
+            "sha256"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "QuestionInboxDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/QuestionInboxVersion"
+        },
+        "item": {
+          "$ref": "#/$defs/QuestionItem"
+        },
+        "server_time_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "api_version",
+        "server_time_ms",
+        "item"
+      ],
+      "type": "object"
+    },
+    "QuestionInboxPage": {
+      "additionalProperties": false,
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/QuestionInboxVersion"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/QuestionItem"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "next_cursor": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server_time_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "api_version",
+        "server_time_ms",
+        "items"
+      ],
+      "type": "object"
+    },
+    "QuestionInboxVersion": {
+      "description": "F5 question inbox (`question-inbox-1`): the owner's human read of agent\nquestions at `GET /api/questions/decisions[/{id}]`. Not a dashboard-read-1\nenvelope; it shares this schema so one pinned digest covers it.",
+      "enum": [
+        "question-inbox-1"
+      ],
+      "type": "string"
+    },
+    "QuestionItem": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "description": "Null while pending; answer, answered_at_ms and delivery are set together.",
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answered_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "asked_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "asked_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionAsker"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The supervisor that asked; null for an agent's question. Its inbox\nreceives the answer."
+        },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionCheckpoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set for a checkpoint question: the result revision it was bound to when\nit was asked, and the Results comment that answered it, if one did.\nNull for an ordinary question."
+        },
+        "decision_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "decision_revision": {
+          "description": "The revision `question.answer` must target while pending.",
+          "pattern": "^[1-9][0-9]{0,18}$",
+          "type": "string"
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionDelivery"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/QuestionKind"
+        },
+        "options": {
+          "default": null,
+          "description": "A choice question's creator-defined options in display order; null for\na free-text question. Older servers omit it.",
+          "items": {
+            "$ref": "#/$defs/QuestionOption"
+          },
+          "maxItems": 10,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "project_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "question": {
+          "description": "The agent's exact question text (1..4096 bytes).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "recommendation_reason": {
+          "default": null,
+          "description": "The supervisor's short reason for its recommendation.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recommended_option_id": {
+          "default": null,
+          "description": "The `options[].option_id` the asking supervisor recommends.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuestionResultLink"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The one exact result revision this question is linked to, if any."
+        },
+        "selected_option_id": {
+          "default": null,
+          "description": "The chosen `options[].option_id` once a choice question is answered\n(`answer` then holds its label); null otherwise.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/QuestionState"
+        },
+        "task_id": {
+          "description": "The task the question is about; null for a supervisor question that\nnames no task.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task_title": {
+          "description": "Graph task title; null when the graph is unavailable to this read.",
+          "maxLength": 4096,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "decision_id",
+        "decision_revision",
+        "state",
+        "project_id",
+        "workspace_id",
+        "question",
+        "asked_at_ms",
+        "expires_at_ms"
+      ],
+      "type": "object"
+    },
+    "QuestionKind": {
+      "enum": [
+        "question"
+      ],
+      "type": "string"
+    },
+    "QuestionOption": {
+      "additionalProperties": false,
+      "description": "One creator-defined choice of a question.",
+      "properties": {
+        "label": {
+          "description": "The button text and, once chosen, the recorded answer (1..200 bytes).",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "option_id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "option_id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "QuestionResultLink": {
+      "additionalProperties": false,
+      "description": "The link from a question to one exact result revision.",
+      "properties": {
+        "result_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result_id",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "QuestionState": {
+      "enum": [
+        "pending",
+        "answered"
+      ],
+      "type": "string"
+    },
+    "QuotaState": {
+      "enum": [
+        "known",
+        "unknown",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "QuotaWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "limit": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "resets_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "starts_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/QuotaState"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "used": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "used_percent": {
+          "format": "double",
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "unit",
+        "state",
+        "observation"
+      ],
+      "type": "object"
+    },
+    "RanWith": {
+      "additionalProperties": false,
+      "description": "What an attempt ran with (spec 0014 §7.1), as every read shows it: the\nserialized form of `aq_role_settings::attempts::RanWith`.\n`snapshot_digest` is null for an attempt recorded before roles and\nprofiles.",
+      "properties": {
+        "execution_profile": {
+          "type": "string"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reasoning": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "snapshot_digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "level",
+        "provider",
+        "model",
+        "reasoning",
+        "harness",
+        "execution_profile"
+      ],
+      "type": "object"
+    },
+    "RateCardRef": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "RecentOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "subject": {
+          "$ref": "#/$defs/TitledRef"
+        }
+      },
+      "required": [
+        "subject",
+        "project",
+        "outcome",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ReferenceRevision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Revision"
+        },
+        {
+          "$ref": "#/$defs/Digest"
+        }
+      ],
+      "description": "Reference pins retain the owner's numeric revision or exact content digest."
+    },
+    "ReportedState": {
+      "enum": [
+        "ready",
+        "unavailable",
+        "unreported"
+      ],
+      "type": "string"
+    },
+    "ResetCreditState": {
+      "enum": [
+        "known",
+        "unknown",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "ResetCredits": {
+      "additionalProperties": false,
+      "properties": {
+        "available_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "grants": {
+          "items": {
+            "$ref": "#/$defs/ResetGrant"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "state": {
+          "$ref": "#/$defs/ResetCreditState"
+        }
+      },
+      "required": [
+        "state",
+        "observation"
+      ],
+      "type": "object"
+    },
+    "ResetGrant": {
+      "additionalProperties": false,
+      "properties": {
+        "clears": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "remaining_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "usable_now": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "clears"
+      ],
+      "type": "object"
+    },
+    "Revision": {
+      "pattern": "^[1-9][0-9]{0,39}$",
+      "type": "string"
+    },
+    "RoutingProfile": {
+      "additionalProperties": false,
+      "description": "The authoritative intelligence profile pinned for this attempt.",
+      "properties": {
+        "display_name": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "display_name"
+      ],
+      "type": "object"
+    },
+    "SandboxAdmission": {
+      "additionalProperties": false,
+      "description": "Why a machine cannot admit a sandbox now (it rechecks automatically): the worker's code\n(`sandbox_disk_headroom_unavailable`, ...), since when, and for a disk shortfall the bytes\navailable and required.",
+      "properties": {
+        "available_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "code": {
+          "type": "string"
+        },
+        "required_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "since": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "code",
+        "since"
+      ],
+      "type": "object"
+    },
+    "Scope": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "all_authorized",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "project",
+              "type": "string"
+            },
+            "project_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "project_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Search": {
+      "additionalProperties": false,
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/SearchGroup"
+          },
+          "type": "array"
+        },
+        "snapshot_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceObservation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "groups",
+        "sources",
+        "snapshot_id"
+      ],
+      "type": "object"
+    },
+    "SearchGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "has_more": {
+          "type": "boolean"
+        },
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "$ref": "#/$defs/SearchType"
+        }
+      },
+      "required": [
+        "type",
+        "hits",
+        "has_more"
+      ],
+      "type": "object"
+    },
+    "SearchHit": {
+      "additionalProperties": false,
+      "properties": {
+        "excerpt": {
+          "type": "string"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "ref": {
+          "$ref": "#/$defs/SearchRef"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "title",
+        "excerpt",
+        "project"
+      ],
+      "type": "object"
+    },
+    "SearchRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SearchType"
+        },
+        "revision": {
+          "$ref": "#/$defs/ReferenceRevision"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "SearchType": {
+      "description": "Owner-specific identity: playbook names are not UUIDs.",
+      "enum": [
+        "task",
+        "session",
+        "result",
+        "playbook",
+        "knowledge"
+      ],
+      "type": "string"
+    },
+    "ServiceState": {
+      "enum": [
+        "running",
+        "stopped",
+        "draining",
+        "unreported"
+      ],
+      "type": "string"
+    },
+    "SessionDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authority": {
+          "type": "string"
+        },
+        "controller": {
+          "$ref": "#/$defs/Controller"
+        },
+        "execution_authority": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_activity_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_output_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last terminal output the relay recorded for this session. Output is\nnot progress: repaints and heartbeats also advance it."
+        },
+        "lifecycle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionLifecycle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observation": {
+          "$ref": "#/$defs/ProcessObservation"
+        },
+        "observation_binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Independently pinned from the authorized retained offer, never usage input."
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "profile_revisions": {
+          "items": {
+            "$ref": "#/$defs/ProfileRevision"
+          },
+          "type": "array"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "ran_with": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RanWith"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the attempt has no summary."
+        },
+        "record_revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_identity": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "source_kind": {
+          "type": "string"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TitledRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wait": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "project",
+        "profile",
+        "authority",
+        "observation",
+        "controller",
+        "session_identity",
+        "execution_authority",
+        "source_kind",
+        "profile_revisions",
+        "permissions"
+      ],
+      "type": "object"
+    },
+    "SessionIdentity": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "assignment_generation": {
+              "$ref": "#/$defs/Revision"
+            },
+            "attempt_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "boot_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "const": "remote",
+              "type": "string"
+            },
+            "node_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "session_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "node_id",
+            "boot_id",
+            "attempt_id",
+            "session_id",
+            "assignment_generation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "authority_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "generation": {
+              "$ref": "#/$defs/Revision"
+            },
+            "kind": {
+              "const": "central",
+              "type": "string"
+            },
+            "session_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "authority_id",
+            "session_id",
+            "generation"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SessionIdentity2": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "assignment_generation": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "attempt_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "boot_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "const": "remote",
+              "type": "string"
+            },
+            "node_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "session_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "node_id",
+            "boot_id",
+            "attempt_id",
+            "assignment_generation",
+            "session_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "authority_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "generation": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "central",
+              "type": "string"
+            },
+            "session_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "authority_id",
+            "session_id",
+            "generation"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SessionLifecycle": {
+      "additionalProperties": false,
+      "description": "Historical authenticated worker receipts, independent of process freshness.",
+      "properties": {
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stopped_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SessionOperations": {
+      "additionalProperties": false,
+      "description": "Owner-only operations facts for one session (G10 Agents views).",
+      "properties": {
+        "attempt_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "effective_permissions": {
+          "items": {
+            "$ref": "#/$defs/PermissionScope"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstructionProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lineage_usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineageUsage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nudges": {
+          "items": {
+            "$ref": "#/$defs/NudgeObservation"
+          },
+          "type": "array"
+        },
+        "ran_with": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RanWith"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the attempt has no summary."
+        },
+        "requested_permissions": {
+          "items": {
+            "$ref": "#/$defs/PermissionScope"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "semantic_progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProgressObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "stall": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StallState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerminalReplayRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wait": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "attempt_id",
+        "nudges"
+      ],
+      "type": "object"
+    },
+    "SessionSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authority": {
+          "type": "string"
+        },
+        "controller": {
+          "$ref": "#/$defs/Controller"
+        },
+        "execution_authority": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_output_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last terminal output the relay recorded for this session. Output is\nnot progress: repaints and heartbeats also advance it."
+        },
+        "lifecycle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionLifecycle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observation": {
+          "$ref": "#/$defs/ProcessObservation"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "record_revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Revision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_identity": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "source_kind": {
+          "type": "string"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TitledRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wait": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "project",
+        "profile",
+        "authority",
+        "observation",
+        "controller",
+        "session_identity",
+        "execution_authority",
+        "source_kind"
+      ],
+      "type": "object"
+    },
+    "SlotAvailabilityObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "age_ms": {
+          "description": "Server receive age; independent of the worker's clock.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlotAvailabilityReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/SlotAvailabilityState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "SlotAvailabilityReport": {
+      "additionalProperties": false,
+      "properties": {
+        "boot_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "node_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "observed_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unavailable": {
+          "items": {
+            "$ref": "#/$defs/UnavailableSlot"
+          },
+          "maxItems": 1024,
+          "type": "array"
+        }
+      },
+      "required": [
+        "node_id",
+        "boot_id",
+        "observed_at_ms",
+        "unavailable"
+      ],
+      "type": "object"
+    },
+    "SlotAvailabilityState": {
+      "enum": [
+        "fresh",
+        "stale",
+        "superseded_boot",
+        "unreported"
+      ],
+      "type": "string"
+    },
+    "SlotSummary": {
+      "additionalProperties": false,
+      "description": "Shared compute slots across online, unrevoked nodes. Occupied includes native\nattempts without stop proof and claimed manual sessions. Historical servers\ncan leave totals unknown; current counts come from server Settings.",
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "idle": {
+          "$ref": "#/$defs/Total"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "occupied": {
+          "$ref": "#/$defs/Total"
+        },
+        "total": {
+          "$ref": "#/$defs/Total"
+        }
+      },
+      "required": [
+        "total",
+        "occupied",
+        "idle",
+        "observed_at",
+        "coverage"
+      ],
+      "type": "object"
+    },
+    "SourceObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "total": {
+          "$ref": "#/$defs/Total"
+        }
+      },
+      "required": [
+        "source",
+        "coverage",
+        "total"
+      ],
+      "type": "object"
+    },
+    "StallQuarantine": {
+      "additionalProperties": false,
+      "description": "H3 rung-5 quarantine: scoped to one session and its task lineage, never the worker.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "escalation": {
+          "type": "string"
+        },
+        "lineage_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "lineage_id",
+        "reason",
+        "escalation",
+        "at"
+      ],
+      "type": "object"
+    },
+    "StallState": {
+      "additionalProperties": false,
+      "description": "H3 stall-ladder episode for one attempt, with the evidence it last judged.",
+      "properties": {
+        "deferrals": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "explanation": {
+          "description": "Evidence the ladder has explained away (for example an open tool or a wait).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "incidents": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "notified": {
+          "type": "boolean"
+        },
+        "nudges": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "observed_through": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Evidence the ladder has observed up to."
+        },
+        "quarantine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StallQuarantine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "description": "Episode compare-and-set revision; zero for a freshly opened episode.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rung": {
+          "type": "string"
+        },
+        "rung_since": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "rung",
+        "revision",
+        "rung_since",
+        "updated_at",
+        "nudges",
+        "deferrals",
+        "notified",
+        "incidents"
+      ],
+      "type": "object"
+    },
+    "Supervisor": {
+      "additionalProperties": false,
+      "properties": {
+        "conversation_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "SupervisorActionSummary": {
+      "additionalProperties": false,
+      "description": "One command the supervisor issued: its name only.",
+      "properties": {
+        "at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "command_name": {
+          "description": "The command name; null when it is not on the server allowlist.",
+          "pattern": "^[a-z][a-z0-9_.]{0,127}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/$defs/ActionOutcome"
+        }
+      },
+      "required": [
+        "at_ms",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "SupervisorActivity": {
+      "additionalProperties": false,
+      "properties": {
+        "activity": {
+          "$ref": "#/$defs/SupervisorActivityState"
+        },
+        "api_version": {
+          "$ref": "#/$defs/SupervisorActivityVersion"
+        },
+        "fresh_until_ms": {
+          "description": "The heartbeat plus `heartbeat_stale_ms`: after it the read is stale.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "freshness": {
+          "$ref": "#/$defs/ActivityFreshness"
+        },
+        "observed_at_ms": {
+          "description": "The time of the observation backing `activity`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SupervisorPhase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recent_actions": {
+          "description": "The newest commands the supervisor issued, newest first.",
+          "items": {
+            "$ref": "#/$defs/SupervisorActionSummary"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/SupervisorScope"
+        },
+        "server_time_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session_instance_id": {
+          "description": "The current session instance; null when no session was recorded.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/ActivitySource"
+        },
+        "tool_name": {
+          "description": "Only with `running_tool`, and only an allowlisted name.",
+          "pattern": "^[a-z][a-z0-9_.]{0,127}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "api_version",
+        "server_time_ms",
+        "scope",
+        "activity",
+        "freshness",
+        "source",
+        "recent_actions"
+      ],
+      "type": "object"
+    },
+    "SupervisorActivityState": {
+      "description": "What the supervisor is doing. `reading` only after observed input\nconsumption, `thinking` only from a native event, `running_tool` only with\nan allowlisted `tool_name`; anything else busy is `working`.",
+      "enum": [
+        "reading",
+        "thinking",
+        "running_tool",
+        "working",
+        "idle",
+        "disconnected",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "SupervisorActivityVersion": {
+      "enum": [
+        "supervisor-activity-1"
+      ],
+      "type": "string"
+    },
+    "SupervisorInboxBody": {
+      "additionalProperties": false,
+      "description": "GET `/api/supervisors/{id}/inbox/{message_id}?offset&max_bytes`: the\nbody bytes `[offset, offset + body.len())` of one message of this\nsupervisor's mail.",
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/SupervisorInboxVersion"
+        },
+        "body": {
+          "description": "At most `max_bytes`, cut on a character boundary.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "body_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "conversation_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "next_offset": {
+          "description": "The `offset` of the next read; null once this chunk reaches the end.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offset": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "api_version",
+        "conversation_id",
+        "message_id",
+        "body_bytes",
+        "offset",
+        "body"
+      ],
+      "type": "object"
+    },
+    "SupervisorInboxMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "acknowledgment": {
+          "$ref": "#/$defs/InboxAcknowledgment"
+        },
+        "attachments": {
+          "description": "In upload order; a message has at most 4 (`ordinal` 0 to 3).",
+          "items": {
+            "$ref": "#/$defs/InboxAttachment"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "body": {
+          "description": "The whole body, or its first bytes when `body_truncated`.",
+          "maxLength": 2048,
+          "type": "string"
+        },
+        "body_bytes": {
+          "description": "The UTF-8 length of the whole body.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "body_next_offset": {
+          "description": "With `body_truncated`, the byte `offset` a body read continues at\n(the UTF-8 length of `body`); otherwise null.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "body_truncated": {
+          "type": "boolean"
+        },
+        "created_at_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "delivery": {
+          "$ref": "#/$defs/InboxDelivery"
+        },
+        "message_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "read": {
+          "description": "`acknowledgment.state == read`.",
+          "type": "boolean"
+        },
+        "sender": {
+          "$ref": "#/$defs/InboxSender"
+        },
+        "stream": {
+          "$ref": "#/$defs/InboxStream"
+        },
+        "subject": {
+          "description": "The first non-blank line, at most [`SUBJECT_MAX_BYTES`].",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "thread_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "thread_id",
+        "stream",
+        "sender",
+        "created_at_ms",
+        "subject",
+        "body",
+        "body_bytes",
+        "body_truncated",
+        "read",
+        "delivery",
+        "acknowledgment",
+        "attachments"
+      ],
+      "type": "object"
+    },
+    "SupervisorInboxPage": {
+      "additionalProperties": false,
+      "description": "GET `/api/supervisors/{id}/inbox?limit&cursor`.",
+      "properties": {
+        "api_version": {
+          "$ref": "#/$defs/SupervisorInboxVersion"
+        },
+        "conversation_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SupervisorInboxMessage"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "Opaque; null on the last page.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_id": {
+          "description": "Null for the global supervisor.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "api_version",
+        "conversation_id",
+        "items"
+      ],
+      "type": "object"
+    },
+    "SupervisorInboxVersion": {
+      "enum": [
+        "supervisor-inbox-1"
+      ],
+      "type": "string"
+    },
+    "SupervisorPhase": {
+      "description": "The supervisor session phase the controller last recorded.",
+      "enum": [
+        "starting",
+        "running",
+        "restarting",
+        "stopping",
+        "stopped",
+        "crashlooping"
+      ],
+      "type": "string"
+    },
+    "SupervisorScope": {
+      "additionalProperties": false,
+      "description": "The conversation read: the global supervisor's (no project) or one\nproject supervisor's.",
+      "properties": {
+        "conversation_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SupervisorScopeKind"
+        },
+        "project_id": {
+          "description": "Null for the global supervisor.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "conversation_id"
+      ],
+      "type": "object"
+    },
+    "SupervisorScopeKind": {
+      "enum": [
+        "global_supervisor",
+        "project_supervisor"
+      ],
+      "type": "string"
+    },
+    "Swarm": {
+      "additionalProperties": false,
+      "description": "The whole swarm: the server, its machines and swarm-wide waiting reasons.",
+      "properties": {
+        "machines": {
+          "items": {
+            "$ref": "#/$defs/SwarmMachine"
+          },
+          "type": "array"
+        },
+        "provider_split": {
+          "additionalProperties": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Current slot-holding agents by provider, including offered reservations.",
+          "type": "object"
+        },
+        "server": {
+          "$ref": "#/$defs/SwarmServer"
+        },
+        "waiting": {
+          "$ref": "#/$defs/SwarmWaiting"
+        }
+      },
+      "required": [
+        "server",
+        "machines",
+        "waiting"
+      ],
+      "type": "object"
+    },
+    "SwarmAgent": {
+      "additionalProperties": false,
+      "description": "A task-holding attempt, including proven-stopped attempts awaiting settlement.",
+      "properties": {
+        "attempt_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "held_since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the attempt was offered and took its slot."
+        },
+        "intelligence_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntelligenceClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Legacy model-based palette hint; routing_profile identifies the enforced class."
+        },
+        "last_output_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Last terminal output the relay recorded. Output is not progress."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentPhase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ran_with": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RanWith"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null when the attempt has no summary."
+        },
+        "routing_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutingProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "slot": {
+          "description": "One-based durable node slot; absent only for older servers/legacy attempts.",
+          "format": "uint32",
+          "maximum": 1024,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the agent started; for an attempt whose agent never started, when\nthe attempt took the slot (`held_since`)."
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TitledRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "attempt_id",
+        "project"
+      ],
+      "type": "object"
+    },
+    "SwarmAllocation": {
+      "additionalProperties": false,
+      "description": "Live database allocations at the instant of the swarm read. Pending manual\nsessions count here before they occupy a scheduler slot.",
+      "properties": {
+        "compute_claims": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "manual_sessions": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "schema_version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "compute_claims",
+        "manual_sessions",
+        "observed_at"
+      ],
+      "type": "object"
+    },
+    "SwarmMachine": {
+      "additionalProperties": false,
+      "description": "A group of worker nodes that report the same machine key.",
+      "properties": {
+        "agent_max": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "control": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MachineControl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present only for a service machine (a server-held key); None for legacy and `node:` machines."
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MachineCost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cost of a cloud machine; always None until cost reporting exists."
+        },
+        "hardware": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MachineHardware"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holding": {
+          "items": {
+            "$ref": "#/$defs/HoldReason"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Machine key, or `node:<uuid>` for a node without one.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/MachineKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Newest node heartbeat."
+        },
+        "load": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MachineLoad"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None when the machine is offline or has not reported."
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/SwarmNode"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/MachineState"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "state",
+        "holding",
+        "nodes"
+      ],
+      "type": "object"
+    },
+    "SwarmNode": {
+      "additionalProperties": false,
+      "description": "One worker node of a machine.",
+      "properties": {
+        "agent_channel": {
+          "$ref": "#/$defs/ReportedState",
+          "description": "Always `unreported`: no node reports it yet."
+        },
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/SwarmAgent"
+          },
+          "type": "array"
+        },
+        "allocation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SwarmAllocation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the server cannot read native allocation evidence."
+        },
+        "backend_kind": {
+          "description": "`docker-local`, `boat` and so on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capability_observed_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "health": {
+          "$ref": "#/$defs/WorkerHealth"
+        },
+        "holding": {
+          "items": {
+            "$ref": "#/$defs/HoldReason"
+          },
+          "type": "array"
+        },
+        "inventory_rejection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InventoryRejection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "node": {
+          "$ref": "#/$defs/EntityRef",
+          "description": "Entity type `worker`."
+        },
+        "sandbox_templates": {
+          "description": "`sha256:<64 hex>` digests.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "service": {
+          "$ref": "#/$defs/WorkerService"
+        },
+        "slots": {
+          "$ref": "#/$defs/NodeSlots"
+        },
+        "worker_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "name",
+        "health",
+        "service",
+        "worker_version",
+        "sandbox_templates",
+        "agent_channel",
+        "slots",
+        "holding",
+        "agents"
+      ],
+      "type": "object"
+    },
+    "SwarmServer": {
+      "additionalProperties": false,
+      "description": "The server root of the tree.",
+      "properties": {
+        "owner_availability": {
+          "$ref": "#/$defs/OwnerAvailability"
+        },
+        "running_agents": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_revision": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "source_revision",
+        "running_agents",
+        "owner_availability"
+      ],
+      "type": "object"
+    },
+    "SwarmWaiting": {
+      "additionalProperties": false,
+      "description": "Swarm-wide reasons why new work cannot start now.",
+      "properties": {
+        "admission_capacity": {
+          "items": {
+            "$ref": "#/$defs/AdmissionCapacity"
+          },
+          "type": "array"
+        },
+        "agents": {
+          "description": "Empty until placement produces per-agent waits.",
+          "items": {
+            "$ref": "#/$defs/WaitingAgent"
+          },
+          "type": "array"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/HoldReason"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "reasons",
+        "agents"
+      ],
+      "type": "object"
+    },
+    "TerminalReplayRef": {
+      "additionalProperties": false,
+      "description": "H7 terminal replay key: `GET /api/v1/terminals/{terminal_id}/output` serves the\nsnapshot and replay for exactly this terminal identity and epoch.",
+      "properties": {
+        "epoch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "last_output_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terminal_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "terminal_id",
+        "epoch"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "TitledRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReferenceRevision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Total": {
+      "additionalProperties": false,
+      "properties": {
+        "accuracy": {
+          "$ref": "#/$defs/Accuracy"
+        },
+        "value": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "accuracy"
+      ],
+      "type": "object"
+    },
+    "UnavailableSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9_]+$",
+          "type": "string"
+        },
+        "since_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slot": {
+          "format": "uint32",
+          "maximum": 1024,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot",
+        "code",
+        "since_ms"
+      ],
+      "type": "object"
+    },
+    "WaitObservation": {
+      "additionalProperties": false,
+      "description": "H4 wait for this attempt; `observed_at` is the newest member check.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hold_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "next_due": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phase": {
+          "type": "string"
+        },
+        "revision": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "phase",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "WaitRef": {
+      "additionalProperties": false,
+      "properties": {
+        "explanation": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "explanation"
+      ],
+      "type": "object"
+    },
+    "WaitingAgent": {
+      "additionalProperties": false,
+      "properties": {
+        "intelligence_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntelligenceClass"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectRef"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/HoldReason"
+          },
+          "type": "array"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task": {
+          "$ref": "#/$defs/TitledRef"
+        }
+      },
+      "required": [
+        "task",
+        "project",
+        "reasons"
+      ],
+      "type": "object"
+    },
+    "WorkerHealth": {
+      "enum": [
+        "online",
+        "offline",
+        "revoked"
+      ],
+      "type": "string"
+    },
+    "WorkerService": {
+      "additionalProperties": false,
+      "description": "The worker service state of a node.",
+      "properties": {
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ServiceState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Envelope"
+    },
+    {
+      "$ref": "#/$defs/Envelope2"
+    },
+    {
+      "$ref": "#/$defs/Envelope3"
+    },
+    {
+      "$ref": "#/$defs/Envelope4"
+    },
+    {
+      "$ref": "#/$defs/Envelope5"
+    },
+    {
+      "$ref": "#/$defs/Envelope6"
+    },
+    {
+      "$ref": "#/$defs/Envelope7"
+    },
+    {
+      "$ref": "#/$defs/Envelope8"
+    },
+    {
+      "$ref": "#/$defs/Envelope9"
+    },
+    {
+      "$ref": "#/$defs/Envelope10"
+    },
+    {
+      "$ref": "#/$defs/Envelope11"
+    },
+    {
+      "$ref": "#/$defs/AttentionDismissal"
+    },
+    {
+      "$ref": "#/$defs/QuestionInboxPage"
+    },
+    {
+      "$ref": "#/$defs/QuestionInboxDetail"
+    },
+    {
+      "$ref": "#/$defs/SupervisorActivity"
+    },
+    {
+      "$ref": "#/$defs/SupervisorInboxPage"
+    },
+    {
+      "$ref": "#/$defs/SupervisorInboxBody"
+    }
+  ],
+  "title": "Response"
+}

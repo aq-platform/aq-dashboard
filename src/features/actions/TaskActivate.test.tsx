@@ -30,7 +30,8 @@ function draft({ activate = true }: { activate?: boolean } = {}) {
       ...bootstrap.data.capabilities.filter(c => !CAPABILITIES.includes(c.name)),
       ...CAPABILITIES.filter(name => activate || name !== "tasks.activate").map(name => ({ name, version: "1", enabled: true })),
     ] } })),
-    http.get(base, () => { reads.list++; return HttpResponse.json(graphEnvelope({ items: [{ ...node, ...live }], next_cursor: null })); }),
+    // The list row carries the server's readiness (human-graph-1 #732): a draft stays draft, an activated task is ready.
+    http.get(base, () => { reads.list++; return HttpResponse.json(graphEnvelope({ items: [{ ...node, ...live, state: live.task_state === "draft" ? "draft" : "ready" }], next_cursor: null })); }),
     http.get(`${base}/${node.id}`, () => { reads.detail++; return HttpResponse.json(graphEnvelope({ ...node, ...live })); }),
     http.get(`${base}/${node.id}/work`, () => HttpResponse.json(graphEnvelope({ task_id: node.id, task_state: live.task_state, version: live.version,
       readiness: { state: live.task_state === "draft" ? "draft" : "ready", blockers: [], complete: true }, parent: null, execution: null }))),
@@ -73,9 +74,13 @@ test("a draft task's primary action activates it with the current version, once,
   expect(body.payload).toEqual({ operation_id: body.operation_id, project_id: graphProject, expected_version: node.version });
   await waitFor(() => { expect(reads.detail).toBeGreaterThan(before.detail); expect(reads.list).toBeGreaterThan(before.list); });
   await userEvent.click(within(dialog).getByRole("button", { name: "Close action" }));
-  // The refreshed task is Active: activation is no longer offered.
+  // The refreshed task is active (now Ready, no longer Draft): activation is no longer offered, and both the task's
+  // own Gantt bar and the inspector badge show the refreshed state rather than the filter chips' labels.
   await waitFor(() => expect(screen.queryByRole("button", { name: "Activate task" })).toBeNull());
-  expect(screen.getAllByText("Active", { exact: true }).length).toBeGreaterThan(0);
+  await waitFor(() => expect(document.querySelector(`[data-task-id="${node.id}"]`)).toHaveAttribute("data-status", "ready"));
+  expect(document.querySelector(`[data-task-id="${node.id}"]`)).toHaveAccessibleName(/Ready/);
+  await waitFor(() => expect(document.querySelector("[data-task-status]")).toHaveAttribute("data-status", "ready"));
+  expect(document.querySelector("[data-task-status]")).toHaveTextContent("Ready");
 });
 
 test("a stale revision is a conflict: nothing is claimed, and a reload resubmits against the current version", async () => {

@@ -4,7 +4,7 @@ import type { MachineView, NodeView, SwarmView } from "../../../api/adapters/swa
 import { formatAge } from "../../../components/time/relative";
 import { useServerNow, type ServerAnchor } from "../../../components/time/useServerNow";
 import { nodeLine, overText, selectionId, type Selection } from "./graph";
-import { agentLines, busyOnWorkers, holdingNodes, machineShare, machineSlots, nodeSlots, nodeStanding, overSlots, phaseParts, shownMachineState, workerCounts, workerHeadline } from "./slots";
+import { agentLines, busyOnWorkers, machineHold, machineShare, machineSlots, nodeSlots, nodeStanding, overSlots, phaseParts, shownMachineState, workerCounts, workerHeadline } from "./slots";
 import styles from "./SlotBoard.module.css";
 
 export type SwarmViewMode = "tree" | "board";
@@ -35,7 +35,7 @@ export function SwarmSummary({ view, anchor, mode, onMode, stale = false, now }:
         <span className={styles.rest}>{phaseParts(counts).join(" · ")}</span>
       </p>
       <ul className={styles.machines} aria-label="Machines">
-        {counts.machines.map(m => <li key={m.id} data-state={m.state} data-busy={m.busy > 0 || undefined}>{machineShare(m)}</li>)}
+        {counts.machines.map(m => <li key={m.id} data-hold={!!m.hold || undefined} data-state={m.state} data-busy={m.busy > 0 || undefined}>{machineShare(m)}</li>)}
       </ul>
       <span className={styles.updated} data-stale={stale || undefined}>{updatedAt(stale, time, view.serverTime)}</span>
       <div className={styles.modes} role="group" aria-label="Swarm view">
@@ -82,14 +82,14 @@ function machineLine(m: MachineView, time: string): string {
 function Machine({ m, time, chosen, onSelect }: { m: MachineView } & Drawn) {
   const selection: Selection = { kind: "machine", machineId: m.id };
   // A hold is shown only while one of the machine's nodes holds in this response.
-  const state = shownMachineState(m), hold = holdingNodes(m)[0]?.holding[0];
+  const state = shownMachineState(m), hold = machineHold(m);
   return (
     <div className={styles.machine} data-state={state}>
       <button type="button" className={styles.machineHead} aria-pressed={chosen === selectionId(selection)} onClick={() => onSelect(selection)}>
         <strong>{m.label}</strong>
-        <span className={styles.state} data-state={state}>{state === "unknown" ? "state unknown" : state}</span>
+        {state !== "holding" && <span className={styles.state} data-state={state}>{state === "unknown" ? "state unknown" : state}</span>}
         <span className={styles.line}>{machineLine(m, time)}</span>
-        {hold && <span className={styles.hold}>{`holding: ${hold.message}`}</span>}
+        {hold && <span className={styles.hold}>{hold}</span>}
       </button>
       {m.nodes.length > 0 && <div className={styles.workers}>
         {m.nodes.map(n => <Worker key={n.id} m={m} n={n} time={time} chosen={chosen} onSelect={onSelect} />)}

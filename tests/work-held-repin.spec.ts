@@ -62,6 +62,7 @@ async function rewrite(page: Page, rules: { path: string; fn: string }[]) {
   })();`);
 }
 const SERVER_EXAMPLES = [
+  { path: `/projects/${project}/tasks`, fn: `json.data.items.find(item => item.id === "${base}").state = "held";` },
   { path: `/tasks/${base}/work`, fn: `return ${JSON.stringify(workExample)};` },
   { path: `/tasks/${base}/history`, fn: `return ${JSON.stringify(historyExample)};` },
 ];
@@ -106,6 +107,25 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
   const desktop = vp.name === "desktop";
   test.describe(vp.name, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test("hold age and progress stay distinct from the latest evidence check", async ({ page }) => {
+      const held = structuredClone(workExample);
+      held.data.readiness.recovery = {
+        action: "review_merged_work_against_current_task_version", owner: "global_supervisor",
+        blocked_since: "2026-11-19T20:10:00Z", last_progress_at: "2026-11-19T21:10:00Z",
+        last_checked_at: "2026-11-19T21:15:00Z", next_check_at: new Date(Date.now() + 300000).toISOString(),
+      };
+      await rewrite(page, [{ path: `/tasks/${base}/work`, fn: `return ${JSON.stringify(held)};` }]);
+      await page.goto(`/work/${base}?${scope}&view=list`);
+      await inspector(page).getByRole("button", { name: /^Status:/ }).click();
+      await expect(statusFact(page, "Current action")).toContainText("Review merged work against current task version");
+      for (const label of ["Blocked since", "Last progress", "Last evidence check", "Next scheduled check"]) {
+        await expect(statusFact(page, label).locator("time")).toBeVisible();
+      }
+      await noHorizontalScroll(page);
+      await axe(page);
+      if (evidence) await page.screenshot({ path: `${evidence}/work-hold-age-${vp.name}.png` });
+    });
 
     test("merge queue status exposes its evidence by keyboard and to assistive technology", async ({ page }) => {
       await statusFixture(page, queueObservation);

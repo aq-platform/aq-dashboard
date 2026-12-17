@@ -10,6 +10,8 @@ import { renderApp } from "../../test/renderApp";
 import { activationCatalog, catalogActivation, catalogDefinition, definitionCatalog } from "../../test/playbookCatalog";
 
 const ACTION_CAPS = ["dashboard.actions", "playbooks.runs.start", "playbooks.runs.cancel", "playbooks.activations.activate", "playbooks.activations.rollback"];
+// Activation and rollback use the legacy library. ScopedLibrary has its own contract suite.
+vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: false }));
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers()); afterAll(() => server.close());

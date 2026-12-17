@@ -53,7 +53,7 @@ function WaitingBlockers({ work, search }: { work: TaskWork; search: string }) {
 function RoleRoute({ work, taskId }: { work: TaskWork; taskId: string }) {
   const role = work.role && <RoleLine role={work.role} />;
   if (!work.routing || work.routing.state === "unrouted") return role;
-  return <TaskRoute routing={work.routing} taskId={taskId} lead={role} />;
+  return <TaskRoute routing={work.routing} taskId={taskId} attempt={work.execution?.attempt_id} version={work.version} lead={role} />;
 }
 
 function HeldExplanation({ work }: { work: TaskWork }) {

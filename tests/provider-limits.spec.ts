@@ -30,17 +30,17 @@ for (const width of [320, 390, 1440]) {
     await page.goto("/agents/swarm");
     const status = page.getByRole("region", { name: "Swarm status" });
     await expect(status).toBeVisible();
-    await expect(status.getByRole("slider", { name: "google concurrent agents" })).toBeVisible();
+    await expect(status.getByRole("slider", { name: "Antigravity concurrent agents" })).toBeVisible();
     // Membership-only providers must not add rows above the fitted swarm tree.
     const sliderTops = await status.getByRole("slider").evaluateAll(sliders => sliders.map(slider => slider.getBoundingClientRect().top));
     expect(Math.max(...sliderTops) - Math.min(...sliderTops)).toBeLessThan(1);
-    await status.getByRole("slider", { name: "google concurrent agents" }).focus();
-    await expect(status.getByRole("slider", { name: "google concurrent agents" })).toBeInViewport({ ratio: 1 });
+    await status.getByRole("slider", { name: "Antigravity concurrent agents" }).focus();
+    await expect(status.getByRole("slider", { name: "Antigravity concurrent agents" })).toBeInViewport({ ratio: 1 });
     const summary = page.getByRole("banner").locator("summary");
     await summary.focus();
     await summary.press("Enter");
     const dropdown = page.getByRole("region", { name: "Provider usage (account-wide)" });
-    await expect(dropdown.getByRole("slider", { name: "google concurrent agents" })).toBeVisible();
+    await expect(dropdown.getByRole("slider", { name: "Antigravity concurrent agents" })).toBeVisible();
     const name = "fixture-provider concurrent agents";
     const cap = dropdown.getByRole("slider", { name });
     await expect(cap).toHaveAttribute("aria-valuetext", "No limit");
