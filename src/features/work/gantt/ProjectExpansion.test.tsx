@@ -162,14 +162,14 @@ test("skips project binding reads when no project supervisor is running", async 
   expect(vi.mocked(apiGet).mock.calls.filter(([path]) => path.startsWith("/api/projects"))).toHaveLength(0);
 });
 
-test("focusRunning keeps collapsed summaries name-only and gates held work behind Show held work", async () => {
+test("focusRunning keeps collapsed summaries name-only and leaves unrelated work behind the toggle", async () => {
   const user = userEvent.setup();
   show(true);
-  await screen.findByRole("button", { name: "Show held work (1)" });
+  await screen.findByRole("button", { name: "Show other work (1)" });
   expect(within(toggle("Running", true).parentElement!).getByRole("note")).toHaveTextContent("No running tasks");
   expect(task("Running")).not.toBeInTheDocument();
   expect(within(toggle("Stopped", false).parentElement!).queryByRole("note")).not.toBeInTheDocument();
   expect(taskReads(projects[1]!.id)).toHaveLength(0);
-  await user.click(screen.getByRole("button", { name: "Show held work (1)" }));
+  await user.click(screen.getByRole("button", { name: "Show other work (1)" }));
   await screen.findByRole("link", { name: /Running task/ });
 });

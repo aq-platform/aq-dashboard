@@ -11,9 +11,12 @@ import { SERVER_TIME } from "../../mocks/inspectionData";
 import { scenario } from "../../mocks/scenarios";
 import { SWARM_MOCKUP } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
+<<<<<<< HEAD
 import { AgentSlotCard, SwarmTime } from "../agents/swarm/AgentSlotCard";
 import { runningOnly } from "../work/gantt/DependencyGantt";
 import type { GanttSnapshot } from "../work/gantt/ganttData";
+=======
+>>>>>>> refs/remotes/central/main
 import { runningTasks } from "./RunningTasks";
 
 const server = setupServer(...handlersFor("default"));
@@ -49,6 +52,7 @@ test("running tasks are started attempts only; starting, taskless and waiting wo
   expect(runningTasks(swarm([agent(1), agent(2)]), "p2").map(row => row.task.id)).toEqual(["t2"]);
 });
 
+<<<<<<< HEAD
 test("the gantt focus keeps running tasks and the edges between them", () => {
   const snapshot = (id: string, statuses: string[], more = false): GanttSnapshot => ({
     project: { id, label: id }, partial: false, read: statuses.length, continuation: more ? { pages: [], cursor: "c" } : null,
@@ -63,6 +67,9 @@ test("the gantt focus keeps running tasks and the edges between them", () => {
 });
 
 test("Work in motion renders running tasks as slot-style cards without node info above the tracks", async () => {
+=======
+test("Work in motion lists running tasks above the tracks, not waiting work", async () => {
+>>>>>>> refs/remotes/central/main
   renderApp("/overview");
   const list = await screen.findByRole("list", { name: "Running tasks" });
   const rows = within(list).getAllByRole("listitem");
@@ -170,17 +177,17 @@ test("Work in motion says when nothing is running", async () => {
   expect(within(motion).queryByRole("list", { name: "Running tasks" })).toBeNull();
 });
 
-test("the gantt shows running work by default and held work behind a toggle", async () => {
+test("the gantt shows running work by default and unrelated work behind a toggle", async () => {
   renderApp("/overview");
   const tracks = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
   await userEvent.click(within(tracks).getByRole("button", { name: "Expand Contract fixture" }));
   await within(tracks).findByRole("link", { name: /Replay reconciliation/ });
   expect(within(tracks).queryByRole("link", { name: /Approve recovery plan/ })).toBeNull();
-  const toggle = screen.getByRole("button", { name: /Show held work \(\d+\)/ });
+  const toggle = screen.getByRole("button", { name: /Show other work \(\d+\)/ });
   expect(toggle).toHaveAttribute("aria-pressed", "false");
   await userEvent.click(toggle);
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).getByRole("link", { name: /Approve recovery plan/ })).toBeInTheDocument());
-  expect(screen.getByRole("button", { name: "Hide held work" })).toHaveAttribute("aria-pressed", "true");
-  await userEvent.click(screen.getByRole("button", { name: "Hide held work" }));
+  expect(screen.getByRole("button", { name: "Hide other work" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: "Hide other work" }));
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).queryByRole("link", { name: /Approve recovery plan/ })).toBeNull());
 });

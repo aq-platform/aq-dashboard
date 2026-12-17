@@ -79,9 +79,9 @@ test("shows work in motion and recent outcomes", async () => {
   renderApp("/overview");
   const motion = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
   await userEvent.click(within(motion).getByRole("button", { name: "Expand Contract fixture" }));
-  // Running work by default; held and waiting tasks join the tracks behind the toggle.
+  // The running fixture has no dependents. Unrelated work appears on demand.
   await waitFor(() => expect(within(motion).getAllByRole("link")).toHaveLength(1));
-  await userEvent.click(screen.getByRole("button", { name: /Show held work/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Show other work/ }));
   await waitFor(() => expect(within(screen.getByRole("region", { name: "Scrollable dependency tracks" })).getAllByRole("link").length).toBeGreaterThan(1));
   const outcomes = screen.getByRole("region", { name: "Recent outcomes" });
   expect(within(outcomes).getByText("Renderer fix")).toBeInTheDocument();
