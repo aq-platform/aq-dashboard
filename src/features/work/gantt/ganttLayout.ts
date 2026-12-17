@@ -1,10 +1,11 @@
-import { ganttTaskPriority, type GanttDependency, type GanttSnapshot, type GanttTask } from "./ganttData";
+import { ganttTaskPriority, type GanttProject, type GanttDependency, type GanttSnapshot, type GanttTask } from "./ganttData";
 
 type Track = GanttTask & { key: string; project: string; external: { incoming: string[]; outgoing: string[] } };
 export type PositionedTask = Track & { kind: "task"; row: number; start: number; span: number };
 type PositionedEdge = { id: string; source: PositionedTask; target: PositionedTask };
 /** `note` says why a shown project has no tracks, so a project is never silently omitted. */
-type ProjectRow = { kind: "project"; id: string; title: string; row: number; note?: string };
+type ProjectRow = { kind: "project"; id: string; title: string; row: number; note?: string; expanded?: boolean };
+export type ProjectTrackState = { project: GanttProject; expanded: boolean; note?: string };
 /** The end of a project's tracks while its task list has more to load. */
 export type MoreTasksRow = { kind: "more"; id: string; title: string; row: number; read: number };
 
@@ -107,13 +108,13 @@ class Timeline {
   totalPoints = 1;
   unresolved = false;
 
-  append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>) {
+  append(project: GanttSnapshot, grouped: boolean, search: string, matches: Track[], starts: Map<string, number>, group?: ProjectTrackState) {
     const more = Boolean(project.continuation);
-    // A search hides projects without matches; otherwise every grouped project keeps its row.
-    if (!matches.length && (search || !grouped) && !more) return;
+    // Supplied project controls stay visible even when a search has no matches.
+    if (!group && !matches.length && (search || !grouped) && !more) return;
     if (grouped) {
-      const note = matches.length ? undefined : emptyNote(project, search);
-      this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note });
+      const note = group?.expanded === false ? undefined : group?.note ?? (matches.length ? undefined : emptyNote(project, search));
+      this.groups.push({ kind: "project", id: project.project.id, title: project.project.label, row: this.rowCount++, note, expanded: group?.expanded });
     }
     for (const item of matches) {
       const length = span(item), start = starts.get(item.key) ?? 0;
@@ -132,7 +133,7 @@ class Timeline {
   }
 }
 
-export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string) {
+export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search: string, projectRows?: ProjectTrackState[]) {
   const timeline = new Timeline();
   const graph = trackGraph(projects);
   const { starts, queue, visited } = schedule(graph);
@@ -148,7 +149,13 @@ export function layoutGantt(projects: GanttSnapshot[], grouped: boolean, search:
     const task = graph.byId.get(id)!;
     if (matches.has(id)) rows.get(task.project)!.push(task);
   }
-  for (const project of projects) timeline.append(project, grouped, search, rows.get(project.project.id)!.sort(order), starts);
+  const displayed = projectRows ?? projects.map(project => ({ project: project.project, expanded: true }));
+  for (const group of displayed) {
+    const snapshot = projects.find(item => item.project.id === group.project.id) ?? {
+      project: group.project, tasks: [], dependencies: [], partial: false, read: 0, continuation: null,
+    };
+    timeline.append(snapshot, grouped, search, rows.get(group.project.id)?.sort(order) ?? [], starts, projectRows ? group : undefined);
+  }
   timeline.addEdges(graph.edges.values());
   const { tasks, edges, groups, more, rowCount, totalPoints, unresolved } = timeline;
   return { tasks, edges, groups, more, rowCount, totalPoints, unresolved };

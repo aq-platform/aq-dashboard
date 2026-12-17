@@ -78,7 +78,8 @@ test("project scope narrows attention to that project", async () => {
 test("shows work in motion and recent outcomes", async () => {
   renderApp("/overview");
   const motion = await screen.findByRole("region", { name: "Scrollable dependency tracks" });
-  expect(within(motion).getAllByRole("link").length).toBeGreaterThan(1);
+  await userEvent.click(within(motion).getByRole("button", { name: "Expand Contract fixture" }));
+  expect((await within(motion).findAllByRole("link")).length).toBeGreaterThan(1);
   const outcomes = screen.getByRole("region", { name: "Recent outcomes" });
   expect(within(outcomes).getByText("Renderer fix")).toBeInTheDocument();
   expect(within(outcomes).getByText(/merged/i)).toBeInTheDocument();
@@ -215,6 +216,9 @@ test('SO-11: an unknown project scope says the project is unavailable, with a wa
 test('SO-16: a Work in motion task opens its inspector in Work Gantt', async () => {
   renderApp('/overview');
   const motion = await screen.findByRole('region', { name: 'Scrollable dependency tracks' });
+  const group = motion.querySelector('[data-gantt-project="00000000-0000-0000-0000-000000000001"]')!;
+  const toggle = within(group as HTMLElement).getByRole('button');
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
   const link = await within(motion).findByRole('link', { name: /Replay reconciliation/ });
   expect(link).toHaveAttribute('href', '/work/00000000-0000-0000-0000-000000000105?scope=project%3A00000000-0000-0000-0000-000000000001&view=gantt');
 });

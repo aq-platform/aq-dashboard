@@ -72,7 +72,7 @@
   background: color-mix(in srgb, var(--color-raised) 48%, var(--color-canvas));
   border-block-end: 1px solid var(--gantt-guide);
 }
-.group > span {
+.group > span, .groupToggle {
   display: block;
   align-content: center;
   position: sticky;
@@ -90,7 +90,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.group > span { flex: none; }
+.group > span, .groupToggle { flex: none; }
 /* Says why a project row has no tracks; sits in the plot beside the sticky project name. */
 .group > .groupNote {
   inset-inline-start: var(--gantt-axis-width);
@@ -231,3 +231,8 @@
 
 .task[data-status=ready] .bar { background:var(--color-status-ready); border-inline-start:3px solid var(--color-text); }
 .task[data-status=completed] .bar { background:color-mix(in srgb, var(--color-success) 55%, var(--color-panel)); }
+
+.groupToggle { display: flex; align-items: center; gap: var(--space-1); border-block: 0; border-inline-start: 0; text-align: start; cursor: pointer; }
+.groupToggle span { overflow: hidden; text-overflow: ellipsis; }
+.groupToggle svg { flex: none; }
+.groupToggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Locator, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { projectRecord } from "../src/test/projectBindings";
 import type { GraphEnvelope, GraphNode } from "../src/api/adapters/humanGraph";
 
 const project = "00000000-0000-0000-0000-000000000001";
@@ -13,6 +14,9 @@ test("Overview opens the selected task in Work Gantt and keeps the chart beside 
   await page.goto("/overview");
   const motion = page.getByRole("region", { name: "Work in motion", exact: true });
   const tracks = page.getByRole("region", { name: chartName });
+  const group = motion.locator(`[data-gantt-project="${project}"] button`);
+  await expect(group).toBeVisible();
+  if (await group.getAttribute("aria-expanded") === "false") await group.click();
   await expect(motion.getByText("Project activity summary", { exact: true })).toHaveCount(0);
   await expect(motion.getByText(/^Dependencies \(\d+\)$/)).toHaveCount(0);
   await motion.getByRole("link", { name: /Replay reconciliation Running/ }).locator("[data-gantt-label]").click();
@@ -186,6 +190,9 @@ async function captureGantt(page: Page, testInfo: TestInfo) {
   await overview.setViewportSize({ width: 1440, height: 900 });
   await overview.goto("/overview");
   const motion = overview.getByRole("region", { name: "Work in motion", exact: true });
+  const group = motion.locator(`[data-gantt-project="${project}"] button`);
+  await expect(group).toBeVisible();
+  if (await group.getAttribute("aria-expanded") === "false") await group.click();
   await expect(motion.locator("[data-gantt-dependency]")).toHaveCount(4);
   await motion.getByRole("button", { name: "Zoom out" }).click();
   await motion.getByRole("button", { name: "Zoom out" }).click();
@@ -243,10 +250,12 @@ async function installTaskLists(page: Page, fixture: ListFixture) {
   await page.clock.install();
   await page.context().addInitScript(({ projects, workspace, replaceProjects, truncated }) => {
     const reads: string[] = [];
-    Object.assign(window, { ganttListReads: reads });
+    const dataReads: string[] = [];
+    Object.assign(window, { ganttListReads: reads, ganttDataReads: dataReads });
     const fetch = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+      if (projects.some(project => url.pathname.startsWith(`/api/human/projects/${project.id}/`))) dataReads.push(url.pathname);
       if (replaceProjects && url.pathname === "/api/v1/projects") {
         const body = await (await fetch(input, init)).json();
         body.data.items = projects.map(({ id, label }) => ({ id, label }));
@@ -287,6 +296,10 @@ test("All projects loads further projects as the tracks scroll to their end and 
     tasks: fixtureTasks(`00000000-0000-0000-0000-0000004${index}`, label === "aq-playbooks" ? 2 : 5, label, label === "aq-playbooks" ? "completed" : "active"),
   }));
   await installTaskLists(page, { projects, workspace: id("002"), replaceProjects: true });
+  // This pagination test explicitly opens every project; defaults are covered below.
+  await page.addInitScript(projects => localStorage.setItem("aq.dashboard.gantt.expanded", JSON.stringify(
+    Object.fromEntries(projects.map(project => [project.id, true])),
+  )), projects);
   await page.goto("/work?view=gantt");
   const tracks = page.getByRole("region", { name: chartName });
   const groups = tracks.locator("[data-gantt-project]");
@@ -399,3 +412,71 @@ for (const width of [1440, 390, 320]) {
     await expect(page.getByText("No records returned for this search.")).toBeVisible();
   });
 }
+
+
+test("project groups default from supervisor state, persist toggles and stop collapsed reads", async ({ page }, testInfo) => {
+  const projects = ["Fixture running", "Fixture stopped"].map((label, i) => ({
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, label,
+    tasks: fixtureTasks(`00000000-0000-0000-0000-0000006${i}`, 3, label),
+  }));
+  const fleet = JSON.parse(readFileSync("contracts/live/supervisors/list.example.json", "utf8"));
+  const bindings = projects.map((project, i) => {
+    const record = projectRecord(i + 1);
+    record.binding.name = project.label;
+    return record;
+  });
+  await installTaskLists(page, { projects, workspace: id("002"), replaceProjects: true });
+  await page.addInitScript(({ projects, fleet, bindings }) => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname === "/api/supervisors") return Promise.resolve(Response.json({
+        ...fleet, supervisors: projects.map((project, i) => ({
+          ...fleet.supervisors[0], project_id: project.id, enabled: i === 0, phase: i === 0 ? "running" : "stopped",
+        })),
+      }));
+      if (url.pathname === "/api/projects") return Promise.resolve(Response.json({ items: bindings, next_cursor: null }));
+      return fetch(input, init);
+    };
+  }, { projects, fleet, bindings });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/overview");
+  const motion = page.getByRole("region", { name: "Work in motion", exact: true });
+  const running = motion.getByRole("button", { name: /(?:Expand|Collapse) Fixture running/ });
+  const stopped = motion.getByRole("button", { name: /(?:Expand|Collapse) Fixture stopped/ });
+  await expect(running).toHaveAttribute("aria-expanded", "true");
+  await expect(stopped).toHaveAttribute("aria-expanded", "false");
+  await expect(motion.getByRole("link", { name: /Fixture running task 001/ })).toBeVisible();
+  await expect(motion.getByRole("link", { name: /Fixture stopped task/ })).toHaveCount(0);
+  const dataReads = () => page.evaluate(() => (window as unknown as { ganttDataReads: string[] }).ganttDataReads);
+  expect((await dataReads()).filter(path => path.includes(projects[1]!.id))).toEqual([]);
+  const capture = async (name: string) => {
+    await motion.scrollIntoViewIfNeeded();
+    const path = testInfo.outputPath(name);
+    await page.screenshot({ path, animations: "disabled" });
+    await testInfo.attach(name, { path, contentType: "image/png" });
+  };
+  await stopped.focus();
+  await page.keyboard.press("Enter");
+  await expect(stopped).toHaveAttribute("aria-expanded", "true");
+  await expect(motion.getByRole("link", { name: /Fixture stopped task 001/ })).toHaveCount(1);
+  await capture("gantt-expanded-desktop.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("gantt-expanded-phone.png");
+  await running.click();
+  await stopped.click();
+  await expect(motion.locator("[data-task-id]")).toHaveCount(0);
+  await capture("gantt-collapsed-phone.png");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await capture("gantt-collapsed-desktop.png");
+  const before = await dataReads();
+  await page.clock.fastForward(41_000);
+  expect(await dataReads()).toEqual(before);
+  await page.reload();
+  await expect(running).toHaveAttribute("aria-expanded", "false");
+  await expect(stopped).toHaveAttribute("aria-expanded", "false");
+  expect(await dataReads()).toEqual([]);
+  await stopped.click();
+  await expect(motion.getByRole("link", { name: /Fixture stopped task 001/ })).toHaveCount(1);
+  expect((await dataReads()).some(path => path.includes(projects[1]!.id))).toBe(true);
+});

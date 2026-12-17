@@ -327,6 +327,8 @@ export function useGanttProjects(projects: GanttProject[], taskBatches: Readonly
         // Keep the smaller batch on screen while the next one loads.
         placeholderData: () => batches > 1 ? client.getQueryData<GanttSnapshot>(key(batches - 1)) : undefined,
         staleTime: GANTT_POLL_MS,
+        // Reopening a project refreshes even a recently cached snapshot.
+        refetchOnMount: "always" as const,
         refetchInterval: GANTT_POLL_MS,
         meta: PANEL_READ,
         retry: false,

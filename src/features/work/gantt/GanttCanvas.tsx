@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, type To } from "react-router";
-import { ArrowRight, Link2, Minus, Plus, RotateCcw } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Link2, Minus, Plus, RotateCcw } from "lucide-react";
 import { ActionButton } from "../../../components/layout/Workspace";
 import { useMediaQuery } from "../../../components/useMediaQuery";
 import { TASK_STATUS_LABEL } from "../labels";
@@ -120,10 +120,11 @@ const DependencyPath = memo(function DependencyPath({ id, d, cross, emphasized, 
 
 export type MoreTasks = { load: (project: string) => void; loading: (project: string) => boolean };
 
-export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer }: {
+export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer, toggleProject }: {
   layout: GanttLayout; compact: boolean; fullView?: ReactNode; selected?: string; linkTo: (task: PositionedTask) => To;
   /** Continues a partial project's task list from the row at the end of its tracks. */
   moreTasks?: MoreTasks;
+  toggleProject?: (project: string) => void;
   /** Rendered after the last track inside the scrolling viewport, e.g. a load-more sentinel. */
   footer?: ReactNode;
 }) {
@@ -317,7 +318,12 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
         </svg>
         {rows.map(task => {
           if (task.kind === "project") return <div key={`project:${task.id}`} className={styles.group} data-gantt-project={task.id}>
-            <span title={task.title}>{task.title}</span>
+            {toggleProject ? <button type="button" className={styles.groupToggle} aria-expanded={task.expanded}
+              aria-label={`${task.expanded ? "Collapse" : "Expand"} ${task.title}`} title={task.title}
+              onClick={() => toggleProject(task.id)}>
+              {task.expanded ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+              <span>{task.title}</span>
+            </button> : <span title={task.title}>{task.title}</span>}
             {task.note && <span className={styles.groupNote} role="note">{task.note}</span>}
           </div>;
           if (task.kind === "more") {
