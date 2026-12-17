@@ -11,12 +11,7 @@ import { SERVER_TIME } from "../../mocks/inspectionData";
 import { scenario } from "../../mocks/scenarios";
 import { SWARM_MOCKUP } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
-<<<<<<< HEAD
 import { AgentSlotCard, SwarmTime } from "../agents/swarm/AgentSlotCard";
-import { runningOnly } from "../work/gantt/DependencyGantt";
-import type { GanttSnapshot } from "../work/gantt/ganttData";
-=======
->>>>>>> refs/remotes/central/main
 import { runningTasks } from "./RunningTasks";
 
 const server = setupServer(...handlersFor("default"));
@@ -52,24 +47,7 @@ test("running tasks are started attempts only; starting, taskless and waiting wo
   expect(runningTasks(swarm([agent(1), agent(2)]), "p2").map(row => row.task.id)).toEqual(["t2"]);
 });
 
-<<<<<<< HEAD
-test("the gantt focus keeps running tasks and the edges between them", () => {
-  const snapshot = (id: string, statuses: string[], more = false): GanttSnapshot => ({
-    project: { id, label: id }, partial: false, read: statuses.length, continuation: more ? { pages: [], cursor: "c" } : null,
-    tasks: statuses.map((status, i) => ({ id: `${id}${i}`, title: `${id}${i}`, status: status as GanttSnapshot["tasks"][number]["status"], storyPoints: 1 })),
-    dependencies: [{ id: "e1", source: `${id}0`, target: `${id}1` }, { id: "e2", source: `${id}0`, target: `${id}2` }],
-  });
-  const focused = runningOnly([snapshot("a", ["running", "running", "held"]), snapshot("b", ["held", "waiting", "active"]), snapshot("c", ["draft"], true)]);
-  expect(focused.map(s => s.project.id)).toEqual(["a", "c"]);
-  expect(focused[0]!.tasks.map(t => t.id)).toEqual(["a0", "a1"]);
-  expect(focused[0]!.dependencies.map(e => e.id)).toEqual(["e1"]);
-  expect(focused[1]!.tasks).toEqual([]);
-});
-
 test("Work in motion renders running tasks as slot-style cards without node info above the tracks", async () => {
-=======
-test("Work in motion lists running tasks above the tracks, not waiting work", async () => {
->>>>>>> refs/remotes/central/main
   renderApp("/overview");
   const list = await screen.findByRole("list", { name: "Running tasks" });
   const rows = within(list).getAllByRole("listitem");
