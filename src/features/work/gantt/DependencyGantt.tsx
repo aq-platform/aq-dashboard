@@ -209,18 +209,21 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const related = layout.tasks.filter(task => task.searchMatch === false).length;
   // Projects without unfinished tasks keep a labelled row, but alone they do not replace the empty message.
   const showCanvas = layout.groups.length > 0 || layout.tasks.length > 0 || layout.more.length > 0 || Boolean(footer);
+  // The toggle shares the canvas toolbar row with zoom and return-to-start; without a canvas it stands alone.
+  const heldToggle = focusRunning && (hidden > 0 || showAll) && <div className={styles.heldToggle}>
+    <ActionButton aria-pressed={showAll} onClick={() => setShowAll(shown => !shown)} data-gantt-show-held>
+      {showAll ? "Hide other work" : `Show other work (${hidden})`}
+    </ActionButton>
+    <span className={styles.message}>{showAll ? "All unfinished tasks, running first." : "Running tasks and the work that depends on them."}</span>
+  </div>;
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
-    {focusRunning && (hidden > 0 || showAll) && <div className={styles.heldToggle}>
-      <ActionButton aria-pressed={showAll} onClick={() => setShowAll(shown => !shown)} data-gantt-show-held>
-        {showAll ? "Hide other work" : `Show other work (${hidden})`}
-      </ActionButton>
-      <span className={styles.message}>{showAll ? "All unfinished tasks, running first." : "Running tasks and the work that depends on them."}</span>
-    </div>}
+    {!showCanvas && heldToggle}
     <TrackMessage show={related > 0}>{direct} {direct === 1 ? "match" : "matches"} highlighted · {related} related {related === 1 ? "task" : "tasks"}</TrackMessage>
     {layout.unresolved && <p className={styles.message}>Some tasks form or depend on a dependency loop.</p>}
     {showCanvas ? <GanttCanvas layout={layout} compact={compact} fullView={fullView} selected={focused ? undefined : selectedKey}
-      linkTo={linkTo} toggleProject={grouped ? expansion.toggle : undefined} moreTasks={moreTasks} footer={footer} />
+      linkTo={linkTo} toggleProject={grouped ? expansion.toggle : undefined} moreTasks={moreTasks} footer={footer}
+      actions={heldToggle || undefined} />
       : <>{!pending && <p className={styles.message}>{emptyTracks(status, filter, runningFocus)}</p>}{footer}</>}
     {!showCanvas && fullView}
   </>;

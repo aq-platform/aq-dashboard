@@ -120,8 +120,10 @@ const DependencyPath = memo(function DependencyPath({ id, d, cross, emphasized, 
 
 export type MoreTasks = { load: (project: string) => void; loading: (project: string) => boolean };
 
-export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer, toggleProject }: {
+export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer, toggleProject, actions }: {
   layout: GanttLayout; compact: boolean; fullView?: ReactNode; selected?: string; linkTo: (task: PositionedTask) => To;
+  /** Extra controls shown in the toolbar row beside zoom and return-to-start, e.g. the Overview's other-work toggle. */
+  actions?: ReactNode;
   /** Continues a partial project's task list from the row at the end of its tracks. */
   moreTasks?: MoreTasks;
   toggleProject?: (project: string) => void;
@@ -282,11 +284,14 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
   return <div className={styles.chart} data-compact={compact || undefined}>
     <div className={styles.toolbar}>
       <div className={styles.legend}>{fullView ?? <><ArrowRight size={14} aria-hidden /> <span>Prerequisite → dependent</span></>}</div>
-      <div className={styles.controls} role="group" aria-label="Gantt controls">
-        <ActionButton aria-label="Zoom out" onClick={() => zoomTo(zoom - ZOOM_STEP)} disabled={zoom <= MIN_ZOOM}><Minus size={16} aria-hidden /></ActionButton>
-        <ActionButton aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset zoom`} title="Reset zoom" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</ActionButton>
-        <ActionButton aria-label="Zoom in" onClick={() => zoomTo(zoom + ZOOM_STEP)} disabled={zoom >= MAX_ZOOM}><Plus size={16} aria-hidden /></ActionButton>
-        <ActionButton onClick={goToStart} aria-label="Return to start" title="Return to start"><RotateCcw size={15} aria-hidden /></ActionButton>
+      <div className={styles.toolbarEnd}>
+        {actions}
+        <div className={styles.controls} role="group" aria-label="Gantt controls">
+          <ActionButton aria-label="Zoom out" onClick={() => zoomTo(zoom - ZOOM_STEP)} disabled={zoom <= MIN_ZOOM}><Minus size={16} aria-hidden /></ActionButton>
+          <ActionButton aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset zoom`} title="Reset zoom" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</ActionButton>
+          <ActionButton aria-label="Zoom in" onClick={() => zoomTo(zoom + ZOOM_STEP)} disabled={zoom >= MAX_ZOOM}><Plus size={16} aria-hidden /></ActionButton>
+          <ActionButton onClick={goToStart} aria-label="Return to start" title="Return to start"><RotateCcw size={15} aria-hidden /></ActionButton>
+        </div>
       </div>
     </div>
     <div className={styles.viewport} ref={viewport} style={{
