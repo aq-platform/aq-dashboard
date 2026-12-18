@@ -1,5 +1,48 @@
 # Selected Work label ETA: data-source prerequisite
 
+## Retry status (December 18, 2026)
+
+The owner receipt `3f9b7e21-5c4a-4d8e-b2f1-6a0c9e3d7b45`, revision 1,
+approves aq-server main at `6c8d2cac1d5ed14cc96860dd3b605bb79c893c5d`
+(PR #915) and names `human-work-label-durations-1`. It confirms server
+prerequisite task `6eb9eb91-a45a-4030-ae90-3f765b853592` completed and result
+`8aeeb5a5` accepted. Pin approval is resolved; no further pin approval is needed.
+
+The retry's dashboard tree still contains no duration contract text, fixture,
+or adapter. The receipt supplies neither endpoint/query details nor response
+fields, timestamp semantics, or sample bounds. The scoped command
+`aq task show 6eb9eb91-a45a-4030-ae90-3f765b853592 --json` returned HTTP 404;
+`aq knowledge search human-work-label-durations-1 --json` returned no nodes.
+This is a contract-access gap, not evidence that the published API lacks data.
+
+Requested the authoritative contract text/example and prerequisite dependency
+evidence from the global supervisor with `aq message send --to supervisor --json`
+(message `d6a3859c-ad19-495f-adf6-afc64da586ce`, operation
+`c949ff01-f9c2-400f-901a-e91f2c9b33fb`). AQ acknowledged it as queued; inbox
+checks returned no reply. No server workspace was requested or read. The CLI's
+wait registration requires a sealed lifecycle request; none was supplied, and
+an empty registration request returned HTTP 400 `invalid_request` without
+registering a wait. ETA implementation remains unfinished rather than guessing
+the published wire contract or completion semantics.
+
+Verified the retained patch SHA-256
+`d47c89e772feed96476598194115dbd029c76f8cb4dc67166bd29200eb635864`
+against its complete, already-present added file before this update. No patch
+reapplication was necessary. This sandbox has no Git metadata; comparison with
+`/aq/main` confirmed this document was the only retained source difference.
+
+Retry verification:
+`pnpm test -- src/features/work/LabelProgress.test.tsx src/api/adapters/labelProgress.test.ts src/features/work/taskWork.test.ts`
+exited 0: 3 files, 59 tests passed. No ETA tests or runtime changes were added.
+Dependencies and caches are under `/tmp`; no build or visual change was made.
+
+The original investigation below records the predecessor's findings and missing
+prerequisites at that time. Its publication/approval status is superseded by
+the receipt above; its duration-source questions still require the actual
+published contract text before implementation.
+
+## Original investigation
+
 Task `9bdfe72f-065d-4a56-9dd9-b89a6e075403`, checked 2026-12-18 against
 dashboard baseline `213a5f03580c39326ad27effc74f7484870771a1`.
 
