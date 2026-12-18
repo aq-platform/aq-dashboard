@@ -20,7 +20,9 @@ export function labelProgressHandlers() {
     const groups = prefixAll.groups.filter(group => (label !== null ? group.label === label : group.label.startsWith(prefix!))
       && (!open || group.task_counts.draft + group.task_counts.active > 0));
     return HttpResponse.json({ ...prefixAll, groups: groups.slice(0, limit), has_more: groups.length > limit });
-  })];
+  }), http.get("/api/human/work/label-durations", () => HttpResponse.json({
+    error: "identity_unavailable", message: "Fixture has no recorded lifecycle durations",
+  }, { status: 503 }))];
 }
 
 /** Mock project rows for a fixture label, as the server's exact `label` filter would return them. */
