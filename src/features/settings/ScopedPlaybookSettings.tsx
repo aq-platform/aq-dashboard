@@ -81,7 +81,16 @@ function PlaybookForm({ project, books, saved }: { project: string | null; books
         <p className={styles.meta}>Not set uses the delivery policy's checks. An empty list explicitly requires no checks. Enter one check name per line.</p>
         {checks !== null && <><label htmlFor={`${prefix}-checks`}>Check names</label><textarea id={`${prefix}-checks`} value={checks.join("\n")} onChange={e => edit(checksKey, e.target.value === "" ? [] : e.target.value.split("\n"))} /></>}
       </div>
-      <label className={styles.choice}><input type="checkbox" checked={value(`${prefix}.delivery.renumber_migrations`, false) === true} onChange={e => edit(`${prefix}.delivery.renumber_migrations`, e.target.checked)} />Renumber migrations</label>
+      <div>
+        <label className={styles.choice}>
+          <input type="checkbox" aria-describedby={`${prefix}-versions-note`} checked={value(`${prefix}.delivery.renumber_migrations`, false) === true} onChange={e => edit(`${prefix}.delivery.renumber_migrations`, e.target.checked)} />
+          Prepare versions and renumber migrations
+        </label>
+        <p id={`${prefix}-versions-note`} className={styles.meta}>
+          AQ merges the target branch first, then runs that branch’s tools on the host. Enable only for trusted repositories.
+          Use a delivery playbook that supports version preparation and add a version check to Required checks.
+        </p>
+      </div>
     </> : <div className={styles.fields}>{[["supervisor_fix_attempts", "Supervisor fix attempts"], ["max_run_depth", "Maximum run depth"]].map(([name, label]) => <div className={styles.field} key={name}>
       <label htmlFor={`global-${name}`}>{label}</label><input id={`global-${name}`} type="number" min="0" step="1" value={String(value(`global.playbooks.${name}`, 3))} onChange={e => edit(`global.playbooks.${name}`, e.target.value === "" ? "" : Number(e.target.value))} />
     </div>)}</div>}

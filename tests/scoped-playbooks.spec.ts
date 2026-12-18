@@ -222,12 +222,14 @@ for (const width of [1440, 390, 320]) {
     await routing.selectOption("project-policy");
     await page.getByLabel("Required checks").selectOption("list");
     await page.getByLabel("Check names").fill("lint\nunit tests");
-    await page.getByLabel("Renumber migrations").check();
+    const versions = page.getByLabel("Prepare versions and renumber migrations");
+    await versions.check();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("status", { name: "Settings save status" })).toHaveText("Saved.");
     await expect(routing).toHaveValue("project-policy");
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-    await routing.scrollIntoViewIfNeeded();
+    await expect(versions).toBeChecked();
+    await versions.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("settings.png") });
   });
 }

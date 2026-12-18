@@ -40,7 +40,10 @@ describe.skipIf(!scoped_playbooks)("scoped playbook Settings", () => {
     }
     change("Routing playbook", "project-routing"); change("Delivery playbook", "manual");
     expect(screen.getByText(/This playbook does not react to results becoming ready/)).toBeVisible();
-    await userEvent.click(screen.getByLabelText("Renumber migrations"));
+    const versions = screen.getByRole("checkbox", { name: "Prepare versions and renumber migrations" });
+    expect(versions).not.toBeChecked();
+    expect(versions).toHaveAccessibleDescription(/target branch first.*on the host.*trusted repositories.*delivery playbook.*version check/);
+    await userEvent.click(versions);
     await save();
     expect((await readPlaybookSettings("p1")).values).toMatchObject({
       "project.p1.playbooks.routing": "project-routing", "project.p1.playbooks.delivery": "manual", "project.p1.delivery.renumber_migrations": true,
