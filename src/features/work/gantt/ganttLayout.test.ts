@@ -86,3 +86,13 @@ test("Overview follows downstream work once through forks, joins and loops witho
   run!.status = "ready";
   expect(focus().tasks).toHaveLength(0);
 });
+
+test("Overview shows a merge in progress with its dependents, leaving other holds hidden", () => {
+  const project = snapshot("p", ["queued", "blocked", "held"]);
+  project.tasks[0]!.status = "merge_queued";
+  project.tasks[1]!.status = "waiting";
+  project.tasks[2]!.status = "held";
+  project.dependencies = [{ id: "blocks", source: "p-queued", target: "p-blocked" }];
+  const chart = layoutGantt([project], false, "", "running");
+  expect(chart.tasks.map(t => t.title).sort()).toEqual(["blocked", "queued"]);
+});

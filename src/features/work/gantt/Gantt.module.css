@@ -201,10 +201,13 @@
 .task[data-root] .bar { block-size: 14px; }
 .task[data-status=running] .bar { background: var(--color-status-running); }
 .task[data-status=waiting] .bar { background: var(--color-status-waiting); }
+.task[data-status=merge_queued] .bar { background: var(--color-status-merge-queued); }
+.task[data-status=merge_queued] .taskStatus { color: var(--color-status-merge-queued); }
 .task[data-status=held] .bar { background: var(--color-attention); }
 .task[data-status=canceled] .bar { background: var(--color-status-canceled); }
 .task[data-status=draft] .bar { background: color-mix(in srgb, var(--color-status-draft) 63%, var(--color-panel)); }
 .task[data-unestimated] .bar { border: 1px dashed var(--color-text-secondary); background: transparent; }
+.task[data-status=merge_queued][data-unestimated] .bar { border-color: var(--color-status-merge-queued); }
 .task:hover .taskLabel, .task[data-connected] .taskLabel, .task[aria-current] .taskLabel { background: var(--color-raised); }
 .task:hover .bar, .task[aria-current] .bar { box-shadow: 0 0 0 2px var(--color-canvas), 0 0 0 3px var(--color-accent); }
 .task:focus-visible { outline: none; }
@@ -221,7 +224,10 @@
   .taskLabel { gap: var(--space-1); padding-inline: var(--space-2); }
   .task:not([data-root]) .taskLabel { padding-inline-start: var(--space-4); }
   .taskStatus { display: block; position: absolute; top: calc(50% + 5px); inset-inline-start: 26px; font-size: var(--font-size-xs); }
-  .task[data-status=running] .taskTitle { translate: 0 -6px; }
+  .task:is([data-status=running], [data-status=merge_queued]) .taskTitle { translate: 0 -6px; }
+}
+@media (max-width: 359px) {
+  .task[data-status=merge_queued] .taskStatus { inset-inline-start: var(--space-2); }
 }
 @media (pointer: coarse) {
   .controls button { min-block-size: 44px; }

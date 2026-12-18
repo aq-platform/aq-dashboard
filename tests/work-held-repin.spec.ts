@@ -130,7 +130,8 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
     test("merge queue status exposes its evidence by keyboard and to assistive technology", async ({ page }) => {
       await statusFixture(page, queueObservation);
       const chip = inspector(page).getByRole("button", { name: "Status: Delivering · merge queue #3" });
-      await expect(chip).toHaveAttribute("data-tone", "automatic");
+      await expect(chip).toHaveAttribute("data-tone", "queued");
+      await expect(chip).toHaveCSS("color", "rgb(169, 235, 173)");
       await expect(chip).toHaveAttribute("aria-haspopup", "dialog");
       await noHorizontalScroll(page);
       if (evidence) await page.screenshot({ path: `${evidence}/work-merge-queue-chip-${vp.name}.png` });

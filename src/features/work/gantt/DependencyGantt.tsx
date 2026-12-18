@@ -5,6 +5,7 @@ import { useProjects, useProjectsCapability } from "../../../app/useProjects";
 import { ActionButton } from "../../../components/layout/Workspace";
 import { QueryStatus } from "../../../components/QueryStatus/QueryStatus";
 import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
+import { queueStatus, useQueueClock } from "../mergeQueue";
 import { GanttCanvas, type MoreTasks } from "./GanttCanvas";
 import { GANTT_PROJECT_BATCH, useGanttProjects, type GanttProject } from "./ganttData";
 import { workStateFilter } from "../labels";
@@ -192,7 +193,11 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const filter = (q || label || "").toLowerCase();
   // Polls re-render the tracks; unchanged snapshots keep the same layout and link targets, so the
   // canvas's memoized rows do not re-render.
-  const snapshots = useSameItems(available);
+  const raw = useSameItems(available);
+  const now = useQueueClock(raw.flatMap(s => s.tasks.map(t => t.queueUntil)), !!status.retained?.isError);
+  const snapshots = useMemo(() => !Number.isFinite(now) ? raw : raw.map(s => ({
+    ...s, tasks: s.tasks.map(t => ({ ...t, status: queueStatus(t.status, t.queueUntil, now) })),
+  })), [raw, now]);
   const projectRows = useSameItems(grouped ? props.projects.map(project => ({
     project, expanded: expansion.expanded(project.id),
     note: status.waiting.some(item => item.id === project.id) ? "Loading tasks…"
@@ -214,7 +219,7 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
     <ActionButton aria-pressed={showAll} onClick={() => setShowAll(shown => !shown)} data-gantt-show-held>
       {showAll ? "Hide other work" : `Show other work (${hidden})`}
     </ActionButton>
-    <span className={styles.message}>{showAll ? "All unfinished tasks, running first." : "Running tasks and the work that depends on them."}</span>
+    <span className={styles.message}>{showAll ? "All unfinished tasks, running first." : layout.tasks.some(t => t.status === "merge_queued") ? "Running and merge-queued tasks and their dependents." : "Running tasks and the work that depends on them."}</span>
   </div>;
   return <>
     <TrackNotices status={status} grouped={grouped} showOffline={showOffline} />
