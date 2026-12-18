@@ -8,6 +8,7 @@ import { ActionButton, Panel } from "../../components/layout/Workspace";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { PROJECT_QUERIES } from "./projectControlRequests";
 import { ProjectControl, projectState } from "./ProjectControl";
+import { ProjectBranch } from "./ProjectBranch";
 import { ProjectEditor } from "./ProjectEditor";
 import { Timestamp } from "./Timestamp";
 import styles from "./ProjectBindings.module.css";
@@ -18,6 +19,7 @@ function ProjectCard({ p, refresh, removed }: { p: ProjectBindingView; refresh()
   return <li className={styles.card} data-project-id={p.id}>
           <div className={styles.heading}><h3>{p.name}</h3><span className={styles.state} data-started={p.enabled && p.workerPolicy === "enabled" || undefined}>{projectState(p)}</span></div>
           <ProjectControl key={`${p.id}:${queryContext.principalId}:${queryContext.authorizationRevision}`} project={p} onChanged={refresh} onDeleted={removed}/>
+          <ProjectBranch key={`${p.id}:branch:${queryContext.principalId}:${queryContext.authorizationRevision}`} project={p} />
           {/* What a task of this project runs as when it names no role, and on when the router assigned no level. */}
           <dl className={styles.facts} aria-label={`Defaults of ${p.name}`}>
             <dt>Default role</dt><dd>{p.defaultRole}</dd>
