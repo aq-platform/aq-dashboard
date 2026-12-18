@@ -10,6 +10,8 @@ import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, Panel } from "../../components/layout/Workspace";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { useLabelProgress } from "./labelProgress";
+import { useLabelEta } from "./useLabelEta";
+import { formatEta, MIN_ETA_SAMPLES, type LabelEta } from "./labelEta";
 import styles from "./LabelProgress.module.css";
 
 const STATE_LABEL: Record<ProgressState, string> = { draft: "Draft", active: "Active", completed: "Completed", canceled: "Canceled" };
@@ -75,14 +77,34 @@ function unavailableNote(count: number) {
   return count > 0 && <p role="status" className={styles.meta}>Label progress is unavailable for {plural(count, "project")}.</p>;
 }
 
+function etaText(eta: LabelEta | undefined, project: string | undefined, error: boolean) {
+  if (!project) return "ETA: not enough data — select a project";
+  if (error) return "ETA unavailable";
+  if (!eta) return "ETA: loading…";
+  if (eta.kind === "done") return "ETA: 0 — all done";
+  if (eta.kind === "insufficient") return "ETA: not enough data";
+  return `ETA: about ${formatEta(eta.seconds)} remaining`;
+}
+
+function EtaBasis({ eta }: { eta: LabelEta }) {
+  if (eta.kind === "done") return <p className={styles.meta}>No draft or active tasks remain; completed and canceled tasks are excluded.</p>;
+  if (eta.kind === "insufficient") return <p className={styles.meta}>At least {MIN_ETA_SAMPLES} completed tasks with points and positive measured duration are needed in this label or project.</p>;
+  return <p className={styles.meta}>
+    Based on {eta.sampleCount} completed tasks · {eta.from.slice(0, 10)}–{eta.to.slice(0, 10)} UTC · {eta.source === "label" ? "same label and project" : "project-wide fallback"}.
+    {" "}Elapsed work from first active to final completion; not a calendar deadline.
+    {eta.unestimatedTasks > 0 && <> Assumes {eta.assumedPoints} points each for {plural(eta.unestimatedTasks, "remaining unestimated task")} (historical median).</>}
+  </p>;
+}
+
 /** Server-supplied totals for the exact label applied to Work. */
 export function LabelSummary({ label, q, project, projectFor }: {
   label: string | null; q: string; project?: string; projectFor?: ProjectForWorkspace;
 }) {
   const term = label ?? labelParam(q);
   const progress = useLabelProgress(term ? { label: term, project_id: project } : null);
-  const refresh = () => void progress.refetch();
   const group = progress.data?.groups[0];
+  const eta = useLabelEta(project, group ? term : null);
+  const refresh = () => { void progress.refetch(); if (project && group) void eta.refetch(); };
   if (!term || (!label && !group)) return null;
   const counts = group?.task_counts;
   return <section className={styles.summary} aria-label={`Label ${term}`}>
@@ -90,6 +112,7 @@ export function LabelSummary({ label, q, project, projectFor }: {
       <summary><span className={styles.labelName}>{term}</span>
         {counts && <> · {counts.completed} of {plural(nonCanceled(counts), "task")} completed</>}
         {group && group.percent_complete.by_points !== null && <> · <span className={styles.completedPoints}>{formatPercent(group.percent_complete.by_points)} of points</span></>}
+        {group && <> · <span>{etaText(eta.data, project, eta.isError)}</span></>}
       </summary>
       {!progress.data ? <QueryStatus status={progress.isError ? "error" : "pending"} error={progress.error} label="label progress" subject="collection" onRetry={refresh}/>
       : !group ? <p>No live tasks or documents in available projects carry this label.</p> : <>
@@ -100,6 +123,9 @@ export function LabelSummary({ label, q, project, projectFor }: {
         <ActionButton disabled={progress.isFetching} onClick={refresh}>Refresh progress</ActionButton>
       </>}
     </details>
+    {group && project && (eta.isError
+      ? <QueryStatus status="error" error={eta.error} label="label time estimate" subject="collection" retryLabel="label time estimate" onRetry={() => void eta.refetch()}/>
+      : eta.data && <EtaBasis eta={eta.data}/>)}
     {progress.data && unavailableNote(progress.data.unavailable_projects)}
   </section>;
 }

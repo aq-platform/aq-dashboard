@@ -371,3 +371,142 @@ test("project Running combines exact label search with server readiness", async 
   expect(within(list).getByRole("img", { name: "Running" })).toBeVisible();
   expect(new URLSearchParams(router.state.location.search).get("state")).toBe("running");
 });
+
+function durationHistory(label = "group:alpha", sampleCount = 3) {
+  const samples = Array.from({ length: sampleCount }, (_, index) => ({
+    task_id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, story_points: 2,
+    started_at: `2026-12-0${index + 1}T00:00:00.000000Z`, completed_at: `2026-12-0${index + 1}T02:00:00.000000Z`,
+    duration_seconds: 7200, active_seconds: 3600, reopened: false,
+  }));
+  return { contract: "human-work-label-durations-1", project_id: project.id, label,
+    remaining: { tasks: 3, story_points: 5, unestimated_tasks: 1 }, completed: { measured: sampleCount }, samples };
+}
+
+test("selected label ETA stays visible beside authoritative progress, with sample basis and assumptions", async () => {
+  projectTasks(); progress();
+  const reads = captureReads("/api/human/work/label-durations");
+  server.use(http.get("/api/human/work/label-durations", () => HttpResponse.json(durationHistory())));
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  const region = await summary();
+  expect(await within(region).findByText("ETA: about 7 h remaining")).toBeVisible();
+  expect(within(region).getByText(/Based on 3 completed tasks/)).toBeVisible();
+  expect(region).toHaveTextContent("2026-12-01–2026-12-03 UTC · same label and project");
+  expect(region).toHaveTextContent("Assumes 2 points each for 1 remaining unestimated task (historical median)");
+  expect(region).toHaveTextContent("2 of 5 tasks completed");
+  expect(Object.fromEntries(reads[0]!)).toEqual({ project_id: project.id, label: "group:alpha" });
+  await userEvent.click(within(region).getByText(/2 of 5 tasks completed/, { selector: "summary" }));
+  expect(within(region).getByRole("progressbar", { name: "complete by points" })).toHaveAttribute("aria-valuenow", String(alpha.groups[0]!.percent_complete.by_points));
+  await userEvent.click(within(region).getByRole("button", { name: "Refresh progress" }));
+  await waitFor(() => expect(reads.length).toBe(2));
+});
+
+test("without a selected label or single project no duration reads are issued", async () => {
+  enableAllProjects(); allProjectTasks(); projectTasks(); progress();
+  const reads = captureReads("/api/human/work/label-durations");
+  const { router } = renderApp(`/work${scope}&view=list`);
+  await screen.findByRole("list", { name: "Tasks" });
+  expect(screen.queryByText(/ETA:/)).toBeNull();
+  expect(reads).toHaveLength(0);
+  await router.navigate("/work?view=list&label=group%3Aalpha");
+  expect(await screen.findByText("ETA: not enough data — select a project")).toBeVisible();
+  expect(reads).toHaveLength(0);
+});
+
+test("all done has an explicit zero without requiring history", async () => {
+  projectTasks(); progress();
+  server.use(http.get("/api/human/work/label-durations", () => HttpResponse.json({ ...durationHistory("group:alpha", 0),
+    remaining: { tasks: 0, story_points: 0, unestimated_tasks: 0 } })));
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  expect(await screen.findByText("ETA: 0 — all done")).toBeVisible();
+});
+
+test("duration read problems preserve label progress and filtered rows and offer retry", async () => {
+  projectTasks(); progress();
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  const region = await summary();
+  expect(await within(region).findByText("ETA unavailable")).toBeVisible();
+  expect(within(region).getByRole("alert")).toHaveTextContent("Couldn't load label time estimate");
+  expect(region).toHaveTextContent("2 of 5 tasks completed");
+  expect(await screen.findByRole("list", { name: "Tasks" })).toBeVisible();
+  server.use(http.get("/api/human/work/label-durations", () => HttpResponse.json(durationHistory())));
+  await userEvent.click(within(region).getByRole("button", { name: "Try again label time estimate" }));
+  expect(await within(region).findByText("ETA: about 7 h remaining")).toBeVisible();
+});
+
+test("a duration response for a different label is a read problem", async () => {
+  projectTasks(); progress();
+  server.use(http.get("/api/human/work/label-durations", () => HttpResponse.json(durationHistory("group:beta"))));
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  expect(await screen.findByText(/can't read AQ's response for label time estimate/)).toBeVisible();
+  expect(screen.queryByText(/ETA: about/)).toBeNull();
+});
+
+test("switching labels discards the previous ETA and scopes the next duration read", async () => {
+  projectTasks(); progress(params => ({ ...alpha, groups: [{ ...alpha.groups[0]!, label: params.get("label")! }] }));
+  const reads = captureReads("/api/human/work/label-durations");
+  server.use(http.get("/api/human/work/label-durations", ({ request }) => {
+    const label = new URL(request.url).searchParams.get("label")!;
+    return HttpResponse.json({ ...durationHistory(label), remaining: { tasks: 3, story_points: label === "group:alpha" ? 5 : 10, unestimated_tasks: 1 } });
+  }));
+  const { router } = renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  expect(await screen.findByText("ETA: about 7 h remaining")).toBeVisible();
+  await router.navigate(`/work${scope}&view=list&label=group%3Abeta`);
+  expect(await screen.findByText("ETA: about 12 h remaining")).toBeVisible();
+  expect(screen.queryByText("ETA: about 7 h remaining")).toBeNull();
+  expect(reads.map(params => Object.fromEntries(params))).toEqual([
+    { project_id: project.id, label: "group:alpha" }, { project_id: project.id, label: "group:beta" },
+  ]);
+});
+
+const projectHistory = (sampleCount = 3) => ({ ...durationHistory("group:alpha", sampleCount),
+  contract: "human-work-project-durations-1", label: undefined,
+  remaining: { tasks: 100, story_points: 999, unestimated_tasks: 99 } });
+
+test("insufficient label history falls back to exactly one project and keeps label remaining points", async () => {
+  projectTasks(); progress();
+  const reads = captureReads("/api/human/work/project-durations");
+  server.use(
+    http.get("/api/human/work/label-durations", () => HttpResponse.json(durationHistory("group:alpha", 2))),
+    http.get("/api/human/work/project-durations", () => HttpResponse.json(projectHistory())),
+  );
+  renderApp(`/work${scope}&view=list&state=completed&q=Alpha&label=group%3Aalpha`);
+  expect(await screen.findByText("ETA: about 7 h remaining")).toBeVisible();
+  expect(screen.getByText(/Based on 3 completed tasks/)).toHaveTextContent("2026-12-01–2026-12-03 UTC · project-wide fallback");
+  expect(reads.map(params => Object.fromEntries(params))).toEqual([{ project_id: project.id }]);
+  expect(await summary()).toHaveTextContent("2 of 5 tasks completed");
+});
+
+test("no measurable label or project history shows a clear not-enough-data state", async () => {
+  projectTasks(); progress();
+  server.use(
+    http.get("/api/human/work/label-durations", () => HttpResponse.json(durationHistory("group:alpha", 0))),
+    http.get("/api/human/work/project-durations", () => HttpResponse.json(projectHistory(0))),
+  );
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  expect(await screen.findByText("ETA: not enough data")).toBeVisible();
+  expect(screen.getByText(/At least 3 completed tasks with points/)).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("an unavailable project fallback is a read problem, not an absence of history", async () => {
+  projectTasks(); progress();
+  server.use(
+    http.get("/api/human/work/label-durations", () => HttpResponse.json(durationHistory("group:alpha", 0))),
+    http.get("/api/human/work/project-durations", () => HttpResponse.json({ error: "identity_unavailable", message: "Graph read unavailable" }, { status: 503 })),
+  );
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  expect(await screen.findByText("ETA unavailable")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load label time estimate");
+  expect(screen.queryByText("ETA: not enough data")).toBeNull();
+  expect(await screen.findByRole("list", { name: "Tasks" })).toBeVisible();
+});
+
+test.each([false, true])("usable label history or all done skips project fallback (all done: %s)", async done => {
+  projectTasks(); progress();
+  const reads = captureReads("/api/human/work/project-durations");
+  server.use(http.get("/api/human/work/label-durations", () => HttpResponse.json({ ...durationHistory(),
+    ...(done ? { remaining: { tasks: 0, story_points: 0, unestimated_tasks: 0 } } : {}) })));
+  renderApp(`/work${scope}&view=list&label=group%3Aalpha`);
+  expect(await screen.findByText(done ? "ETA: 0 — all done" : "ETA: about 7 h remaining")).toBeVisible();
+  expect(reads).toHaveLength(0);
+});
