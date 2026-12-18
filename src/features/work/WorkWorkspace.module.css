@@ -153,6 +153,7 @@
 .chip[data-state=held]::before { background:var(--color-attention); }
 /* The status never shrinks below its words ("Running" stays whole); the title truncates instead. A long reason wraps
    between words, and on a narrow phone the status moves onto its own line under the title. */
+.rowStatus[data-queued] { color:var(--color-status-merge-queued); }
 .rowStatus { flex:0 0 auto; color:var(--color-text-secondary); font-size:var(--font-size-meta); max-inline-size:45%; overflow-wrap:normal; word-break:normal; }
 @media (max-width:600px) {
   .row:has(.rowStatus) { flex-wrap:wrap; }

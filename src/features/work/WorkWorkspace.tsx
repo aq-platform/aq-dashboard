@@ -17,6 +17,7 @@ import { DependencyGantt } from "./gantt/DependencyGantt";
 import { GANTT_POLL_MS } from "./gantt/ganttData";
 import { HumanTaskInspector, TaskInspectorUnavailable } from "./HumanTaskInspector";
 import { listStatus, recordMarker, rowStatus } from "./labels";
+import { queueDeadline, queueStatus, useQueueClock } from "./mergeQueue";
 import { StatusIcon } from "./StatusIcon";
 import { AllProjectWorkList, type AllProjectSelection } from "./AllProjectWorkList";
 import { useEscapeFocus, useSelectionFocus } from "./useSelectionFocus";
@@ -185,15 +186,16 @@ function LoadedRows({ model }: { model: Model }) {
   </>;
 }
 
-function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
+function TaskRow({ node, model, now }: { node: GraphNode; model: Model; now: number }) {
+  const status = queueStatus(listStatus(node), queueDeadline(node.reason), now);
   const selected = model.id === node.id;
   const marker = recordMarker(node);
   const link = { pathname: pathFor("task", node.id), search: withoutRoot(withoutRevision(model.search)) };
   return <li data-selected={selected} className={node.labels.length ? rowChipStyles.item : undefined}>
     <Link className={styles.row} aria-current={selected ? "page" : undefined} title={node.title} to={link}>
-      <StatusIcon status={listStatus(node)} />
+      <StatusIcon status={status} />
       <span className={styles.rowTitle}>{node.title}</span>
-      <span className={styles.rowStatus}>{rowStatus(listStatus(node), node.reason)}</span>
+      <span className={styles.rowStatus} data-queued={status === "merge_queued" || undefined}>{rowStatus(status, node.reason)}</span>
       {marker && <span className={styles.marker}>{marker}</span>}
     </Link>
     <LabelChips labels={node.labels} search={link.search} current={model.label} max={3} className={rowChipStyles.list}/>
@@ -201,8 +203,9 @@ function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
 }
 
 function TaskRows({ model }: { model: Model }) {
+  const now = useQueueClock(model.filtered.map(node => queueDeadline(node.reason)), model.unavailable);
   return <ul className={styles.rows} aria-label="Tasks">
-    {model.filtered.map(node => <TaskRow key={node.id} node={node} model={model} />)}
+    {model.filtered.map(node => <TaskRow now={now} key={node.id} node={node} model={model} />)}
   </ul>;
 }
 

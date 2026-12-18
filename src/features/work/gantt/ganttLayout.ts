@@ -82,7 +82,7 @@ function schedule(graph: TrackGraph) {
 function connectedMatches(graph: TrackGraph, search: string, runningFocus: boolean) {
   const { incoming, outgoing } = graph;
   const matches = new Set(graph.tasks.filter(task => runningFocus
-    ? task.status === "running"
+    ? task.status === "running" || task.status === "merge_queued"
     : task.searchMatch ?? task.title.toLowerCase().includes(search)).map(task => task.key));
   // Search includes prerequisites too. Overview follows only downstream edges so a
   // shared dependent cannot pull an unrelated prerequisite into the focused chart.

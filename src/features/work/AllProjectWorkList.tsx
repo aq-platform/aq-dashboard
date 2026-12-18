@@ -9,6 +9,7 @@ import { queryKey } from "../../api/queryKeys";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, Panel, Toolbar } from "../../components/layout/Workspace";
 import { listStatus, rowStatus, workStateFilter, type WorkStateFilter } from "./labels";
+import { queueDeadline, queueStatus, useQueueClock } from "./mergeQueue";
 import { StatusIcon } from "./StatusIcon";
 import { WorkFilters } from "./WorkFilters";
 import { LabelGate, LabelSummary } from "./LabelProgress";
@@ -107,10 +108,11 @@ function isSelected(selected: AllProjectSelection | undefined, id: string, proje
 }
 
 function TaskRows({ visible, params, selected }: { visible: TaskRow[]; params: URLSearchParams; selected?: AllProjectSelection }) {
+  const now = useQueueClock(visible.map(({ task }) => queueDeadline(task.reason)));
   return (
     <ul className={styles.rows} aria-label="Tasks">
       {visible.flatMap(({ task, projects }) => {
-        const status = listStatus(task);
+        const status = queueStatus(listStatus(task), queueDeadline(task.reason), now);
         const description = rowStatus(status, task.reason);
         return projects.map(project => <li key={`${task.id}:${project.id}`} data-selected={isSelected(selected, task.id, project.id)}>
           <Link className={styles.row} aria-label={`${task.title}, ${project.name}, ${description}`}
@@ -118,7 +120,7 @@ function TaskRows({ visible, params, selected }: { visible: TaskRow[]; params: U
             to={allProjectTaskLink(params, task.id, project.id)}>
             <StatusIcon status={status}/>
             <span className={styles.rowTitle} title={task.title}>{task.title}</span>
-            <span className={styles.rowStatus}>{description}</span>
+            <span className={styles.rowStatus} data-queued={status === "merge_queued" || undefined}>{description}</span>
             <span className={styles.rowProject} title={project.name}>{project.name}</span>
           </Link>
         </li>);

@@ -2,7 +2,7 @@ import { ContractError, isRecord } from "./contract";
 
 export const OPEN_STATES = ["ready", "running", "waiting", "held", "draft"] as const;
 export type OpenState = typeof OPEN_STATES[number];
-export type ListReason = { code: string; count?: number; hold_reason?: string };
+export type ListReason = { code: string; count?: number; hold_reason?: string; valid_until_ms?: number };
 export type ListReadiness = { state?: OpenState; reason?: ListReason };
 export type ReadinessCounts = Record<OpenState | "open", string> & { complete: boolean };
 function check(ok: unknown): asserts ok {

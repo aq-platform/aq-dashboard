@@ -3,7 +3,7 @@ import type { HoldReason, TaskBlocker, TaskWork } from "../taskWork";
 import { humanize } from "./common";
 import { holdEvidence, startupNumbers } from "./taskStatusLabels";
 
-type Tone = "automatic" | "waiting" | "recovery" | "blocked" | "neutral";
+type Tone = "queued" | "automatic" | "waiting" | "recovery" | "blocked" | "neutral";
 type Status = { label: string; tone: Tone; actor?: string; reason?: HoldReason };
 const unconfirmed: Status = { label: "Progress unconfirmed", tone: "neutral" };
 
@@ -30,7 +30,7 @@ function observationStatus(o: AdaptedHoldObservation, blocker?: TaskBlocker): St
   const actor = o.blocker_owner && actors.get(o.blocker_owner) || undefined;
   switch (o.code) {
     case "checks_running": return { label: `Delivering · ${checksLabel(o.checks) ?? "checks running"}`, tone: "automatic", actor };
-    case "merge_queued": return { label: `Delivering · merge queue${o.queue_position ? ` #${o.queue_position}` : ""}`, tone: "automatic", actor };
+    case "merge_queued": return { label: `Delivering · merge queue${o.queue_position ? ` #${o.queue_position}` : ""}`, tone: "queued", actor };
     case "branch_missing": return { label: "Delivery blocked · PR branch missing", tone: "blocked", actor };
     case "owner_approval": return { label: "Awaiting review · owner approval", tone: "waiting", actor: actor ?? "Project owner" };
     case "task_dependency": return dependency(blocker);
@@ -136,7 +136,7 @@ export function taskHoldStatus(work: TaskWork, ended: string | null, readAt: num
   } : undefined;
   const delivery = o?.code === "delivery_pending" || o?.code === "checks_running" || o?.code === "merge_queued";
   const effects = recovery?.action === "reconcile_worker_effects" || recovery?.action === "reconcile_delivery_effects";
-  const last = delivery && effects && !ownerDecision ? fallback : recoveryStatus ?? fallback;
+  const last = delivery && (effects || o?.code === "merge_queued") && !ownerDecision ? fallback : recoveryStatus ?? fallback;
   const volatile = o?.code === "checks_running" || o?.code === "merge_queued" || o?.code === "recovery_running";
   const stale = retained || o?.freshness === "stale" || o?.valid_until_ms !== undefined && o.valid_until_ms <= now;
   const missing = o && (!last || o.freshness !== "current" || volatile && !o.valid_until_ms ||

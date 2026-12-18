@@ -23,7 +23,7 @@ function read(observation?: unknown, reasons: unknown[] = [stopped], now = at, r
 
 test.each([
   [observations.checks_progress, "automatic", "Delivering · 8 of 10 checks passed"],
-  [observations.queue_position, "automatic", "Delivering · merge queue #3"],
+  [observations.queue_position, "queued", "Delivering · merge queue #3"],
   [observations.pr_link, "blocked", "Delivery blocked · PR branch missing"],
   [observations.decision, "waiting", "Awaiting review · owner approval"],
   [observations.dependency, "waiting", "Waiting on a task dependency"],

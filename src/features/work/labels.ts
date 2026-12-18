@@ -66,10 +66,10 @@ export const workStateFilter = (value: string | null): WorkStateFilter =>
   (WORK_STATE_FILTERS as readonly string[]).includes(value ?? "") ? (value as WorkStateFilter) : "open";
 
 /** Shared status vocabulary for rows, bars and inspector badges. */
-export type TaskStatus = "draft" | "active" | "ready" | "running" | "held" | "waiting" | "unknown" | "unrecognized" | "completed" | "canceled";
+export type TaskStatus = "merge_queued" | "draft" | "active" | "ready" | "running" | "held" | "waiting" | "unknown" | "unrecognized" | "completed" | "canceled";
 /** `unrecognized` is a readiness value from a newer server; the badge shows it as "Unknown (value)" (W77). */
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
-  draft: "Draft", active: "Active", ready: "Ready", running: "Running", held: "Held", waiting: "Waiting",
+  draft: "Draft", active: "Active", ready: "Ready", running: "Running", merge_queued: "In merge queue", held: "Held", waiting: "Waiting",
   unknown: "Readiness unknown", unrecognized: "Unknown state", completed: READINESS_LABEL.done, canceled: READINESS_LABEL.canceled,
 };
 /** "Unknown (value)": a neutral label for an open-enum value this bundle doesn't know (W77). */
@@ -91,6 +91,7 @@ function inactiveStatus(state: string | null): TaskStatus {
 /** The list and Gantt use AQ's row readiness, never attempt or dependency guesses. */
 export function rowStatus(status: TaskStatus, reason?: ListReason): string {
   const label = TASK_STATUS_LABEL[status];
+  if (reason?.code === "merge_queued") return label;
   const detail = listReason(reason);
   if (!detail) return label;
   return detail.startsWith(`${label} `) ? detail : `${label} · ${detail}`;

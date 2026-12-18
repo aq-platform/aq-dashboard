@@ -101,7 +101,7 @@ const TaskRow = memo(function TaskRow({ task, connection, uid, zoom, linkTo, cur
       <StatusIcon status={task.status} decorative size={14} />
       <span className={styles.taskTitle}>{task.title}</span>
       {cross && <Link2 size={14} aria-hidden className={styles.crossIcon} />}
-      <span className={task.status === "running" ? styles.taskStatus : "visually-hidden"}> {label}</span>
+      <span className={task.status === "running" || task.status === "merge_queued" ? styles.taskStatus : "visually-hidden"}> {label}</span>
       {details && <span className="visually-hidden">{details}</span>}
     </span>
     <span className={styles.barHitArea} data-gantt-bar aria-hidden style={{ marginInlineStart: barStart(task, zoom), width: barWidth(task, zoom) }}>

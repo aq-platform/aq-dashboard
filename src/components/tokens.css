@@ -20,6 +20,7 @@
   --color-status-draft: var(--color-text-secondary);
   --color-status-active: var(--color-accent);
   --color-status-ready: var(--color-accent);
+  --color-status-merge-queued: #a9ebad;
   --color-status-running: #7cd0f0;
   --color-status-waiting: var(--color-attention);
   --color-status-unknown: var(--color-text-secondary);
