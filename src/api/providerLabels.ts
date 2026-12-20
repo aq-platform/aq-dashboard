@@ -15,9 +15,15 @@ export function providerLabel(id: string, fallback = id) {
   if (id === "anthropic") return "Claude";
   if (id === "openai") return "Codex";
   if (id === "google") return "Antigravity";
+  if (id === "google-claude") return "Antigravity Claude and GPT";
   if (id === "ollama") return "OpenCode";
   if (id === "opencode") return "OpenCode (separate connection)";
   return fallback;
+}
+
+// Antigravity's Claude-and-GPT pool has its own limits but runs on the Google account.
+export function memberProvider(id: string) {
+  return id === "google-claude" ? "google" : id;
 }
 
 export function providerChoices(available: Provider[], added: string[]) {

@@ -1,4 +1,4 @@
-import { providerLabel } from "../../api/providerLabels";
+import { memberProvider, providerLabel } from "../../api/providerLabels";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useProviderSettings } from "../../api/providerSettings";
@@ -44,9 +44,11 @@ function providerNames(config: SwarmSettings, membership: Membership) {
   const cells = [...config.cells, ...config.unclassified];
   const names = new Set([
     ...limits.map(item => item.provider),
-    ...cells.filter(cell => hasActivity(cell) || !membership.configuredProviders || membership.configuredProviders.includes(cell.provider)).map(cell => cell.provider),
+    ...cells.filter(cell => hasActivity(cell) || !membership.configuredProviders || membership.configuredProviders.includes(memberProvider(cell.provider))).map(cell => cell.provider),
     ...(membership.configuredProviders ?? []), ...(membership.addedProviders ?? []), ...membership.usageProviders,
   ]);
+  // A pool of a listed provider (Antigravity's Claude-and-GPT) is listed with it.
+  for (const cell of cells) if (names.has(memberProvider(cell.provider))) names.add(cell.provider);
   return [...names];
 }
 function hasActivity(cell: { running: number | null; waiting: number | null }) {
@@ -72,7 +74,7 @@ function providerLimit(provider: string, config: SwarmSettings, drafts: Drafts) 
 }
 function ProviderSlider({ provider, config, membership, draft }: { provider: string; config: SwarmSettings; membership: Membership; draft: DraftState }) {
   const { settings, drafts, finishChange, change } = draft;
-  const removed = membership.addedProviders !== undefined && !membership.addedProviders.includes(provider);
+  const removed = membership.addedProviders !== undefined && !membership.addedProviders.includes(memberProvider(provider));
   const { limit, sliderMax } = providerLimit(provider, config, drafts);
   const active = activeCount(provider, config, settings.isError);
   return <div className={styles.provider}>
