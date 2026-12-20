@@ -77,6 +77,10 @@ test("work read: the server's held example (aq-server #99) keeps the state and A
     expect(holdStatus(held)).toBe("Progress blocked · task sandbox minutes budget exhausted");
     expect(() => adaptTaskWork(withReasons([{ ...delivery, result_id: "invalid" }]), project, id)).toThrow();
   }
+  // A pause recorded before the first attempt names no attempt; every task hold says what ends it.
+  const paused = { code: "task_held", attempt_id: null, status: "paused", hold_reason: "paused", ends_on: "the task is resumed (task.resume)", message: "The task is paused." };
+  const pausedWork = adaptTaskWork(withReasons([paused]), project, id).data;
+  expect(pausedWork.reasons[0]).toEqual({ code: "task_held", hold_reason: "paused", ends_on: "the task is resumed (task.resume)", message: "The task is paused." });
   // A hold code this bundle doesn't know still shows AQ's message.
   expect(adaptTaskWork(withReasons([{ ...reason, code: "attempt_parked" }]), project, id).data.reasons[0]!.code).toBe("attempt_parked");
   for (const bad of [null, [{ ...reason, message: "" }], [{ ...reason, message: "m".repeat(513) }], [{ ...reason, attempt_id: "x" }], [{ ...reason, code: 3 }], Array(9).fill(reason)])

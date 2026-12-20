@@ -39,7 +39,7 @@ export type StartupOverLimit = { bytes: number; limit: number; execution_profile
  * level hold (`level_missing`) the `level`; those have no attempt. Nor has a refused offer: `startup_over_limit` carries
  * its two numbers (`startup`), `platform_text_missing` the `environment`.
  */
-export type HoldReason = { code: string; message: string; attempt_id?: string; status?: string; result_id?: string; hold_reason?: string; role?: string; level?: string; startup?: StartupOverLimit; environment?: string;
+export type HoldReason = { code: string; message: string; attempt_id?: string; status?: string; result_id?: string; hold_reason?: string; ends_on?: string; role?: string; level?: string; startup?: StartupOverLimit; environment?: string;
   blocker_owner?: string; next_check_at_ms?: number | null; recorded_at_ms?: number };
 const bytes = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 /** The numbers of a `startup_over_limit` reason; a reason without them all still shows its message. */
@@ -78,6 +78,9 @@ function reasonAttempt(raw: Record<string, unknown>, reason: HoldReason) {
     }
   } else if (raw.attempt_id === undefined) {
     check(raw.status === undefined);
+  } else if (raw.attempt_id === null) {
+    // A task_held pause recorded before the task's first attempt names no attempt.
+    check(raw.status === undefined || text(raw.status, 64));
   } else {
     check(validGraphId(raw.attempt_id));
     check(text(raw.status, 64));
@@ -86,7 +89,7 @@ function reasonAttempt(raw: Record<string, unknown>, reason: HoldReason) {
   }
 }
 
-const REASON_TEXT_LIMITS = { hold_reason: 96, role: 128, level: 128 } as const;
+const REASON_TEXT_LIMITS = { hold_reason: 96, role: 128, level: 128, ends_on: 1024 } as const;
 
 function reasonDetails(raw: Record<string, unknown>, reason: HoldReason) {
   for (const key of Object.keys(REASON_TEXT_LIMITS) as (keyof typeof REASON_TEXT_LIMITS)[]) {
