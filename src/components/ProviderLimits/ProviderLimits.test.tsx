@@ -102,3 +102,13 @@ test("caps stay available in the dropdown when quota collection is disabled", as
   expect(saved.provider_limits).toContainEqual({ provider: "google", limit: 0 });
   expect(dropdown.getByText("0 concurrent · paused")).toBeInTheDocument();
 });
+
+test("Antigravity's Claude-and-GPT pool has its own enabled, labeled slider when Google is added", async () => {
+  saved = { ...saved, cells: [{ provider: "google-claude", intelligence_class: "deep-high", display_name: "Deep, high", normal_limit: null, reduced_limit: null, effective_limit: null, running: 0, waiting: 0 }] };
+  const { page } = await mount();
+  const slider = page.getByRole("slider", { name: "Antigravity Claude and GPT concurrent agents" });
+  expect(slider).toBeEnabled();
+  expect(page.queryByText(/Antigravity Claude and GPT · removed/)).not.toBeInTheDocument();
+  await change(slider, "3");
+  expect(saved.provider_limits).toContainEqual({ provider: "google-claude", limit: 3 });
+});
