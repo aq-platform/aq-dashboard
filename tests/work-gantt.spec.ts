@@ -111,19 +111,23 @@ function branchingFixture() {
   return { project: fixture.project, items, dependencies, replay, attempt };
 }
 
-async function installBranchingFixture(page: Page, queued = false) {
+async function installBranchingFixture(page: Page, delivery: false | "merge_queued" | "awaiting_checks" = false) {
   await page.clock.install();
-  await page.context().addInitScript(({ project, items, dependencies, replay, attempt, queued }) => {
+  if (delivery) await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.context().addInitScript(({ project, items, dependencies, replay, attempt, delivery }) => {
     const fetch = window.fetch.bind(window);
+    // A refresh must not renew the observation under test. Navigation starts a
+    // new observation so List can independently exercise the same state.
+    const validUntil = Date.now() + 15_000;
     window.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, window.location.href);
       const path = `/api/human/projects/${project.id}/tasks`;
       const completed = sessionStorage.getItem("gantt-fixture-completed") === "true";
       const tasks = items.map(task => {
-        if (queued && task.title.endsWith("Approve recovery plan")) return {
-          ...task, state: "held", reason: { code: "merge_queued", valid_until_ms: Date.now() + 15_000 },
+        if (delivery && task.title.endsWith("Approve recovery plan")) return {
+          ...task, state: "held", reason: { code: delivery, valid_until_ms: validUntil },
         };
-        if (queued && task.title.endsWith("Implement safe recovery")) return { ...task, task_state: "active", state: "held" };
+        if (delivery && task.title.endsWith("Implement safe recovery")) return { ...task, task_state: "active", state: "held" };
         if (!completed) return task;
         if (task.id === replay) return { ...task, task_state: "completed", state: undefined, version: "2" };
         return task.state === "waiting" ? { ...task, state: "ready" } : task;
@@ -156,7 +160,7 @@ async function installBranchingFixture(page: Page, queued = false) {
       }
       return fetch(input, init);
     };
-  }, { ...branchingFixture(), queued });
+  }, { ...branchingFixture(), delivery });
 }
 
 function branchingTracks(page: Page) {
@@ -506,26 +510,37 @@ test("project groups default from supervisor state, persist toggles and stop col
   expect((await dataReads()).some(path => path.includes(projects[1]!.id))).toBe(true);
 });
 
-for (const width of [1440, 390, 320]) {
-  test(`a queued hold is light green until its observation expires at ${width}px`, async ({ page }, testInfo) => {
+for (const { code, label: statusLabel, color, icon } of [
+  { code: "merge_queued", label: "In merge queue", color: "rgb(169, 235, 173)", icon: ".lucide-git-merge" },
+  { code: "awaiting_checks", label: "Awaiting checks", color: "rgb(212, 229, 122)", icon: ".lucide-clock-check" },
+] as const) for (const width of [1440, 390, 320]) {
+  test(`a ${code} hold keeps its colour until its observation expires at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-    await installBranchingFixture(page, true);
+    await installBranchingFixture(page, code);
     await page.goto(`/work?${scope}&view=gantt`);
-    const queued = page.getByRole("link", { name: /Approve recovery plan In merge queue/ });
+    const queued = page.getByRole("link", { name: `Fixture: Approve recovery plan ${statusLabel}` });
     const held = page.getByRole("link", { name: /Implement safe recovery Held/ });
     await expect(queued).toBeVisible();
-    await expect(bar(queued).locator("span")).toHaveCSS("background-color", "rgb(169, 235, 173)");
+    await expect(bar(queued).locator("span")).toHaveCSS("background-color", color);
+    await expect(queued.locator(icon)).toBeVisible();
+    await expect(queued).toHaveAttribute("title", new RegExp(statusLabel));
+    await expect(page.getByRole("list", { name: "Delivery status legend" }).getByText(statusLabel)).toBeVisible();
     await expect(bar(held).locator("span")).toHaveCSS("background-color", "rgb(240, 180, 80)");
-    const label = queued.getByText("In merge queue");
+    const label = queued.getByText(statusLabel);
     await expect(label).toBeVisible();
     expect(await label.evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(25);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    if (process.env.GANTT_EVIDENCE) await page.screenshot({ path: testInfo.outputPath(`queue-${width}.png`), animations: "disabled" });
+    if (process.env.GANTT_EVIDENCE) await page.screenshot({ path: testInfo.outputPath(`${code}-gantt-${width}.png`), animations: "disabled" });
     await page.clock.fastForward(16_000);
-    await expect(page.getByRole("link", { name: /Approve recovery plan Held/ })).toBeVisible();
+    const expired = page.getByRole("link", { name: /Approve recovery plan Held/ });
+    await expect(expired).toBeVisible();
+    await expect(bar(expired).locator("span")).toHaveCSS("background-color", "rgb(240, 180, 80)");
     await page.goto(`/work?${scope}&view=list`);
     const listRow = page.getByRole("link", { name: /Approve recovery plan/ });
-    await expect(listRow.getByText("In merge queue")).toHaveCSS("color", "rgb(169, 235, 173)");
-    if (process.env.GANTT_EVIDENCE) await page.screenshot({ path: testInfo.outputPath(`list-${width}.png`), animations: "disabled" });
+    await expect(listRow.getByText(statusLabel)).toHaveCSS("color", color);
+    await expect(listRow.locator(icon)).toBeVisible();
+    if (process.env.GANTT_EVIDENCE) await page.screenshot({ path: testInfo.outputPath(`${code}-list-${width}.png`), animations: "disabled" });
+    await page.clock.fastForward(16_000);
+    await expect(listRow.getByText("Held", { exact: true })).toBeVisible();
   });
 }
