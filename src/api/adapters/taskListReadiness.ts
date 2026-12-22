@@ -10,14 +10,14 @@ function check(ok: unknown): asserts ok {
 }
 export function adaptListReadiness(raw: Record<string, unknown>): ListReadiness {
   check(raw.state === undefined || OPEN_STATES.includes(raw.state as OpenState));
-  if (raw.reason !== undefined) {
-    const r = raw.reason;
-    check(isRecord(r) && typeof r.code === "string" && r.code.length > 0 && r.code.length <= 128);
-    check(r.count === undefined || (Number.isSafeInteger(r.count) && Number(r.count) > 0));
-    check(r.hold_reason === undefined || (typeof r.hold_reason === "string" && r.hold_reason.length <= 128));
-  }
-  return { ...(raw.state === undefined ? {} : { state: raw.state as OpenState }),
-    ...(raw.reason === undefined ? {} : { reason: raw.reason as ListReason }) };
+  const state = raw.state === undefined ? {} : { state: raw.state as OpenState };
+  const r = raw.reason;
+  // Older servers can omit the reason or its classification code.
+  if (r == null || isRecord(r) && r.code == null) return state;
+  check(isRecord(r) && typeof r.code === "string" && r.code.length > 0 && r.code.length <= 128);
+  check(r.count === undefined || (Number.isSafeInteger(r.count) && Number(r.count) > 0));
+  check(r.hold_reason === undefined || (typeof r.hold_reason === "string" && r.hold_reason.length <= 128));
+  return { ...state, reason: r as ListReason };
 }
 export function adaptReadinessCounts(raw: unknown, scope: "project" | "all"): ReadinessCounts | undefined {
   if (raw === undefined) return undefined;

@@ -11,10 +11,10 @@ import { points } from "../../../api/adapters/storyPoints";
 import { workListParams } from "../workListParams";
 import { queueDeadline } from "../mergeQueue";
 import { adaptTaskWork } from "../taskReadiness";
-import { OPEN_STATES, type OpenState } from "../../../api/adapters/taskListReadiness";
+import { OPEN_STATES, type OpenState, type ListReason } from "../../../api/adapters/taskListReadiness";
 import { listStatus, type TaskStatus, type WorkStateFilter } from "../labels";
 
-export type GanttTask = { id: string; title: string; status: TaskStatus; queueUntil?: number; storyPoints: number | null; searchMatch?: boolean };
+export type GanttTask = { id: string; title: string; status: TaskStatus; queueUntil?: number; reason?: ListReason; storyPoints: number | null; searchMatch?: boolean };
 export type GanttDependency = { id: string; source: string; target: string };
 export type GanttProject = { id: string; label: string };
 /**
@@ -77,7 +77,7 @@ function limitedGet(path: string, signal: AbortSignal) {
 }
 
 const inTrack = (node: GraphNode | undefined): node is GraphNode => !!node && !node.deleted && !node.retired;
-const taskOrder: Partial<Record<TaskStatus, number>> = { ready: 0, running: 1, waiting: 2, held: 3, draft: 4, completed: 6, canceled: 7 };
+const taskOrder: Partial<Record<TaskStatus, number>> = { ready: 0, running: 1, waiting: 2, held: 3, awaiting_checks: 3, draft: 4, completed: 6, canceled: 7 };
 export const ganttTaskPriority = (status: TaskStatus) => taskOrder[status] ?? 5;
 
 type Search = ReturnType<typeof taskSearch> & { state?: WorkStateFilter };
@@ -224,7 +224,7 @@ function visibleTasks(state: ScanState, matches?: Set<string>, filter: WorkState
     if (!node || !inTrack(node)) return [];
     const lifecycle = status(node);
     if (filter === "open" ? !OPEN_STATES.includes(lifecycle as OpenState) : filter !== "all" && lifecycle !== filter) return [];
-    return [{ id, title: node.title, status: lifecycle, queueUntil: queueDeadline(node.reason), storyPoints: points(node), searchMatch: matches?.has(id) }];
+    return [{ id, title: node.title, status: lifecycle, queueUntil: queueDeadline(node.reason), reason: node.reason, storyPoints: points(node), searchMatch: matches?.has(id) }];
   });
   const visible = new Set(tasks.map(task => task.id));
   return { tasks, dependencies: dependencies.filter(({ source, target }) => visible.has(source) && visible.has(target)) };
@@ -277,9 +277,6 @@ export async function readGantt(project: string, batches: number, outer: AbortSi
         const work = adaptTaskWork(await limitedGet(`${read.path}/${id}/work`, signal), project, id).data;
         if (OPEN_STATES.includes(work.state as OpenState)) node.state = work.state as OpenState;
         else scan.partial = true;
-        const obs = work.holdObservation;
-        if (work.state === "held" && obs?.code === "merge_queued" && obs.freshness === "current" && !obs.inconsistent)
-          node.reason = { code: obs.code, valid_until_ms: obs.valid_until_ms };
       } catch (error) {
         signal.throwIfAborted();
         if (isProtectedReadFailure(error)) throw error;

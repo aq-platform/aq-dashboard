@@ -196,7 +196,7 @@ function AvailableTracks(props: TracksProps & { status: TrackStatus; moreTasks: 
   const raw = useSameItems(available);
   const now = useQueueClock(raw.flatMap(s => s.tasks.map(t => t.queueUntil)), !!status.retained?.isError);
   const snapshots = useMemo(() => !Number.isFinite(now) ? raw : raw.map(s => ({
-    ...s, tasks: s.tasks.map(t => ({ ...t, status: queueStatus(t.status, t.queueUntil, now) })),
+    ...s, tasks: s.tasks.map(t => ({ ...t, status: queueStatus(t.status, t.reason, now) })),
   })), [raw, now]);
   const projectRows = useSameItems(grouped ? props.projects.map(project => ({
     project, expanded: expansion.expanded(project.id),
