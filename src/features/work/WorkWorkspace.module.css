@@ -167,3 +167,5 @@
 .page [data-page-header]:has([data-plugin-actions]) > :last-child { flex-wrap:wrap; flex:1 1 auto; }
 .page [data-plugin-actions] { display:contents; }
 .page [data-plugin-actions] button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
+
+.rowStatus[data-awaiting-checks] { color:var(--color-status-awaiting-checks); }

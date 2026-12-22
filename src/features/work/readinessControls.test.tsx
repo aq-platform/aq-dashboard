@@ -8,7 +8,7 @@ import { handlersFor } from "../../mocks/handlers";
 import { renderApp } from "../../test/renderApp";
 import { adaptGraphPage } from "../../api/adapters/humanGraph";
 import { adaptWorkTaskList } from "../../api/adapters/workTaskList";
-import { OPEN_STATES, adaptListReadiness, adaptReadinessCounts } from "../../api/adapters/taskListReadiness";
+import { type ListReason, OPEN_STATES, adaptListReadiness, adaptReadinessCounts } from "../../api/adapters/taskListReadiness";
 import { WORK_STATE_FILTERS, WORK_STATE_LABEL, workStateFilter } from "./labels";
 import { workListParams } from "./workListParams";
 import { layoutGantt } from "./gantt/ganttLayout";
@@ -192,5 +192,36 @@ for (const history of ["completed", "canceled"] as const) {
       expect(url.searchParams.has("state") && !OPEN_STATES.includes(url.searchParams.get("state") as typeof OPEN_STATES[number])).toBe(false);
     }
     expect(listReads.filter(url => url.searchParams.get("sort") === "readiness" && url.searchParams.has("cursor"))).toHaveLength(0);
+  });
+}
+
+for (const scope of ["project", "all"] as const) {
+  test(`${scope} list and Gantt follow awaiting, queued, failed and expired server reasons`, async () => {
+    install();
+    const row = rows.find(row => row.state === "held")! as (typeof rows)[number] & { reason?: ListReason };
+    const previous = row.reason;
+    const { router, queryClient } = renderApp(`/work?view=list&state=held${scope === "project" ? `&scope=project:${task.project.id}` : ""}`);
+    try {
+      for (const [code, expiry, expected, label] of [
+        ["awaiting_checks", Date.now() + 60_000, "awaiting_checks", "Awaiting checks"],
+        ["merge_queued", Date.now() + 60_000, "merge_queued", "In merge queue"],
+        ["task_held", undefined, "held", "Held"],
+        ["awaiting_checks", Date.now() - 1, "held", "Held"],
+      ] as const) {
+        row.reason = { code, valid_until_ms: expiry, ...(code === "task_held" ? { hold_reason: "checks_failed" } : {}) };
+        await act(() => queryClient.invalidateQueries({ predicate: query => ["human-graph-list", "all-project-work", "human-graph-gantt"].includes(String(query.queryKey[4])) }));
+        await act(() => router.navigate(`/work?view=gantt&state=held${scope === "project" ? `&scope=project:${task.project.id}` : ""}`));
+        if (scope === "all") {
+          const toggle = await screen.findByRole("button", { name: /^(Expand|Collapse) Contract fixture$/ });
+          if (toggle.getAttribute("aria-expanded") === "false") await userEvent.click(toggle);
+        }
+        await waitFor(() => expect(document.querySelector(`[data-task-id="${row.id}"]`)).toHaveAttribute("data-status", expected));
+        await act(() => router.navigate(`/work?view=list&state=held${scope === "project" ? `&scope=project:${task.project.id}` : ""}`));
+        const list = await screen.findByRole("list", { name: "Tasks" });
+        await waitFor(() => expect(within(list).getByRole("img", { name: label })).toBeVisible());
+        if (code === "task_held") expect(list).toHaveTextContent("checks failed");
+        expect(screen.getByRole("list", { name: "Delivery status legend" })).toHaveTextContent("Awaiting checks");
+      }
+    } finally { row.reason = previous; }
   });
 }

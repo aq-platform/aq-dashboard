@@ -1,3 +1,4 @@
+import { TaskStatusLegend } from "../TaskStatusLegend";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, type To } from "react-router";
 import { ArrowRight, ChevronDown, ChevronRight, Link2, Minus, Plus, RotateCcw } from "lucide-react";
@@ -101,7 +102,7 @@ const TaskRow = memo(function TaskRow({ task, connection, uid, zoom, linkTo, cur
       <StatusIcon status={task.status} decorative size={14} />
       <span className={styles.taskTitle}>{task.title}</span>
       {cross && <Link2 size={14} aria-hidden className={styles.crossIcon} />}
-      <span className={task.status === "running" || task.status === "merge_queued" ? styles.taskStatus : "visually-hidden"}> {label}</span>
+      <span className={task.status === "running" || task.status === "merge_queued" || task.status === "awaiting_checks" ? styles.taskStatus : "visually-hidden"}> {label}</span>
       {details && <span className="visually-hidden">{details}</span>}
     </span>
     <span className={styles.barHitArea} data-gantt-bar aria-hidden style={{ marginInlineStart: barStart(task, zoom), width: barWidth(task, zoom) }}>
@@ -282,6 +283,7 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
   }
 
   return <div className={styles.chart} data-compact={compact || undefined}>
+    <TaskStatusLegend />
     <div className={styles.toolbar}>
       <div className={styles.legend}>{fullView ?? <><ArrowRight size={14} aria-hidden /> <span>Prerequisite → dependent</span></>}</div>
       <div className={styles.toolbarEnd}>

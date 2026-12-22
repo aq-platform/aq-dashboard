@@ -7,3 +7,5 @@
 .icon[data-status=waiting],.icon[data-status=held] { color:var(--color-status-waiting); }
 .icon[data-status=completed] { color:var(--color-status-completed); }
 .icon[data-status=canceled] { color:var(--color-status-canceled); }
+
+.icon[data-status=awaiting_checks] { color:var(--color-status-awaiting-checks); }

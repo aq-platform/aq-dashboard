@@ -1,3 +1,4 @@
+import { TaskStatusLegend } from "./TaskStatusLegend";
 import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -187,7 +188,7 @@ function LoadedRows({ model }: { model: Model }) {
 }
 
 function TaskRow({ node, model, now }: { node: GraphNode; model: Model; now: number }) {
-  const status = queueStatus(listStatus(node), queueDeadline(node.reason), now);
+  const status = queueStatus(listStatus(node), node.reason, now);
   const selected = model.id === node.id;
   const marker = recordMarker(node);
   const link = { pathname: pathFor("task", node.id), search: withoutRoot(withoutRevision(model.search)) };
@@ -195,7 +196,7 @@ function TaskRow({ node, model, now }: { node: GraphNode; model: Model; now: num
     <Link className={styles.row} aria-current={selected ? "page" : undefined} title={node.title} to={link}>
       <StatusIcon status={status} />
       <span className={styles.rowTitle}>{node.title}</span>
-      <span className={styles.rowStatus} data-queued={status === "merge_queued" || undefined}>{rowStatus(status, node.reason)}</span>
+      <span className={styles.rowStatus} data-queued={status === "merge_queued" || undefined} data-awaiting-checks={status === "awaiting_checks" || undefined}>{rowStatus(status, node.reason)}</span>
       {marker && <span className={styles.marker}>{marker}</span>}
     </Link>
     <LabelChips labels={node.labels} search={link.search} current={model.label} max={3} className={rowChipStyles.list}/>
@@ -204,9 +205,9 @@ function TaskRow({ node, model, now }: { node: GraphNode; model: Model; now: num
 
 function TaskRows({ model }: { model: Model }) {
   const now = useQueueClock(model.filtered.map(node => queueDeadline(node.reason)), model.unavailable);
-  return <ul className={styles.rows} aria-label="Tasks">
+  return <><TaskStatusLegend /><ul className={styles.rows} aria-label="Tasks">
     {model.filtered.map(node => <TaskRow now={now} key={node.id} node={node} model={model} />)}
-  </ul>;
+  </ul></>;
 }
 
 function InspectorPane({ model }: { model: Model }) {

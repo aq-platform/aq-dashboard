@@ -224,7 +224,7 @@
   .taskLabel { gap: var(--space-1); padding-inline: var(--space-2); }
   .task:not([data-root]) .taskLabel { padding-inline-start: var(--space-4); }
   .taskStatus { display: block; position: absolute; top: calc(50% + 5px); inset-inline-start: 26px; font-size: var(--font-size-xs); }
-  .task:is([data-status=running], [data-status=merge_queued]) .taskTitle { translate: 0 -6px; }
+  .task:is([data-status=running], [data-status=merge_queued], [data-status=awaiting_checks]) .taskTitle { translate: 0 -6px; }
 }
 @media (max-width: 359px) {
   .task[data-status=merge_queued] .taskStatus { inset-inline-start: var(--space-2); }
@@ -247,3 +247,10 @@
 .heldToggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .heldToggle .message { margin: 0; }
 .toolbarEnd .heldToggle .message { font-size: var(--font-size-xs); }
+
+.task[data-status=awaiting_checks] .bar { background: var(--color-status-awaiting-checks); }
+.task[data-status=awaiting_checks] .taskStatus { color: var(--color-status-awaiting-checks); }
+.task[data-status=awaiting_checks][data-unestimated] .bar { background: transparent; border-color: var(--color-status-awaiting-checks); }
+@media (max-width: 359px) {
+  .task[data-status=awaiting_checks] .taskStatus { inset-inline-start: var(--space-2); }
+}
