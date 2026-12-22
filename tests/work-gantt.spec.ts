@@ -113,15 +113,16 @@ function branchingFixture() {
 
 async function installBranchingFixture(page: Page, delivery: false | "merge_queued" | "awaiting_checks" = false) {
   await page.clock.install();
-  if (delivery) await page.clock.pauseAt(new Date(Date.now() + 1000));
   await page.context().addInitScript(({ project, items, dependencies, replay, attempt, delivery }) => {
     const fetch = window.fetch.bind(window);
-    // A refresh must not renew the observation under test. Navigation starts a
-    // new observation so List can independently exercise the same state.
-    const validUntil = Date.now() + 15_000;
+    // Init-script ordering is unspecified: read the clock on the first task
+    // request, after Playwright has restored it for this document. Refreshes
+    // keep that deadline; navigation gives List an independent observation.
+    let validUntil: number | undefined;
     window.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, window.location.href);
       const path = `/api/human/projects/${project.id}/tasks`;
+      if (url.pathname === path) validUntil ??= Date.now() + 15_000;
       const completed = sessionStorage.getItem("gantt-fixture-completed") === "true";
       const tasks = items.map(task => {
         if (delivery && task.title.endsWith("Approve recovery plan")) return {
@@ -521,6 +522,9 @@ for (const { code, label: statusLabel, color, icon } of [
     const queued = page.getByRole("link", { name: `Fixture: Approve recovery plan ${statusLabel}` });
     const held = page.getByRole("link", { name: /Implement safe recovery Held/ });
     await expect(queued).toBeVisible();
+    // Bootstrap/query notifications need live timers. Freeze only after the
+    // delivery row has rendered, so expiry assertions do not race wall time.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await expect(bar(queued).locator("span")).toHaveCSS("background-color", color);
     await expect(queued.locator(icon)).toBeVisible();
     await expect(queued).toHaveAttribute("title", new RegExp(statusLabel));
@@ -535,9 +539,11 @@ for (const { code, label: statusLabel, color, icon } of [
     const expired = page.getByRole("link", { name: /Approve recovery plan Held/ });
     await expect(expired).toBeVisible();
     await expect(bar(expired).locator("span")).toHaveCSS("background-color", "rgb(240, 180, 80)");
+    await page.clock.resume();
     await page.goto(`/work?${scope}&view=list`);
     const listRow = page.getByRole("link", { name: /Approve recovery plan/ });
     await expect(listRow.getByText(statusLabel)).toHaveCSS("color", color);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await expect(listRow.locator(icon)).toBeVisible();
     if (process.env.GANTT_EVIDENCE) await page.screenshot({ path: testInfo.outputPath(`${code}-list-${width}.png`), animations: "disabled" });
     await page.clock.fastForward(16_000);
