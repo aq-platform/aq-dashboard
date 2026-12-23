@@ -1,0 +1,27 @@
+.content { display: grid; gap: var(--space-4); min-inline-size: 0; }
+.meta { color: var(--color-text-secondary); }
+.table { inline-size: 100%; border-collapse: collapse; table-layout: fixed; }
+.table th, .table td { text-align: start; vertical-align: top; padding: var(--space-3); border-block-end: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.table th:last-child { inline-size: 100px; }
+.table p { margin-block: var(--space-2); }
+.table ul { margin: 0; padding-inline-start: var(--space-4); }
+.table li + li { margin-block-start: var(--space-2); }
+.table summary { cursor: pointer; }
+.table code, .form code { white-space: normal; overflow-wrap: anywhere; }
+.form { display: grid; gap: var(--space-3); max-inline-size: 640px; min-inline-size: 0; }
+.form label { display: grid; gap: var(--space-2); min-inline-size: 0; }
+.form fieldset { display: grid; gap: var(--space-3); min-inline-size: 0; border: 1px solid var(--color-border); }
+.form input:not([type="checkbox"]), .form select { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; min-block-size: var(--control-height); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-raised); color: var(--color-text); font: inherit; }
+.form .check { display: flex; align-items: center; gap: var(--space-2); min-block-size: 32px; overflow-wrap: anywhere; }
+.form button { min-block-size: var(--control-height); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-raised); color: var(--color-text); padding: var(--space-2) var(--space-3); font: inherit; cursor: pointer; }
+.content :is(input, select, button, summary):focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.actions, .staged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.staged { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
+  .table tr { display: block; padding-block: var(--space-3); border-block-end: 1px solid var(--color-border); }
+  .table td { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: var(--space-2); border: 0; padding: var(--space-2) 0; }
+  .table td::before { content: attr(data-label); font-weight: 600; grid-column: 1; grid-row: 1; }
+  .table td > * { grid-column: 2; }
+}
