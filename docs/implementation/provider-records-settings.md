@@ -46,7 +46,7 @@ links to Settings Intelligence.
    fixture with pending/awaiting-report evidence. They cannot prove the original
    mid-fetch milestone. That criterion remains unmet.
 
-## Visual and check evidence
+## Prior-attempt visual and check evidence
 
 Reference: shared Settings design in `docs/specs/0002-product-design.md` and
 `docs/design/visual-acceptance.md`; the manifest has no separate Settings PNG.
@@ -93,19 +93,41 @@ Both commands passed. A default production build at
 `/tmp/aq-provider-default-production` also built successfully and passed
 `node scripts/check-bundle.mjs /tmp/aq-provider-default-production`.
 
-## AQ integration still required
+## Prepared main integration (2026-12-23)
 
-AQ's checkout note explicitly says main was not integrated. Task head is
-`d4f0c6e406004d59547e52a4e4902179e5d2f72d`; supplied frozen main is
-`e53335640fb8a435fe052ef4f860a093dacd9bcb`. No commits, pushes or Git merge were
-performed, in accordance with the assignment. Supervision was notified that AQ
-must integrate latest main and rerun affected checks before publication.
+AQ supplied prepared merge `d10e02cd55ebd6cf504a82a85e4c4bfca9ad936e`,
+which contains supplied main `e53335640fb8a435fe052ef4f860a093dacd9bcb`.
+`git -c safe.directory=/aq/git-source --git-dir=/aq/git-source merge-base --is-ancestor main prepared`
+exited 0. Mounted history is frozen; this establishes only the supplied main.
 
-The supplied main also changes `src/features/settings/index.tsx` to consolidate
-legacy accounts into Providers. During integration preserve that default branch
-behavior (`provider_records ? <ProviderRecords /> : <Providers />`) and the opt-in
-record table. Preserve main's independent mock handlers alongside the new scoped
-fixture handler in `src/mocks/handlers.ts`. These are anticipated integration
-paths, not conflicts claimed resolved here. No current change contains conflict
-markers. No version or migration numbers were changed. Hosted CI and delivery
-remain pending.
+Resolved both conflict regions in `src/features/settings/index.tsx`: keep the
+opt-in ProviderRecords imports and render `provider_records ? <ProviderRecords /> :
+<Providers />`. Main's Providers already groups accounts, so the separate
+ProviderAccounts sibling/import was removed. Inspected main's independent mock
+handler changes and retained them alongside the scoped provider-record fixture.
+Source and test conflict-marker scanning passed; no unresolved paths remain.
+No commits, pushes, manual merges, versions or migration changes were made.
+AQ owns publication and any later main synchronization.
+
+## Current-attempt checks
+
+- `pnpm typecheck`: passed.
+- `VITE_PROVIDER_RECORDS=true pnpm exec vite build --outDir /tmp/aq-provider-records-production --emptyOutDir`:
+  passed (chunk-size warning only).
+- `node scripts/check-bundle.mjs /tmp/aq-provider-records-production`: passed,
+  no mock code or fixtures.
+- The initial four-file focused unit run passed nine tests but failed two suites
+  during the shared lazy-route beforeAll hook's 10-second deadline (26 skipped).
+  No test deadlines were changed.
+- `pnpm test src/api/providerRecords.test.ts src/features/settings/ProviderRecords.test.tsx src/features/settings/Providers.test.tsx src/features/settings/ProviderAccounts.test.tsx --maxWorkers=1`:
+  passed all 35 tests in four files.
+- `VITE_PROVIDER_RECORDS=true PLAYWRIGHT_BROWSERS_PATH=/opt/aq-browser/browsers pnpm test:e2e tests/provider-records.spec.ts --output=/tmp/aq-provider-playwright --workers=2`:
+  failed all four tests at browser launch: Chromium executable absent. No browser
+  assertions or screenshots ran in this attempt. Earlier visual evidence above
+  is historical, not verification of this resolved tree. Browser CI must rerun
+  layout, accessibility and interaction checks on the published revision.
+
+Original criteria 1, 2 and 5 remain uncovered as described above. Criterion 4 is
+unverified on this tree. Requested the owner's versioned server technical handoff
+via supervision, keeping the server mount read-only. Hosted CI and live server
+qualification remain pending.
