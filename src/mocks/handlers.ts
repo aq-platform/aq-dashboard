@@ -1,3 +1,5 @@
+import { providerRecordsHandlers } from "./providerRecords";
+import { provider_records } from "../api/providerRecords";
 import { scoped_playbooks } from "../api/scopedPlaybookSettings";
 import { scopedPlaybookSettingsHandlers } from "./scopedPlaybookSettings";
 import { createScopedPlaybookHandlers } from "./scopedPlaybooks";
@@ -120,6 +122,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
     ...swarmDemoGraphHandlers(name),
     ...humanGraphHandlers(s.reads, s.graph),
     ...labelProgressHandlers(),
+    ...(provider_records && fixtures && name === "provider-records" ? providerRecordsHandlers() : []),
     ...swarmHandlers(s.reads, name),
     ...providerSettingsHandlers(),
     ...(fixtures ? [...routingDocumentHandlers(name), ...roleSettingsHandlers(), ...internalWorkHandlers(), ...swarmSettingsHandlers(name)] : []),
