@@ -86,6 +86,13 @@ describe("adaptSwarm", () => {
     expect(agent.terminalId === null || typeof agent.terminalId === "string").toBe(true);
     expect(v.server.runningAgents).toBeGreaterThanOrEqual(1);
   });
+  it("keeps every report while surfacing the specific sandbox diagnosis first", () => {
+    const f = fixture();
+    const disk = { code: "sandbox_admission_deferred", message: "Low disk space · 26.1 GiB free · 32 GiB required",
+      remedy: "Free space on the sandbox disk. AQ resumes automatically." } as const;
+    f.machines[0]!.nodes[0]!.holding.push(disk);
+    expect(adaptSwarm(f, TIME).machines[0]!.nodes[0]!.holding).toEqual([disk, hold]);
+  });
   it("adapts a complete read", () => {
     const v = adaptSwarm(fixture(), TIME);
     expect(v.machines[0]!.label).toBe("desktop");

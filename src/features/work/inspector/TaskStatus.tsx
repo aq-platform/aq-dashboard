@@ -53,7 +53,7 @@ function WaitingBlockers({ work, search }: { work: TaskWork; search: string }) {
 function RoleRoute({ work, taskId }: { work: TaskWork; taskId: string }) {
   const role = work.role && <RoleLine role={work.role} />;
   if (!work.routing || work.routing.state === "unrouted") return role;
-  return <TaskRoute routing={work.routing} taskId={taskId} lead={role} />;
+  return <TaskRoute routing={work.routing} taskId={taskId} attempt={work.execution?.attempt_id} version={work.version} lead={role} />;
 }
 
 function HeldExplanation({ work }: { work: TaskWork }) {
@@ -92,6 +92,7 @@ function reasonKey(reason: HoldReason) {
 function HoldReasonRow({ reason: r, holder }: { reason: HoldReason; holder?: string }) {
   return <li data-hold-reason={r.code}>
       <p>{r.message}</p>
+      {r.ends_on && <p className={styles.meta} data-hold-ends-on="">Ends when: {r.ends_on}</p>}
       {r.startup && <p className={styles.meta} data-startup-over-limit=""><span>Startup text <strong>{startupNumbers(r.startup)}</strong> · the limit is {startupLimit(r.startup)}</span></p>}
       {r.result_id && <p className={styles.meta}>Result <IdValue id={r.result_id} label="result ID" /></p>}
       {r.attempt_id && r.attempt_id !== holder && <p className={styles.meta}><span>Attempt</span> <IdValue id={r.attempt_id} label="held attempt ID" /> {r.status && <span className={styles.attemptStatus}>{humanize(r.status)}</span>}</p>}

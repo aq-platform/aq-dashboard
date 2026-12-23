@@ -11,19 +11,26 @@ import { useIntelligenceDraft } from "./IntelligenceDrafts";
 import styles from "./ScopedPlaybookSettings.module.css";
 
 const ROLES = [
-  { role: "routing", label: "Routing playbook", event: "task.ready", words: "tasks becoming ready" },
-  { role: "delivery", label: "Delivery playbook", event: "results.ready", words: "results becoming ready" },
+  { role: "routing", label: "Routing playbook", event: "aq.work.route_needed", words: "tasks becoming ready" },
+  { role: "delivery", label: "Delivery playbook", event: "aq.work.result_ready", words: "results becoming ready" },
 ] as const;
 
 function PlaybookForm({ project, books, saved }: { project: string | null; books: PlaybookChoice[]; saved: PlaybookSettings }) {
   const { queryContext } = useSession(); const client = useQueryClient();
   const prefix = settingPrefix(project);
-  const [edits, setEdits] = useState<Record<string, SettingValue>>({});
+  const [edits, setEdits] = useState<Record<string, { next: SettingValue; revision: string }>>({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const value = (key: string, fallback: SettingValue) => Object.hasOwn(edits, key) ? edits[key]! : saved.values[key] ?? fallback;
-  const edit = (key: string, next: SettingValue) => setEdits(old => ({ ...old, [key]: next }));
-  const dirty = Object.entries(edits).some(([key, next]) => JSON.stringify(next) !== JSON.stringify(saved.values[key] ?? (key.endsWith("required_checks") ? null : key.endsWith("renumber_migrations") ? false : "")));
+  const value = (key: string, fallback: SettingValue) => Object.hasOwn(edits, key) ? edits[key]!.next : saved.values[key] ?? fallback;
+  function edit(key: string, next: SettingValue) {
+    setEdits(old => {
+      const changed = { ...old };
+      if (JSON.stringify(saved.values[key]) === JSON.stringify(next)) delete changed[key];
+      else changed[key] = { next, revision: old[key]?.revision ?? saved.revisions[key]! };
+      return changed;
+    });
+  }
+  const dirty = Object.keys(edits).length > 0;
   const invalid = project === null && ["supervisor_fix_attempts", "max_run_depth"].some(name => {
     const number = value(`global.playbooks.${name}`, 3);
     return typeof number !== "number" || !Number.isSafeInteger(number) || number < 0;
@@ -32,18 +39,16 @@ function PlaybookForm({ project, books, saved }: { project: string | null; books
     save: async () => {
       setPending(true); setError(null);
       try {
-        const current = await readPlaybookSettings();
-        if (Object.entries(edits).every(([key, next]) => JSON.stringify(current.values[key]) === JSON.stringify(next))) {
-          client.setQueryData(queryKey(queryContext, "scoped-playbook-settings", {}), current);
-          setEdits({}); return true;
-        }
-        if (Object.keys(edits).some(key => JSON.stringify(current.values[key]) !== JSON.stringify(saved.values[key]))) {
+        const current = await readPlaybookSettings(project);
+        if (Object.entries(edits).some(([key, { revision, next }]) => current.revisions[key] !== revision
+          && JSON.stringify(current.values[key]) !== JSON.stringify(next))) {
           setError("Playbook settings changed elsewhere. Your edits are preserved."); return false;
         }
-        const result = await savePlaybookSettings(current, edits);
-        client.setQueryData(queryKey(queryContext, "scoped-playbook-settings", {}), result);
+        const changes = Object.fromEntries(Object.entries(edits).map(([key, edit]) => [key, edit.next]));
+        const result = await savePlaybookSettings(current, changes);
+        client.setQueryData(queryKey(queryContext, "scoped-playbook-settings", { project }), result);
         setEdits({}); return true;
-      } catch { setError("Could not confirm the playbook settings save. Your edits are preserved; save again to reconcile."); return false; }
+      } catch { setError("Some settings may have saved. Your edits are preserved. Save again to check the remaining changes."); return false; }
       finally { setPending(false); }
     },
   });
@@ -76,7 +81,16 @@ function PlaybookForm({ project, books, saved }: { project: string | null; books
         <p className={styles.meta}>Not set uses the delivery policy's checks. An empty list explicitly requires no checks. Enter one check name per line.</p>
         {checks !== null && <><label htmlFor={`${prefix}-checks`}>Check names</label><textarea id={`${prefix}-checks`} value={checks.join("\n")} onChange={e => edit(checksKey, e.target.value === "" ? [] : e.target.value.split("\n"))} /></>}
       </div>
-      <label className={styles.choice}><input type="checkbox" checked={value(`${prefix}.delivery.renumber_migrations`, false) === true} onChange={e => edit(`${prefix}.delivery.renumber_migrations`, e.target.checked)} />Renumber migrations</label>
+      <div>
+        <label className={styles.choice}>
+          <input type="checkbox" aria-describedby={`${prefix}-versions-note`} checked={value(`${prefix}.delivery.renumber_migrations`, false) === true} onChange={e => edit(`${prefix}.delivery.renumber_migrations`, e.target.checked)} />
+          Prepare versions and renumber migrations
+        </label>
+        <p id={`${prefix}-versions-note`} className={styles.meta}>
+          AQ merges the target branch first, then runs that branch’s tools on the host. Enable only for trusted repositories.
+          Use a delivery playbook that supports version preparation and add a version check to Required checks.
+        </p>
+      </div>
     </> : <div className={styles.fields}>{[["supervisor_fix_attempts", "Supervisor fix attempts"], ["max_run_depth", "Maximum run depth"]].map(([name, label]) => <div className={styles.field} key={name}>
       <label htmlFor={`global-${name}`}>{label}</label><input id={`global-${name}`} type="number" min="0" step="1" value={String(value(`global.playbooks.${name}`, 3))} onChange={e => edit(`global.playbooks.${name}`, e.target.value === "" ? "" : Number(e.target.value))} />
     </div>)}</div>}
@@ -88,7 +102,7 @@ function PlaybookForm({ project, books, saved }: { project: string | null; books
 
 function ScopedForm({ project }: { project: string | null }) {
   const { queryContext } = useSession();
-  const settings = useQuery({ queryKey: queryKey(queryContext, "scoped-playbook-settings", {}), queryFn: ({ signal }) => readPlaybookSettings(signal), retry: false });
+  const settings = useQuery({ queryKey: queryKey(queryContext, "scoped-playbook-settings", { project }), queryFn: ({ signal }) => readPlaybookSettings(project, signal), retry: false });
   const choices = useQuery({ queryKey: queryKey(queryContext, "scoped-playbook-choices", { project }), queryFn: ({ signal }) => readPlaybookChoices(project, signal), retry: false });
   return settings.data && choices.data ? <PlaybookForm project={project} books={choices.data} saved={settings.data} /> : <QueryStatus status={settings.isError || choices.isError ? "error" : "pending"} error={settings.error ?? choices.error} label="playbook settings" onRetry={() => { void settings.refetch(); void choices.refetch(); }} />;
 }

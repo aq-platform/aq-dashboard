@@ -6,7 +6,10 @@ import { levelLabel } from "../../api/roleSettings";
 import { useSession } from "../../app/session";
 import { ActionButton, Panel } from "../../components/layout/Workspace";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
-import { PROJECT_QUERIES, ProjectControl, projectState } from "./ProjectControl";
+import { PROJECT_QUERIES } from "./projectControlRequests";
+import { ProjectControl, projectState } from "./ProjectControl";
+import { ProjectBranch } from "./ProjectBranch";
+import { ProjectEditor } from "./ProjectEditor";
 import { Timestamp } from "./Timestamp";
 import styles from "./ProjectBindings.module.css";
 
@@ -16,7 +19,8 @@ function ProjectCard({ p, refresh, removed }: { p: ProjectBindingView; refresh()
   return <li className={styles.card} data-project-id={p.id}>
           <div className={styles.heading}><h3>{p.name}</h3><span className={styles.state} data-started={p.enabled && p.workerPolicy === "enabled" || undefined}>{projectState(p)}</span></div>
           <ProjectControl key={`${p.id}:${queryContext.principalId}:${queryContext.authorizationRevision}`} project={p} onChanged={refresh} onDeleted={removed}/>
-          {/* What a task of this project runs as when it names no role, and on when the router assigned no level (read-only). */}
+          <ProjectBranch key={`${p.id}:branch:${queryContext.principalId}:${queryContext.authorizationRevision}`} project={p} />
+          {/* What a task of this project runs as when it names no role, and on when the router assigned no level. */}
           <dl className={styles.facts} aria-label={`Defaults of ${p.name}`}>
             <dt>Default role</dt><dd>{p.defaultRole}</dd>
             <dt>Default level</dt><dd>{levelLabel(p.defaultIntelligence)} <span className={styles.meta}>({p.defaultIntelligence})</span></dd>
@@ -108,7 +112,7 @@ export function ProjectBindings() {
   const { query, capability, pages, pageError, items, failed } = useProjectBindings();
   const loaded = capability.enabled && Boolean(pages) && !failed;
   return <Panel title="Projects" description="Start permits queued work to launch. Stop prevents new launches; running agents may stop at their next policy check."
-    actions={loaded && <ActionButton disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh projects</ActionButton>}>
+    actions={loaded && <div className={styles.controls}><ProjectEditor /><ActionButton disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh projects</ActionButton></div>}>
     {!capability.enabled ? <p className={styles.meta}>{capability.reason}</p> : !pages || failed ?
       <QueryStatus status={failed ? "error" : "pending"} error={query.error ?? pageError} label="project execution bindings" onRetry={() => void query.refetch()} /> : <>
       <ProjectPages query={query} items={items} pages={pages} />

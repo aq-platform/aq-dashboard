@@ -24,7 +24,7 @@ async function inViewport(page: Page, target: Locator) {
   expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height);
 }
 async function openDraft(page: Page) {
-  await page.goto("/results");
+  await page.goto("/results?tab=attempts");
   // RS-H / reference 10: the card has no feedback button; the entry is the per-comment
   // "Create feedback task" in the discussion (inline beneath the post at every width).
   const feed = page.getByRole("list", { name: "Results feed" });

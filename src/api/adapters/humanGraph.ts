@@ -1,10 +1,11 @@
 import { ContractError, isRecord } from "./contract";
+import { adaptListReadiness, adaptReadinessCounts, type ListReadiness, type ReadinessCounts } from "./taskListReadiness";
 import { validStoryPoints } from "./storyPoints";
 
 export const HUMAN_GRAPH_CONTRACT = "human-graph-1";
 export const GRAPH_PAGE_SIZE = 25;
 export const GRAPH_MAX_PAGES = 4;
-export type GraphNode = {
+export type GraphNode = ListReadiness & {
   id: string; kind: "task" | "knowledge"; title: string; body: string; acceptance_criteria: string;
   labels: string[]; story_points?: number | null; task_state: string | null; verification: string | null; content_type: string | null;
   retired: boolean; deleted: boolean; created_at: string; updated_at: string; version: string; content_revision: string;
@@ -18,7 +19,7 @@ export type GraphEdge = { id: string; source: string; target: string; edge_type:
 export type GraphEnvelope<T> = { contract: typeof HUMAN_GRAPH_CONTRACT; project: { id: string; name: string; revision: string; workspace_id: string }; observed_at: string; data: T };
 /** An attempt holding a task, from a list page's `executions` (only tasks that have one) or the work read. */
 export type GraphExecution = { task_id: string; attempt_id: string; session_id: string; status: string };
-export type GraphPage = { items: GraphNode[]; next_cursor: string | null; executions: GraphExecution[] };
+export type GraphPage = { items: GraphNode[]; next_cursor: string | null; executions: GraphExecution[]; state_counts?: ReadinessCounts };
 /** The task's parent from a live `parent-child` edge; `kind`, `title` and `task_state` are null when the parent isn't in the read Context. */
 export type GraphParent = { id: string; kind: GraphNode["kind"] | null; title: string | null; task_state: string | null; edge_id: string };
 export type GraphStateCounts = { draft: string; active: string; completed: string; canceled: string; unknown: string };
@@ -98,7 +99,7 @@ export function adaptGraphNode(value: unknown, kind: GraphNode["kind"]): GraphNo
   for (const key of ["last_verified_by","retirement_reason","summary"]) check(optional(value[key],v => text(v,key === "summary" ? 8192 : 4096)));
   for (const key of ["last_verified_at","valid_from","valid_until","review_at"]) check(optional(value[key],time));
   check(optional(value.successor_id,validGraphId) && optional(value.summary_of_revision,revision));
-  return value as unknown as GraphNode;
+  return { ...value, ...adaptListReadiness(value) } as unknown as GraphNode;
 }
 export function adaptGraphEnvelope<T>(raw: unknown, project: string, adapt: (v: unknown) => T): GraphEnvelope<T> {
   check(validGraphId(project) && isRecord(raw) && raw.contract === HUMAN_GRAPH_CONTRACT && isRecord(raw.project));
@@ -115,7 +116,7 @@ export function adaptGraphPage(raw: unknown, project: string, kind: GraphNode["k
     check(value.executions === undefined || (Array.isArray(value.executions) && value.executions.length <= 64));
     const executions=((value.executions as unknown[] | undefined) ?? []).map(adaptGraphExecution);
     check(new Set(executions.map(e => e.task_id)).size === executions.length);
-    return {items,next_cursor:value.next_cursor as string|null,executions};
+    return {items,next_cursor:value.next_cursor as string|null,executions,state_counts:adaptReadinessCounts(value.state_counts, "project")};
   });
 }
 export function adaptGraphDetail(raw: unknown, project: string, kind: GraphNode["kind"], id: string, pinned?: string) {

@@ -39,7 +39,10 @@ async function rewrite(page: Page, rules: { path: string; fn: string }[]) {
 const FINISHED = [
   { path: `/tasks/${replay}/work`, fn: `json.data.execution.status = "finished";` },
   { path: `/tasks/${replay}/history`, fn: `for (const a of json.data.attempts) if (a.holds_task) a.status = "finished";` },
-  { path: `/projects/${project}/tasks`, fn: `for (const e of json.data.executions ?? []) e.status = "finished";` },
+  { path: `/projects/${project}/tasks`, fn: `
+    for (const e of json.data.executions ?? []) e.status = "finished";
+    for (const row of json.data.items) { delete row.state; delete row.reason; }
+  ` },
 ];
 
 /** True when the element's centre is not covered by anything else (WCAG 2.4.11 Focus Not Obscured). */
@@ -69,7 +72,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       await expect(status.getByRole("link", { name: "Open terminal" })).toHaveCount(0);
       if (desktop) {
         const row = page.getByRole("list", { name: "Tasks" }).getByRole("link").filter({ hasText: "Fixture: Replay reconciliation" });
-        await expect(row.getByRole("img", { name: "Held" })).toBeVisible();
+        await expect(row.getByRole("img", { name: "Readiness unknown" })).toBeVisible();
         await expect(row.getByRole("img", { name: "Running" })).toHaveCount(0);
       }
       if (evidence) await page.screenshot({ path: `${evidence}/p1fix-01-held-${vp.name}.png` });
@@ -209,8 +212,11 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
         await page.goto(`/work/${replay}?${scope}&view=list`);
         const bar = inspector(page).locator("[data-inspector-bar]");
         await expect(bar.getByRole("heading", { level: 2, name: "Fixture: Replay reconciliation" })).toBeVisible();
-        await page.evaluate(() => window.scrollTo(0, 900));
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(600);
+        // The heading can appear before the inspector has enough content to scroll.
+        await expect.poll(() => page.evaluate(() => {
+          window.scrollTo(0, 900);
+          return window.scrollY;
+        })).toBeGreaterThan(600);
         const pinned = (await bar.boundingBox())!;
         expect(pinned.y).toBeLessThanOrEqual(80);
         expect(pinned.height).toBeLessThanOrEqual(120);

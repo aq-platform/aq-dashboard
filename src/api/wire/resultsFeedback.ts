@@ -1,4 +1,5 @@
-// Generated from contracts/pinned/results-feedback/v1/schema.json. Server owns this wire.
+// Generated from contracts/pinned/results-feedback/v1/schema-feed.json. Server owns this wire.
+// Schema from aq-server f555f8dc0536009ed72bf5b606a4bb92b8c0203d.
 export type Anchor = { "kind": "result" } | { "artifact_id": string; "digest": string; "height": number; "kind": "image_region"; "width": number; "x": number; "y": number } | { "artifact_id": string; "digest": string; "end_ms": number; "kind": "video_range"; "start_ms": number };
 export type ApiVersion = "dashboard-read-1";
 export type ArtifactPin = { "artifact_id": string; "digest": string };
@@ -11,12 +12,15 @@ export type CommentsPage = { "feedback_read_version"?: FeedbackReadVersion; "fol
 export type Completeness = "complete" | "partial" | "unknown";
 export type Correction = { "body": string; "expected_version": string; "operation_id": string };
 export type Coverage = { "reason"?: string | null; "state": Completeness };
-export type Detail = { "assessment": ResultAssessment; "feedback_read_version"?: FeedbackReadVersion; "follow_up_submission"?: FollowUpSubmission; "result": ResultProjection; "revision": ResultRevision };
+export type DeliveredTask = { "completed_at_ms": number; "task_id": string; "title": string };
+export type Detail = { "assessment": ResultAssessment; "feedback_read_version"?: FeedbackReadVersion; "follow_up_submission"?: FollowUpSubmission; "presentation"?: unknown; "result": ResultProjection; "revision": ResultRevision };
 export type Disposition = "pending" | "confirmed" | "conflict" | "rejected" | "unknown";
 export type Envelope = { "api_version": ApiVersion; "coverage": Coverage; "data": FeedbackTaskStatus; "observation": Observation; "pending_operations": (string)[]; "request_id": string; "scope": Scope; "server_time": Timestamp };
 export type Envelope2 = { "api_version": ApiVersion; "coverage": Coverage; "data": ResultsPage; "observation": Observation; "pending_operations": (string)[]; "request_id": string; "scope": Scope; "server_time": Timestamp };
 export type Envelope3 = { "api_version": ApiVersion; "coverage": Coverage; "data": CommentsPage; "observation": Observation; "pending_operations": (string)[]; "request_id": string; "scope": Scope; "server_time": Timestamp };
 export type Envelope4 = { "api_version": ApiVersion; "coverage": Coverage; "data": Detail; "observation": Observation; "pending_operations": (string)[]; "request_id": string; "scope": Scope; "server_time": Timestamp };
+export type Envelope5 = { "api_version": ApiVersion; "coverage": Coverage; "data": HighlightsPage; "observation": Observation; "pending_operations": (string)[]; "request_id": string; "scope": Scope; "server_time": Timestamp };
+export type Envelope6 = { "api_version": ApiVersion; "coverage": Coverage; "data": ProgressPage; "observation": Observation; "pending_operations": (string)[]; "request_id": string; "scope": Scope; "server_time": Timestamp };
 export type Evaluation = { "requirements": (RequirementEvaluation)[]; "satisfied": boolean };
 export type FeedbackDraft = { "acceptance_criteria": string; "artifacts": (ArtifactPin)[]; "comment_id": string; "comment_revision": string; "description": string; "expected_project_revision": string; "expected_version": string; "operation_id": string; "parent_id"?: string | null; "project_id": string; "result_id": string; "revision": string; "thread_id": string; "title": string };
 export type FeedbackLinkProjection = { "operation_id": string; "origin": FeedbackOrigin; "project_id": string; "task_id": string };
@@ -27,10 +31,17 @@ export type ThreadResolution = { "follow_up": RevisionRef; "follow_up_report_id"
 export type FeedbackLink = { "artifacts": (ArtifactPin)[]; "comment_id": string; "comment_revision": string; "expected_version": string; "operation_id": string; "project_id": string; "result_id": string; "revision": string; "task_id": string; "thread_id": string };
 export type FeedbackTaskStatus = { "creation_disposition": Disposition; "link_confirmed": boolean; "operation_id": string; "origin": FeedbackDraft; "result_id": string; "revision": string; "task_id": string };
 export type Follow = { "expected_version": string; "following": boolean; "operation_id": string };
+export type HighlightItem = { "delivered_at_ms": number; "delivered_tasks": (DeliveredTask)[]; "demo_url"?: string | null; "headline": string; "id": string; "kind": HighlightKind; "label"?: string | null; "labels": (string)[]; "media": (HighlightMedia)[]; "project_id": string; "pull_request_url"?: string | null; "summary": string; "task_id"?: string | null };
+export type HighlightKind = "milestone" | "spec_completed";
+export type HighlightMedia = { "artifact_id": string; "digest": string; "kind": HighlightMediaKind };
+export type HighlightMediaKind = "image" | "video";
+export type HighlightsPage = { "items": (HighlightItem)[]; "next_cursor"?: string | null };
 export type ObjectFormat = "sha1" | "sha256";
 export type ObjectId = { "format": ObjectFormat; "hex": string };
 export type Observation = { "coverage": Completeness; "fresh_until": Timestamp; "observed_at": Timestamp; "quality": Quality; "source": string };
 export type ProcessOutcome = "success" | "failed" | "cancelled" | "expired" | "unknown";
+export type ProgressEntry = { "label": string; "points_completed": number; "points_total": number; "project_id": string; "recent": (DeliveredTask)[]; "tasks_completed": number; "tasks_total": number };
+export type ProgressPage = { "items": (ProgressEntry)[] };
 export type Quality = "reported" | "unknown";
 export type RequirementEvaluation = { "artifact_ids": (string)[]; "policy_revision": string; "required": boolean; "requirement_id": string; "state": string; "waiver_id"?: string | null };
 export type Resolve = { "expected_version": string; "follow_up": RevisionRef; "operation_id": string; "reason": string };

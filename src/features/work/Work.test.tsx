@@ -5,7 +5,6 @@ import { setupServer } from "msw/node";
 import task from "../../../contracts/live/human-graph/examples/task.json";
 import bootstrap from "../../../contracts/proposed/bootstrap.json";
 import { handlersFor } from "../../mocks/handlers";
-import { SWARM_MOCKUP, swarmEnvelope } from "../../mocks/swarm";
 import { renderApp } from "../../test/renderApp";
 const server=setupServer(...handlersFor("default"));
 beforeAll(()=>server.listen({onUnhandledFrame:"error"}));afterEach(()=>server.resetHandlers());afterAll(()=>server.close());
@@ -56,7 +55,7 @@ test("project Open follows a history-only page to find later open tasks", async 
   const list = await screen.findByRole("list",{name:"Tasks"});
   expect(within(list).getByText("Visible later draft")).toBeVisible();
   expect(within(list).queryByText("Historical task")).toBeNull();
-  expect(cursors).toEqual([null,"next"]);
+  expect(cursors).toEqual([null,null,"next"]);
 });
 test("task search uses the project read and retains its URL",async()=>{
  const {router}=renderApp(`/work${scope}&view=list`);await screen.findByRole("list",{name:"Tasks"});await userEvent.type(screen.getByRole("searchbox",{name:"Search tasks"}),"No matching title{Enter}");await waitFor(()=>expect(router.state.location.search).toContain("q=No+matching+title"));expect(await screen.findByText("No records returned for this search.")).toBeVisible();
@@ -98,13 +97,13 @@ test("All projects fetches a bounded page, loads more and uses the row's project
   const { router } = renderApp("/work?view=list&state=all");
   const list = await screen.findByRole("list", { name: "Tasks" });
   expect(within(list).getAllByRole("listitem")).toHaveLength(50);
-  expect(cursors).toEqual([null]);
+  expect(cursors).toEqual([null, null]);
   expect(screen.getByText("Task records are unavailable for 1 project.")).toBeVisible();
   expect(within(list).getByRole("link", { name: /Other project task 1, Other project/ })).toHaveAttribute("href", expect.stringContaining(otherProject.id));
   await userEvent.click(screen.getByRole("button", { name: "Load more tasks" }));
   const link = await within(list).findByRole("link", { name: new RegExp(task.data.title) });
   expect(within(list).getAllByRole("listitem")).toHaveLength(51);
-  expect(cursors).toEqual([null, "next-page"]);
+  expect(cursors).toEqual([null, null, "next-page"]);
   await userEvent.click(link);
   expect(await screen.findByRole("region", { name: task.data.title })).toBeVisible();
   // Selection names the row's project for the detail; the All-projects scope and the loaded list stay.
@@ -167,29 +166,31 @@ test("All projects: a deep link to a task outside the filter opens it without ch
   expect(router.state.location.search).toBe(search);
 });
 
-test("Open combines independently paginated active and draft reads; All history is unfiltered", async () => {
+test("Open pages the server readiness order; All history is unfiltered", async () => {
   enableAllProjects();
-  const seen: string[] = [];
+  const seen: URLSearchParams[] = [];
   server.use(http.get("/api/human/work/tasks", ({request}) => {
-    const params = new URL(request.url).searchParams, state = params.get("state") ?? "all";
+    const params = new URL(request.url).searchParams;
+    seen.push(params);
     const more = params.has("cursor");
-    seen.push(`${state}/${more}`);
-    const size = state === "active" && !more ? 50 : 1;
+    const open = params.get("sort") === "readiness";
+    const size = open && !more ? 50 : 1;
     const items = Array.from({length:size}, (_, i) => ({...task.data,
-      id: `00000000-0000-4000-8000-${String((state === "draft" ? 200 : more ? 100 : 1) + i).padStart(12,"0")}`,
-      workspace_id:task.project.workspace_id, task_state:state === "all" ? "canceled" : state,
-      title:`${state} task ${i}`, updated_at:"2026-11-01T12:00:00Z"}));
+      id: `00000000-0000-4000-8000-${String((more ? 100 : 1) + i).padStart(12,"0")}`,
+      workspace_id:task.project.workspace_id, task_state:open ? "active" : "canceled", ...(open ? { state: "ready" } : {}),
+      title:`${open ? "open" : "history"} task ${i}`, updated_at:"2026-11-01T12:00:00Z"}));
     return HttpResponse.json({contract:"human-work-task-list-1", items, projects:[task.project],
-      unavailable_projects:0, next_cursor:size === 50 ? "active-next" : null});
+      unavailable_projects:0, next_cursor:size === 50 ? "open-next" : null});
   }));
   const {router} = renderApp("/work?view=list");
-  expect(await screen.findByRole("heading",{name:"51 tasks loaded"})).toBeVisible();
+  expect(await screen.findByRole("heading",{name:"50 tasks loaded"})).toBeVisible();
   expect(screen.getByRole("button",{name:"Open"})).toHaveAttribute("aria-pressed","true");
   await userEvent.click(screen.getByRole("button",{name:"Load more tasks"}));
-  expect(await screen.findByRole("heading",{name:"52 tasks loaded"})).toBeVisible();
-  expect(seen).toEqual(["active/false","draft/false","active/true"]);
+  expect(await screen.findByRole("heading",{name:"51 tasks loaded"})).toBeVisible();
+  expect(seen.every(params => !params.has("state") && params.get("sort") === "readiness")).toBe(true);
+  expect(seen.at(-1)?.get("cursor")).toBe("open-next");
   await userEvent.click(screen.getByRole("button",{name:"All history"}));
-  expect(await screen.findByText("all task 0")).toBeVisible();
+  expect(await screen.findByText("history task 0")).toBeVisible();
   expect(router.state.location.search).toContain("state=all");
 });
 
@@ -215,15 +216,15 @@ test("literal task titles stay text on the served route",async()=>{
  server.use(http.get(`/api/human/projects/${task.project.id}/tasks`,()=>HttpResponse.json({...task,data:{items:[{...task.data,title:'<img src=x onerror="alert(1)">'}],next_cursor:null}})));
  renderApp(`/work${scope}&view=list`);const list=await screen.findByRole("list",{name:"Tasks"});expect(within(list).getByText('<img src=x onerror="alert(1)">')).toBeVisible();expect(list.querySelector("img")).toBeNull();
 });
-test("task rows are one line: a status icon with an accessible name, no status label or revision (item 16)",async()=>{
+test("task rows have accessible status icons and a short visible status without revision metadata",async()=>{
  renderApp(`/work${scope}&view=list&state=all`);const list=await screen.findByRole("list",{name:"Tasks"});
  for(const item of within(list).getAllByRole("listitem")){expect(item.textContent).not.toMatch(/ · r\d|Unverified|Verified|Disputed/);const icon=within(item).getByRole("img");expect(icon).toHaveAttribute("title",icon.getAttribute("aria-label"));}
- // The list page's executions mark the replay task running; others show their lifecycle.
- const replay=within(list).getByRole("link",{name:/Fixture: Replay reconciliation/});expect(within(replay).getByRole("img",{name:"Running"})).toBeVisible();expect(replay).toHaveAttribute("title","Fixture: Replay reconciliation");
+ // History pages may omit readiness: active rows stay unknown instead of guessing from executions.
+ const replay=within(list).getByRole("link",{name:/Fixture: Replay reconciliation/});expect(within(replay).getByRole("img",{name:"Readiness unknown"})).toBeVisible();expect(replay).toHaveAttribute("title","Fixture: Replay reconciliation");
  expect(within(within(list).getByRole("link",{name:/Fixture: Define lease contract/})).getByRole("img",{name:"Complete"})).toBeVisible();
  expect(within(within(list).getByRole("link",{name:/Fixture: Implement safe recovery/})).getByRole("img",{name:"Draft"})).toBeVisible();
  expect(within(within(list).getByRole("link",{name:/Fixture: Retire legacy lease path/})).getByRole("img",{name:"Canceled"})).toBeVisible();
- expect(within(within(list).getByRole("link",{name:/Fixture: Approve recovery plan/})).getByRole("img",{name:"Active"})).toBeVisible();
+ expect(within(within(list).getByRole("link",{name:/Fixture: Approve recovery plan/})).getByRole("img",{name:"Readiness unknown"})).toBeVisible();
  expect(within(list).queryByText(/^Active$|^Completed$/)).toBeNull();
 });
 test("list rows keep a short marker for retired and deleted records",async()=>{
@@ -275,13 +276,14 @@ test("All projects opens on the gantt by default, not the list",async()=>{
  expect(screen.queryByRole("list",{name:"Tasks"})).toBeNull();
  expect(screen.getByRole("button",{name:"Gantt"})).toHaveAttribute("aria-pressed","true");
 });
-test("Running chip shows only tasks an attempt executes now; Active keeps every active task", async () => {
+test("Running filters server readiness; legacy Active opens the Open group", async () => {
   const { router } = renderApp(`/work${scope}&view=list&state=active`);
   let list = await screen.findByRole("list", { name: "Tasks" });
   expect(within(list).getByRole("link", { name: /Fixture: Approve recovery plan/ })).toBeVisible();
   const chips = within(screen.getByRole("group", { name: "Task state" }));
-  expect(chips.getByRole("button", { name: "Active" })).toHaveAttribute("title", expect.stringMatching(/ready, queued/));
-  const running = chips.getByRole("button", { name: "Running" });
+  expect(chips.queryByRole("button", { name: "Active" })).toBeNull();
+  expect(chips.getByRole("button", { name: /^Open/ })).toHaveAttribute("aria-pressed", "true");
+  const running = chips.getByRole("button", { name: /^Running/ });
   await userEvent.click(running);
   expect(new URLSearchParams(router.state.location.search).get("state")).toBe("running");
   expect(running).toHaveAttribute("aria-pressed", "true");
@@ -291,31 +293,18 @@ test("Running chip shows only tasks an attempt executes now; Active keeps every 
   expect(within(list).queryByText("Fixture: Approve recovery plan")).toBeNull();
 });
 
-test("All projects Running lists the swarm's agents, not the active task stream", async () => {
-  enableAllProjects("swarm.read");
-  const reads: string[] = [];
-  server.events.on("request:start", ({ request }) => { reads.push(new URL(request.url).pathname); });
-  const project = { id: task.project.id, label: "Fixture project" };
-  const machine = SWARM_MOCKUP.machines[0]!, node = machine.nodes[0]!, template = node.agents[0]!;
-  const agent = (n: number, taskRow: { id: string; title: string } | null) => ({ ...template, project,
-    session_id: `00000000-0000-4000-8000-00000000060${n}`, attempt_id: `00000000-0000-4000-8000-00000000070${n}`, task: taskRow });
-  const executing = { id: task.data.id, title: "Executing task" };
-  // Two agents on one task count once; a hand-started agent with no task and a queued (waiting) task are not running.
-  const swarm = { ...SWARM_MOCKUP, machines: [{ ...machine, nodes: [{ ...node, agents: [agent(1, executing), agent(2, null), agent(3, executing)] }] }],
-    waiting: { ...SWARM_MOCKUP.waiting, agents: [{ ...SWARM_MOCKUP.waiting.agents[0]!, task: { id: "00000000-0000-4000-8000-000000000999", title: "Queued task" } }] } };
-  server.use(http.get("/api/v1/swarm", () => HttpResponse.json(swarmEnvelope(swarm))));
+test.each([true, false])("All projects Running uses server readiness with swarm capability=%s", async (swarm) => {
+  enableAllProjects(...swarm ? ["swarm.read"] : []);
+  const queries: URLSearchParams[] = [];
+  server.use(http.get("/api/human/work/tasks", ({ request }) => {
+    queries.push(new URL(request.url).searchParams);
+    return HttpResponse.json({ contract: "human-work-task-list-1", items: [{
+      ...task.data, workspace_id: task.project.workspace_id, state: "running", title: "Executing task",
+    }], projects: [task.project], unavailable_projects: 0, next_cursor: null });
+  }));
   renderApp("/work?view=list&state=running");
   const list = await screen.findByRole("list", { name: "Tasks" });
   expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-  expect(within(list).getByRole("link", { name: "Executing task, Fixture project, Running" })).toBeVisible();
-  expect(screen.queryByText("Queued task")).toBeNull();
-  expect(screen.getByRole("heading", { name: "1 task running" })).toBeVisible();
-  expect(reads).not.toContain("/api/human/work/tasks");
-  server.events.removeAllListeners();
-});
-
-test("All projects Running says so when the server offers no swarm read", async () => {
-  enableAllProjects();
-  renderApp("/work?view=list&state=running");
-  expect(await screen.findByText("Running tasks come from the swarm read, which this server does not offer.")).toBeVisible();
+  expect(within(list).getByRole("link", { name: /Executing task.*Running/ })).toBeVisible();
+  expect(queries.some(params => params.get("state") === "running")).toBe(true);
 });

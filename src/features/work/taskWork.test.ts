@@ -36,20 +36,11 @@ test("list pages keep executions so a held task reads running (item 16)", () => 
   const page = adaptGraphPage(env({ items: [task.data], next_cursor: null, executions: [execution] }), project, "task").data;
   expect(page.executions).toEqual([execution]);
   expect(adaptGraphPage(env({ items: [task.data], next_cursor: null }), project, "task").data.executions).toEqual([]);
-  expect(listStatus({ task_state: "active" }, true)).toBe("running");
-  expect(listStatus({ task_state: "active" }, false)).toBe("active");
-  expect(listStatus({ task_state: "completed" }, false)).toBe("completed");
-  expect(listStatus({ task_state: null }, false)).toBe("unknown");
-  // P1-01: the execution's status decides; an ended attempt that still holds the task is "held", not running.
-  expect(listStatus({ task_state: "active" }, "running")).toBe("running");
-  expect(listStatus({ task_state: "active" }, "granted")).toBe("running");
-  for (const ended of ["finished", "declined", "never_granted", "Finished"]) expect(listStatus({ task_state: "active" }, ended)).toBe("held");
-  expect(listStatus({ task_state: "active" }, undefined)).toBe("active");
-  expect(listStatus({ task_state: "completed" }, "finished")).toBe("completed");
-  // aq-server #99: the inspected task's work read says held; that wins over a holder status that looks live.
-  expect(listStatus({ task_state: "active" }, "running", "held")).toBe("held");
-  expect(listStatus({ task_state: "active" }, "running", "running")).toBe("running");
-  expect(listStatus({ task_state: "completed" }, "finished", "held")).toBe("completed");
+  for (const state of ["ready", "running", "waiting", "held"] as const) {
+    expect(listStatus({ task_state: "active", state }, "finished", "held")).toBe(state);
+  }
+  expect(listStatus({ task_state: "active" }, true)).toBe("unknown");
+  expect(listStatus({ task_state: "completed" })).toBe("completed");
   expect(() => adaptGraphPage(env({ items: [task.data], next_cursor: null, executions: [execution, execution] }), project, "task")).toThrow();
 });
 
@@ -86,6 +77,10 @@ test("work read: the server's held example (aq-server #99) keeps the state and A
     expect(holdStatus(held)).toBe("Progress blocked · task sandbox minutes budget exhausted");
     expect(() => adaptTaskWork(withReasons([{ ...delivery, result_id: "invalid" }]), project, id)).toThrow();
   }
+  // A pause recorded before the first attempt names no attempt; every task hold says what ends it.
+  const paused = { code: "task_held", attempt_id: null, status: "paused", hold_reason: "paused", ends_on: "the task is resumed (task.resume)", message: "The task is paused." };
+  const pausedWork = adaptTaskWork(withReasons([paused]), project, id).data;
+  expect(pausedWork.reasons[0]).toEqual({ code: "task_held", hold_reason: "paused", ends_on: "the task is resumed (task.resume)", message: "The task is paused." });
   // A hold code this bundle doesn't know still shows AQ's message.
   expect(adaptTaskWork(withReasons([{ ...reason, code: "attempt_parked" }]), project, id).data.reasons[0]!.code).toBe("attempt_parked");
   for (const bad of [null, [{ ...reason, message: "" }], [{ ...reason, message: "m".repeat(513) }], [{ ...reason, attempt_id: "x" }], [{ ...reason, code: 3 }], Array(9).fill(reason)])
@@ -272,17 +267,11 @@ test("ran_with from a launch record with an empty value is read, not a fault tha
   expect(() => adaptTaskWork(work([], { execution: { ...execution, ran_with: { ...ran, model: 5 } } }), project, id)).toThrow();
 });
 
-test("Running filter keeps only tasks an unended attempt executes (ready, held-by-finished and closed tasks excluded)", () => {
-  const row = (n: number, task_state: string) => ({ ...task.data, id: uuid(n), task_state }) as Parameters<typeof filteredRows>[0][number];
-  const ready = row(1, "active"), granted = row(2, "active"), started = row(3, "active"), finished = row(4, "active");
-  const completed = row(5, "completed"), canceled = row(6, "canceled"), draft = row(7, "draft");
-  const held = new Map([[granted.id, "granted"], [started.id, "running"], [finished.id, "finished"], [completed.id, "finished"], [canceled.id, "cancelled"]]);
-  const rows = [ready, granted, started, finished, completed, canceled, draft];
-  expect(filteredRows(rows, "running", false, held).map(r => r.id)).toEqual([granted.id, started.id]);
-  // Active keeps its lifecycle meaning: ready/queued, held and running tasks alike.
-  expect(filteredRows(rows, "active", false, held).map(r => r.id)).toEqual([ready.id, granted.id, started.id, finished.id]);
-  expect(runningTask({ task_state: "active" }, undefined)).toBe(false);
-  expect(runningTask({ task_state: "active" }, "declined")).toBe(false);
-  expect(runningTask({ task_state: "completed" }, "running")).toBe(false);
-  expect(runningTask({ task_state: "active" }, "granted")).toBe(true);
+test("Running filter uses the server row state, irrespective of attempt observations", () => {
+  const row = (n: number, state: "ready" | "running" | "held") => ({ ...task.data, kind: "task" as const, id: uuid(n), state });
+  const ready = row(1, "ready"), running = row(2, "running"), held = row(3, "held");
+  const attempts = new Map([[ready.id, "running"], [running.id, "finished"]]);
+  expect(filteredRows([ready, running, held], "running", false, attempts)).toEqual([running]);
+  expect(runningTask(ready, "running")).toBe(false);
+  expect(runningTask(running, "finished")).toBe(true);
 });

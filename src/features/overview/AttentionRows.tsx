@@ -7,6 +7,7 @@ import { ATTENTION_ICON, Icon } from "../../components/icons";
 import { formatElapsed } from "../../components/time/relative";
 import { subjectPath } from "../../app/subjects";
 import styles from "./Overview.module.css";
+import { ActionButton } from "../../components/layout/Workspace";
 import { AttentionQuestion } from "./AttentionQuestion";
 
 const ACTION_LABEL: Record<AttentionView["kind"], string> = {
@@ -43,7 +44,9 @@ export function dedupeAttention(items: readonly AttentionView[]): AttentionView[
 
 function attentionDestination(item: AttentionView, search: string) {
   if (item.kind === "unsupported") return null;
-  const path = subjectPath(item.subject);
+  const path = item.kind === "question" && item.subject.type === "question"
+    ? `/decisions/${encodeURIComponent(item.subject.id)}?kind=question`
+    : subjectPath(item.subject);
   if (!path) return null;
   // A path may carry its own query (History's Internal filter); keep the scope too.
   const [pathname, query] = path.split("?");
@@ -69,7 +72,7 @@ function attentionDescription(item: AttentionView, serverTime: string) {
   return { secondary, name };
 }
 
-type AttentionRowProps = { item: AttentionView; serverTime: string; search: string };
+type AttentionRowProps = { item: AttentionView; serverTime: string; search: string; onClear?: () => void; clearing?: boolean };
 function AttentionAction({ item, name, search, inspect, toggle }: {
   item: AttentionView; name: string; search: string; inspect: boolean; toggle: () => void;
 }) {
@@ -83,7 +86,7 @@ function AttentionAction({ item, name, search, inspect, toggle }: {
   return <span className={styles.meta}>{item.kind === "unsupported" ? "Unsupported item type" : "Inspection unavailable"}</span>;
 }
 
-export function AttentionRow({ item, serverTime, search }: AttentionRowProps) {
+export function AttentionRow({ item, serverTime, search, onClear, clearing }: AttentionRowProps) {
   const [inspect, setInspect] = useState(false);
   const { secondary, name } = attentionDescription(item, serverTime);
   return (
@@ -96,6 +99,8 @@ export function AttentionRow({ item, serverTime, search }: AttentionRowProps) {
       <span className={styles.impact}>{item.impact}</span>
       <div className={styles.rowActions}>
         <AttentionAction item={item} name={name} search={search} inspect={inspect} toggle={() => setInspect(!inspect)} />
+        {onClear && <ActionButton disabled={clearing} onClick={onClear}
+          aria-label={`Clear reminder for ${item.reason || name}`}>Clear</ActionButton>}
       </div>
       {item.kind === "question" && <AttentionQuestion item={item} />}
       {inspect && <dl className={styles.referenceDetails}><dt>Subject</dt><dd>{item.subject.type} · {item.subject.id}</dd><dt>Revision</dt><dd>{item.subject.revision ?? "Unknown"}</dd><dt>Observation</dt><dd>{item.reason}</dd></dl>}

@@ -18,6 +18,11 @@ function text(value: unknown, max: number, empty = false): string {
   return value;
 }
 function name(value: unknown): string { const result = text(value, 128); ensure(/^[A-Za-z0-9_.-]+$/.test(result)); return result; }
+// A concrete project scope is a routing key. Preserve its exact spelling.
+function scope(value: unknown): string {
+  if (typeof value === "string" && /^project:[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/.test(value)) return value;
+  return name(value);
+}
 function digest(value: unknown): string { ensure(artifactDigest(value)); return value; }
 function decimal(value: unknown, max = 9223372036854775807n): string { const result = text(value, 20); ensure(/^[1-9][0-9]*$/.test(result) && BigInt(result) <= max); return result; }
 function uuid(value: unknown): string { ensure(canonicalUuid(value)); return value; }
@@ -32,7 +37,7 @@ function item(raw: unknown, kind: CatalogKind): CatalogItem {
     const entries = d.entries.map(name); ensure(entries.every((entry, index) => index === 0 || entry > entries[index - 1]!));
     ensure(isRecord(d.dependencies) && Object.keys(d.dependencies).length <= 128);
     const dependencies = Object.fromEntries(Object.entries(d.dependencies).map(([alias, value]) => { exact(value, ["binding", "reference_artifact", "selection"]); ensure(value.selection === "exact" || value.selection === "catalog"); return [name(alias), { binding: name(value.binding), artifact: digest(value.reference_artifact), selection: value.selection } as Dependency]; }));
-    return { kind: "definition", key, artifact: digest(d.artifact), fingerprint: digest(d.executable_fingerprint), sourceDigest: digest(d.source_digest), name: name(d.name), scope: name(d.scope), compiler: text(d.compiler, 256), purpose: text(d.purpose, 4096, true), purposeTruncated: d.purpose_truncated, entries, dependencies };
+    return { kind: "definition", key, artifact: digest(d.artifact), fingerprint: digest(d.executable_fingerprint), sourceDigest: digest(d.source_digest), name: name(d.name), scope: scope(d.scope), compiler: text(d.compiler, 256), purpose: text(d.purpose, 4096, true), purposeTruncated: d.purpose_truncated, entries, dependencies };
   }
   ensure(raw.record.kind === "activation"); exact(d, ["binding", "artifact", "revision", "controls", "artifact_execution_denied"]); exact(d.controls, ["calls_enabled", "event_starts_enabled", "execution_enabled"]);
   ensure(typeof d.artifact_execution_denied === "boolean" && [d.controls.calls_enabled, d.controls.event_starts_enabled, d.controls.execution_enabled].every(value => typeof value === "boolean"));

@@ -7,9 +7,12 @@ import { ProjectBindings } from "./ProjectBindings";
 import { FrameworkStatus } from "./FrameworkStatus";
 import { DisplayPreferences } from "./DisplayPreferences";
 import { Providers } from "./Providers";
+<<<<<<< HEAD
 import { ProviderRecords } from "./ProviderRecords";
 import { provider_records } from "../../api/providerRecords";
 import { ProviderAccounts } from "./ProviderAccounts";
+=======
+>>>>>>> refs/remotes/central/main
 import { Roles } from "./Roles";
 import { IntelligenceLevels } from "./IntelligenceLevels";
 import { ExecutionProfiles } from "./ExecutionProfiles";
@@ -60,7 +63,11 @@ function Identity() {
 }
 
 const tabContents: Record<Tab, ReactElement> = {
+<<<<<<< HEAD
   providers: provider_records ? <ProviderRecords /> : <><Providers /><ProviderAccounts /></>,
+=======
+  providers: <Providers />,
+>>>>>>> refs/remotes/central/main
   roles: <><Roles /><ProfileSnapshotNote scope="roles" /></>,
   intelligence: <><h2 className={styles.sectionTitle}>Intelligence</h2>
           <IntelligenceLevels /><SelectionDefaults /><ProfileSnapshotNote scope="intelligence" />

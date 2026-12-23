@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { ApiError } from "./client";
 import { ContractError, isRecord } from "./adapters/contract";
 /** Text mailbox requests only; POST ambiguity never permits a replacement intent. */
@@ -5,7 +6,7 @@ export async function supervisorRequest(method: "GET" | "POST", path: string, si
   signal = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
   let response: Response;
   try {
-    response = await fetch(path, { method, signal, credentials: "same-origin", mode: "same-origin", cache: "no-store", redirect: "error",
+    response = await fetch(apiPath(path), { method, signal, credentials: "same-origin", mode: "same-origin", cache: "no-store", redirect: "error",
       headers: { Accept: "application/json", ...(method === "POST" ? { "Content-Type": "application/json", "X-AQ-Request": "1" } : {}) }, ...(bytes === undefined ? {} : { body: bytes }) });
   } catch { throw new ApiError("transport", "Global supervisor response was not received", { effectUnknown: method === "POST" }); }
   if (!response.ok && response.status !== 409) { void response.body?.cancel(); throw new ApiError("http", `AQ responded ${response.status}`, { status: response.status, effectUnknown: method === "POST" }); }

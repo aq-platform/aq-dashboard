@@ -2,13 +2,13 @@ import {useEffect, useRef, useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {useSession} from "../../app/session";
 import {useDraft} from "../../app/useDraft";
-import { isProjectIntent, projectIntent, projectRefusal, readProjectState, submitProjectIntent, type ProjectIntent } from "./projectControlRequests";
+import { PROJECT_QUERIES, isProjectIntent, projectIntent, projectRefusal, readProjectState, submitProjectIntent, type ProjectIntent } from "./projectControlRequests";
 import type {ProjectBindingView} from "../../api/adapters/projectBindings";
 import {ActionButton} from "../../components/layout/Workspace";
+import {ProjectEditor} from "./ProjectEditor";
 import {ProjectDelete} from "./ProjectDelete";
 import styles from "./ProjectBindings.module.css";
 
-export const PROJECT_QUERIES = new Set(["worker-launch-projects", "projects", "overview", "human-graph-list", "all-project-work", "selected-project-control", "project-execution-bindings"]);
 const SETUP = {
   missing: "Worker setup is incomplete for this project.",
   disabled: "Worker execution is disabled in the server setup.",
@@ -86,6 +86,7 @@ export function ProjectControl({ project: p, onChanged, onDeleted }: { project: 
   return <div className={styles.control}>
     <div className={styles.controls}>
       {pending?<><ActionButton disabled={busy} onClick={()=>void submit(pending)}>Retry same {pending.enabled?"start":"stop"}</ActionButton><ActionButton disabled={busy} onClick={()=>void check()}>Check current state</ActionButton></>:p.enabled?<ActionButton disabled={busy} onClick={()=>change(false)}>Stop project</ActionButton>:<ActionButton className={styles.start} disabled={busy||!!setup} title={setup??undefined} onClick={()=>change(true)}>Start project</ActionButton>}
+      {onDeleted&&!pending&&!busy&&<ProjectEditor project={p} />}
       {onDeleted&&!pending&&!busy&&<ProjectDelete project={p} onDeleted={onDeleted} onUncertain={onChanged}/>}
       <a className={styles.openWork} href={`/work?scope=project%3A${p.id}`}>Open work</a>
     </div>

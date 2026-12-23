@@ -8,6 +8,7 @@ import { canonicalUuid, timestampMs, ContractError, isRecord } from "./contract"
  */
 export const QUESTIONS_ROOT = "/api/questions/decisions";
 export const QUESTIONS_READ = "questions.read";
+export const QUESTIONS_DISMISS = "questions.dismiss";
 export const QUESTIONS_ANSWER = "questions.answer";
 /**
  * PROPOSED (contracts/proposed/question-options.md, aq-server task 562a70cc): the question
@@ -28,10 +29,11 @@ const MAX_TITLE_BYTES = 4096;
 export type QuestionOption = { id: string; label: string };
 /** The exact result revision the server links this question to. */
 export type QuestionResultLink = { resultId: string; revision: string };
-export type QuestionDelivery = { kind: "wait" } | { kind: "task_mail"; messageId: string };
+export type QuestionDelivery = { kind: "wait" } | { kind: "task_mail" | "supervisor_inbox"; messageId: string };
 export type QuestionSummary = {
   decisionId: string; revision: string; state: "pending" | "answered";
-  projectId: string; workspaceId: string; taskId: string; taskTitle: string | null;
+  projectId: string; workspaceId: string; taskId: string | null; supervisor?: boolean; taskTitle: string | null;
+  dismissible?: boolean;
   question: string; askedAt: number; expires: number;
   answer: string | null; answeredAt: number | null; delivery: QuestionDelivery | null;
   /** Creator-defined choices in display order; null for a legacy free-text question. */
@@ -64,8 +66,8 @@ function answerFields(v: Record<string, unknown>): Pick<QuestionSummary, "answer
   if (delivery.kind === "wait") {
     return { answer: v.answer, answeredAt: v.answered_at_ms, delivery: { kind: "wait" } };
   }
-  ensure(delivery.kind === "task_mail" && canonicalUuid(delivery.message_id));
-  return { answer: v.answer, answeredAt: v.answered_at_ms, delivery: { kind: "task_mail", messageId: delivery.message_id } };
+  ensure((delivery.kind === "task_mail" || delivery.kind === "supervisor_inbox") && canonicalUuid(delivery.message_id));
+  return { answer: v.answer, answeredAt: v.answered_at_ms, delivery: { kind: delivery.kind, messageId: delivery.message_id } };
 }
 
 function taskTitle(value: unknown): string | null {
@@ -107,12 +109,14 @@ function question(v: unknown): QuestionSummary {
   ensure(v.state === "pending" || v.state === "answered");
   ensure(canonicalUuid(v.project_id));
   ensure(canonicalUuid(v.workspace_id));
-  ensure(canonicalUuid(v.task_id));
+  const supervisor = v.asked_by === "global_supervisor" || v.asked_by === "project_supervisor";
+  ensure(canonicalUuid(v.task_id) || (supervisor && v.task_id === null));
   ensure(prose(v.question, MAX_QUESTION_BYTES));
   ensure(timestampMs(v.asked_at_ms) && timestampMs(v.expires_at_ms));
   return {
-    decisionId: v.decision_id, revision: v.decision_revision, state: v.state, projectId: v.project_id, workspaceId: v.workspace_id, taskId: v.task_id,
+    decisionId: v.decision_id, revision: v.decision_revision, state: v.state, projectId: v.project_id, workspaceId: v.workspace_id, taskId: v.task_id, supervisor,
     taskTitle: taskTitle(v.task_title),
+    dismissible: supervisor && v.state === "pending" && v.checkpoint == null && v.result == null,
     question: v.question, askedAt: v.asked_at_ms, expires: v.expires_at_ms,
     ...answerFields(v),
     ...choiceFields(v),

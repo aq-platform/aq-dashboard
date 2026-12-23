@@ -1,3 +1,4 @@
+import { providerLabel } from "../../api/providerLabels";
 import { DetailList } from "../../components/layout/Workspace";
 import { useId } from "react";
 import { compareLevelIds, type Candidate } from "../../api/roleSettings";
@@ -7,7 +8,14 @@ import { ProfileDocuments, type DocumentsConfig } from "./ProfileDocuments";
 import { frontmatterText, newDocument, setFrontmatterText } from "./profileMarkdown";
 import styles from "./ProfileDocuments.module.css";
 
-const candidate = (c: Candidate) => [c.provider, c.model, c.reasoning, c.harnesses.join(", ")].join(" · ");
+function candidate(c: Candidate) {
+  const parts = [providerLabel(c.provider), c.model, c.reasoning, c.harnesses.join(", ")];
+  if (c.routing) {
+    parts.push(`Approved through ${c.routing.max_risk.replace("_", " ")} risk`);
+    if (c.routing.capabilities.length) parts.push(c.routing.capabilities.join(", "));
+  }
+  return parts.join(" · ");
+}
 function Candidates({ candidates }: { candidates: Candidate[] }) {
   return candidates.length ? <ol className={styles.ordered}>{candidates.map((c, i) => <li key={i}>{candidate(c)}</li>)}</ol> : <>None</>;
 }

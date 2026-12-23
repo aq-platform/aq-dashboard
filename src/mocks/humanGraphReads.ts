@@ -68,25 +68,45 @@ function nextCursor(kind: string, offset: number, total: number) {
 function graphCollection(
   { params, request }: GraphRequest,
   reads: GraphReads,
-  { tasks, withRole }: GraphState,
+  graph: GraphState,
 ) {
+  const { tasks, withRole } = graph;
   if (!["tasks", "knowledge"].includes(String(params.collection))) return missing();
   if (reads === "failed") return unavailable();
   if (params.project !== fixture.project.id) return missing();
   const { q, limit, offset } = listQuery(request);
   // An exact `label` filter answers with the shared label fixture rows (contracts/proposed/work-label-progress).
-  const label = new URL(request.url).searchParams.get("label");
-  const source = label && params.collection === "tasks" ? (labelFixtureNodes(label) as GraphNode[]) : collectionNodes(params.collection, tasks);
-  const nodes =
-    reads === "empty"
-      ? []
-      : source.filter((node) => node.title.toLowerCase().includes(q));
+  const search = new URL(request.url).searchParams;
+  const label = search.get("label");
+  const term = search.get("q") ?? "";
+  const isTask = params.collection === "tasks";
+  const source = collectionNodes(params.collection, tasks);
+  const extra = isTask && (label || term) ? labelFixtureNodes(label ?? term) as GraphNode[] : [];
+  let nodes = reads === "empty" ? [] : [...source, ...extra].filter(node =>
+    (!label || node.labels.includes(label)) &&
+    (node.title.toLowerCase().includes(q) || (isTask && (node.body.toLowerCase().includes(q) || node.labels.includes(term)))));
+  let state_counts;
+  if (isTask && (search.has("state") || search.get("sort") === "readiness")) {
+    const order = ["ready", "running", "waiting", "held", "draft"];
+    nodes = nodes.filter(node => ["active", "draft"].includes(node.task_state ?? "")).map(node => {
+      const execution = holdingExecution(node);
+      const blockers = taskBlockers(node, graph);
+      const stopped = !!execution && ["finished", "declined", "never_granted"].includes(execution.status);
+      const state = readinessState(node, stopped, !!execution, blockers) as GraphNode["state"];
+      const count = blockers.filter(b => !b.satisfied).length;
+      return { ...node, state, ...(state === "waiting" ? { reason: { code: "blockers_unsatisfied", count } }
+        : state === "held" ? { reason: { code: "attempt_stopped_not_released" } } : {}) };
+    }).filter(node => !search.has("state") || node.state === search.get("state"));
+    nodes.sort((a, b) => order.indexOf(a.state!) - order.indexOf(b.state!));
+    state_counts = { ...Object.fromEntries(order.map(key => [key, String(nodes.filter(n => n.state === key).length)])), open: String(nodes.length), complete: true };
+  }
   const next = offset + limit,
     items = nodes.slice(offset, next).map(withRole);
   // List pages carry the holding executions for the listed tasks (X12).
   return HttpResponse.json(
     wrap({
       items,
+      ...(state_counts ? { state_counts } : {}),
       next_cursor: nextCursor("fixture", next, nodes.length),
       ...listExecutions(params.collection, items),
     }),
@@ -245,9 +265,21 @@ export function graphReadHandlers(reads: GraphReads, state: GraphState) {
 export function graphDetailHandlers(reads: GraphReads, state: GraphState) {
   const { routeLog, descendants } = state;
   return [
-    http.get("/api/tasks/:id/routes", ({ params }) =>
-      HttpResponse.json({ items: routeLog.get(String(params.id)) ?? [] }),
-    ),
+    http.get("/api/tasks/:id/routes", ({ params }) => {
+      const task = String(params.id);
+      const items = routeLog.get(task) ?? [];
+      const current = items[0];
+      if (task !== ID.replay || current?.route?.source !== "router") return HttpResponse.json({ items });
+      const { harness, provider, model } = RAN_WITH;
+      return HttpResponse.json({ items, selection: {
+        route_sequence: current.sequence, at_ms: current.at_ms, attempt_id: holdingExecution({ id: task })!.attempt_id,
+        selected: { harness, provider, model }, reason: "Fixture: the preferred harness had capacity.",
+        excluded: [
+          { harness: "opencode", provider: "ollama", model: "local-fixture", reason: "Fixture: all slots were busy." },
+          { harness: "antigravity", provider: "google", model: "cloud-fixture", reason: "Fixture: no valid credential was available." },
+        ],
+      } });
+    }),
     http.get(`${path}/tasks/:id/summary`, ({ params }) =>
       withTask(params, reads, state, (node) => {
         const kids = descendants(node.id);

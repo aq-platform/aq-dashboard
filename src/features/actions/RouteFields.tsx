@@ -3,10 +3,10 @@ import { compareLevelIds, levelLabel, useDocuments } from "../../api/roleSetting
 import { routeHarnessLabel, routeProviderLabel } from "../work/taskRouting";
 import styles from "./RecordActions.module.css";
 
-export type RouteChoice = { class: string; preferredHarnesses: string[]; preferredProviders: string[] };
-export const NO_ROUTE: RouteChoice = { class: "", preferredHarnesses: [], preferredProviders: [] };
+export type RouteChoice = { class: string; requiredHarnesses: string[]; requiredProviders: string[] };
+export const NO_ROUTE: RouteChoice = { class: "", requiredHarnesses: [], requiredProviders: [] };
 
-function PreferenceField({ label, choices, selected, format, onChange }: {
+function RequirementField({ label, choices, selected, format, onChange }: {
   label: string;
   choices: string[];
   selected: string[];
@@ -21,17 +21,17 @@ function PreferenceField({ label, choices, selected, format, onChange }: {
     <label>{label}
       <select value={first} aria-describedby={selected.length > 1 ? description : undefined}
         onChange={event => onChange(event.target.value ? [event.target.value] : [])}>
-        <option value="">No preference</option>
+        <option value="">No restriction</option>
         {values.map(value => <option key={value} value={value}>{format(value)}</option>)}
       </select>
     </label>
-    {selected.length > 1 && <p id={description} className={styles.meta}>Then {selected.slice(1).map(format).join(", ")}</p>}
+    {selected.length > 1 && <p id={description} className={styles.meta}>Or {selected.slice(1).map(format).join(" or ")}</p>}
   </div>;
 }
 
-export function RouteFields({ value, canPrefer, onChange }: {
+export function RouteFields({ value, canRestrict, onChange }: {
   value: RouteChoice;
-  canPrefer: boolean;
+  canRestrict: boolean;
   onChange(next: RouteChoice): void;
 }) {
   const levels = useDocuments("intelligence");
@@ -45,12 +45,12 @@ export function RouteFields({ value, canPrefer, onChange }: {
       <option value="">Choose a level</option>
       {classes.map(level => <option key={level.id} value={level.id}>{levelLabel(level.id)}</option>)}
     </select></label>
-    {chosen && canPrefer && <>
-      <PreferenceField label="Preferred harness" choices={chosen.candidates.flatMap(candidate => candidate.harnesses)}
-        selected={value.preferredHarnesses} format={routeHarnessLabel} onChange={preferredHarnesses => onChange({ ...value, preferredHarnesses })} />
-      <PreferenceField label="Preferred provider" choices={chosen.candidates.map(candidate => candidate.provider)}
-        selected={value.preferredProviders} format={routeProviderLabel} onChange={preferredProviders => onChange({ ...value, preferredProviders })} />
-      <p className={styles.meta}>AQ may use another eligible candidate when a preference can’t be met.</p>
+    {chosen && canRestrict && <>
+      <RequirementField label="Required harness" choices={chosen.candidates.flatMap(candidate => candidate.harnesses)}
+        selected={value.requiredHarnesses} format={routeHarnessLabel} onChange={requiredHarnesses => onChange({ ...value, requiredHarnesses })} />
+      <RequirementField label="Required provider" choices={chosen.candidates.map(candidate => candidate.provider)}
+        selected={value.requiredProviders} format={routeProviderLabel} onChange={requiredProviders => onChange({ ...value, requiredProviders })} />
+      <p className={styles.meta}>AQ waits if no candidate meets every requirement you set.</p>
     </>}
   </>;
 }

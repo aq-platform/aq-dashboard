@@ -17,7 +17,6 @@ afterAll(() => server.close());
 
 const useScenario = (name: string) => server.use(...handlersFor(name));
 
-const hiddenOut = (label: string) => !NAV_HIDDEN.has(label.toLowerCase() as never);
 // The Decisions badge lives on the Decisions link, so its tests wait until that link is back in the nav.
 const decisionsTest = test.skipIf(NAV_HIDDEN.has("decisions"));
 
@@ -45,7 +44,7 @@ test("rail lists destinations in the specified order with Supervisor below Overv
   const links = within(await rail()).getAllByRole("link");
   // The first span is the label; a pending badge may follow it.
   expect(links.map((l) => l.querySelector("span")?.textContent)).toEqual(
-    ["Overview", "Supervisor", "Agents", "Work", "Results", "Decisions", "Playbooks", "Knowledge", "Settings"].filter(hiddenOut),
+    ["Overview", "Supervisor", "Agents", "Work", "Results", "Playbooks", "Knowledge", "Settings"],
   );
 });
 
@@ -61,12 +60,12 @@ test("phone navigation offers Overview, Results, Supervisor, Agents and More", a
   renderApp("/overview");
   const phone = await screen.findByRole("navigation", { name: "Primary (compact)" });
   expect(within(phone).getAllByRole("link").map((l) => l.textContent)).toEqual(
-    ["Overview", "Results", "Supervisor", "Agents"].filter(hiddenOut),
+    ["Overview", "Results", "Supervisor", "Agents"],
   );
   await userEvent.click(within(phone).getByRole("button", { name: "More" }));
   const more = within(phone).getByRole("list", { name: "More destinations" });
   expect(within(more).getAllByRole("link").map((l) => l.querySelector("span")?.textContent)).toEqual(
-    ["Work", "Decisions", "Playbooks", "Knowledge", "Settings"].filter(hiddenOut),
+    ["Work", "Playbooks", "Knowledge", "Settings"],
   );
 });
 
@@ -428,4 +427,26 @@ test("SO-12: the usage popover closes on an outside click", async () => {
   expect(details.open).toBe(true);
   await userEvent.click(await screen.findByRole("heading", { level: 1, name: "Overview" }));
   expect(details.open).toBe(false);
+});
+
+import poolFixture from "../../contracts/pinned/provider-usage/multiple-pools.json";
+
+test("header discloses Antigravity pools through the existing usage request and restores keyboard focus", async () => {
+  server.use(http.get("/api/v1/provider-usage", () => HttpResponse.json({ ...poolFixture, api_version: usageFixture.api_version })));
+  renderApp("/overview");
+  const banner = await screen.findByRole("banner");
+  const summary = banner.querySelector("summary")!;
+  await waitFor(() => expect(summary).toHaveTextContent("2 quota pools"));
+  expect(summary).toHaveAccessibleName(/Provider usage \(account-wide\).*Claude.*Codex.*Google team.*2 quota pools/);
+  expect(within(banner).queryByRole("list", { name: "Google team quota pools" })).toBeNull();
+  await userEvent.click(summary);
+  const list = await within(banner).findByRole("list", { name: "Google team quota pools" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  expect(list).toHaveTextContent("Five-hour · 28% used · 72% remaining");
+  expect(list).toHaveTextContent("Weekly · 82% used · 18% remaining");
+  expect(banner).toHaveTextContent("42% used");
+  within(banner).getByRole("button", { name: "Close usage details" }).focus();
+  await userEvent.keyboard("{Escape}");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  expect(summary).toHaveFocus();
 });

@@ -97,26 +97,38 @@ function CapacityRead({ view, coverage }: Read<SwarmView>) {
     return <p className={styles.meta}>{incomplete ? "No online workers reported. Fleet data is incomplete." : "No workers online."}</p>;
   }
   const slots = fleetSlots(machines, incomplete);
-  const holds = [...new Set(machines.flatMap(machine => machine.holds))];
+  const blocked = machines.filter(machine => machine.slots.held > 0 && machine.holds.length > 0);
+  // A deliberate drain elsewhere must not obscure a worker that needs attention.
+  const first = blocked.sort((a, b) => (a.primaryHold?.priority ?? 3) - (b.primaryHold?.priority ?? 3))[0];
   return <>
     <SlotSummary slots={slots} />
     {paused ? <p className={styles.capacityHold}>Owner availability is off.</p>
-      : slots.open === 0 && slots.held > 0 && holds.length === 1
-        ? <p className={styles.capacityHold}>{holds[0]}</p>
+      : first && (first.primaryHold || slots.open === 0)
+        ? <p className={styles.capacityHold}>{first.name} · {first.primaryHold?.message ?? first.holds[0]}{blocked.length > 1 && ` · +${blocked.length - 1} more`}</p>
         : <p className={styles.meta}>Launches also depend on project, provider, and worker readiness.</p>}
     <FleetHeadroom machines={machines} />
     <MachineDetails machines={machines} />
   </>;
 }
 
-export function Infrastructure() {
-  const { bootstrap, queryContext } = useSession();
-  const [scope] = useScope();
+/**
+ * The Overview's one swarm read. Capacity and the running-tasks list share its query key,
+ * so both render from the same poll.
+ */
+export function useOverviewSwarm() {
+  const { bootstrap } = useSession();
   const capability = bootstrap.capability("swarm.read");
   const swarm = useRead<Swarm, SwarmView>({
     resource: "swarm", path: "/api/v1/swarm", adapt: adaptSwarm, pollMs: 4_000,
     enabled: capability.enabled, meta: PANEL_READ,
   });
+  return { capability, swarm };
+}
+
+export function Infrastructure() {
+  const { queryContext } = useSession();
+  const [scope] = useScope();
+  const { capability, swarm } = useOverviewSwarm();
 
   return <aside className={styles.secondary} aria-label="Infrastructure observations">
     <section className={`${styles.panel} ${styles.capacityPanel}`} aria-labelledby="overview-capacity-heading">

@@ -30,7 +30,9 @@ async function checkToolbarLayout(page: Page, { first, media, time, desktop }: T
     const header = await box(page.locator("main [data-page-header]"));
     await expect(page.getByText("See what changed. Give feedback where it matters.")).toHaveCount(0);
     expect(tabs.y).toBeGreaterThanOrEqual(header.y + header.height);
-    expect(tabs.y).toBeLessThan(header.y + header.height + 24);
+    const viewTabs = await box(page.getByRole("tablist", { name: "Results view" }));
+    expect(viewTabs.y).toBeLessThan(header.y + header.height + 24);
+    expect(tabs.y).toBeGreaterThanOrEqual(viewTabs.y + viewTabs.height);
     [scope, m, t].forEach(b => expect(Math.abs(b.y + b.height / 2 - (tabs.y + tabs.height / 2))).toBeLessThan(4));
     expect(tabs.x + tabs.width).toBeLessThanOrEqual(scope.x);
     expect(scope.x + scope.width).toBeLessThanOrEqual(m.x);
@@ -39,7 +41,8 @@ async function checkToolbarLayout(page: Page, { first, media, time, desktop }: T
     // Phone: tabs row, then picker and filters in a second row; at most two rows.
     expect(scope.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
     [m, t].forEach(b => expect(Math.abs(b.y - scope.y)).toBeLessThan(2));
-    expect((await box(first)).y).toBeLessThan(420);
+    const viewTabs = await box(page.getByRole("tablist", { name: "Results view" }));
+    expect((await box(first)).y - viewTabs.height).toBeLessThan(420);
   }
 }
 
@@ -48,7 +51,7 @@ for (const vp of VIEWPORTS) {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test("toolbar shows inline media and time filters and a compact header", async ({ page }) => {
-      await page.goto("/results");
+      await page.goto("/results?tab=attempts");
       const first = page.getByRole("article", { name: /^Result / }).first();
       await expect(first).toBeVisible();
       const media = page.getByRole("combobox", { name: /media/i });
@@ -68,7 +71,7 @@ for (const vp of VIEWPORTS) {
     test("Last 24 hours is the default time range on first load", async ({ page }) => {
       const before = Date.now();
       const request = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/v1/results");
-      await page.goto("/results");
+      await page.goto("/results?tab=attempts");
       const since = Number(new URL((await request).url()).searchParams.get("since_ms"));
       expect(Math.abs(since - (before - 864e5))).toBeLessThan(60_000);
       await expect(page.getByRole("combobox", { name: /time/i })).toHaveValue("24h");
@@ -93,7 +96,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("More filters holds task ID and the custom range", async ({ page }) => {
-      await page.goto("/results");
+      await page.goto("/results?tab=attempts");
       await expect(page.getByRole("article", { name: /^Result / }).first()).toBeVisible();
       await page.getByRole("combobox", { name: /time/i }).selectOption({ label: "Custom…" });
       const more = page.getByRole("button", { name: "More filters" });

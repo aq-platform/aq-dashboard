@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { ContractError, isRecord } from "./adapters/contract";
 import type { ErrorEnvelope } from "./wire/proposed";
 
@@ -105,7 +106,7 @@ function requestHeaders(method: Method, body: unknown): Headers {
 async function fetchApi(method: Method, path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   const headers = requestHeaders(method, body);
   try {
-    return await fetch(path, {
+    return await fetch(apiPath(path), {
       method,
       headers,
       credentials: "same-origin",

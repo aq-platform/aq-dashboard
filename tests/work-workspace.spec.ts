@@ -19,9 +19,10 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone"
       await page.goto(`/work?${scope}&view=list&state=draft`);
       const rows = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
       await expect(rows).toHaveCount(2);
-      // One line per task; the status is the bullet's accessible name (spec 0004 item 16).
+      // Readiness is visible and the status icon has an accessible name.
       await expect(rows.getByRole("img", { name: "Draft" })).toHaveCount(2);
-      for (const text of await rows.allTextContents()) expect(text).not.toMatch(/Draft|· r\d/);
+      await expect(rows.getByText("Draft", { exact: true })).toHaveCount(2);
+      for (const text of await rows.allTextContents()) expect(text).not.toMatch(/· r\d/);
       const draft = page.getByRole("group", { name: "Task state" }).getByRole("button", { name: "Draft" });
       await expect(draft).toHaveAttribute("aria-pressed", "true");
       await page.reload();

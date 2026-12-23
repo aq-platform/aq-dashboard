@@ -1,4 +1,4 @@
-import type { AgentView, MachineView, NodeView, SwarmView } from "../../../api/adapters/swarm";
+import { agentClassLabel, holdPriority, type AgentView, type HoldReasonView, type MachineView, type NodeView, type SwarmView } from "../../../api/adapters/swarm";
 
 /**
  * What a slot is doing.
@@ -46,7 +46,7 @@ function standing(m: MachineView, n: NodeView): NodeStanding {
   const state = machineStanding(m, n);
   if (state) return { standing: state, reason: null };
   if (n.service === "draining" || m.control?.desired === "draining") return { standing: "draining", reason: null };
-  if (n.holding[0]) return { standing: "holding", reason: n.holding[0].message };
+  if (n.holding[0]) return { standing: "holding", reason: holdSummary(n.holding) };
   return { standing: n.health === "unknown" ? "unknown" : null, reason: null };
 }
 
@@ -177,6 +177,26 @@ function numberedSlots(cells: (AgentView | undefined)[], standing: Standing | nu
 export function holdingNodes(m: MachineView): NodeView[] {
   return drawsSlots(m) ? m.nodes.filter(n => n.holding.length > 0) : [];
 }
+/** Work from current worker reports. The machine copy may be stale or already prefixed. */
+export function machineHolds(m: MachineView): HoldReasonView[] {
+  return holdingNodes(m).flatMap(n => n.holding.map(hold => ({
+    ...hold, message: m.nodes.length > 1 ? `${n.name}: ${hold.message}` : hold.message,
+  }))).sort((a, b) => holdPriority(a) - holdPriority(b));
+}
+
+function holdSummary(holds: HoldReasonView[]) {
+  const first = holds[0];
+  if (!first) return null;
+  return first.message + (holds.length > 1 ? ` · +${holds.length - 1} more` : "");
+}
+
+export function machineHold(m: MachineView) {
+  const holds = machineHolds(m);
+  const summary = holdSummary(holds);
+  if (!summary) return null;
+  return holds[0]?.code === "worker_draining" ? summary : `holding: ${summary}`;
+}
+
 /** The machine's state as the page shows it: "holding" only while one of its nodes holds in this response. */
 export function shownMachineState(m: MachineView): MachineView["state"] {
   return m.state === "holding" && holdingNodes(m).length === 0 ? "online" : m.state;
@@ -187,7 +207,7 @@ export type WorkerCounts = {
   slots: number; busy: number; starting: number; running: number; finishing: number; held: number;
   /** Worker nodes, and how many have at least one busy slot. */
   workers: number; workersBusy: number;
-  machines: { id: string; label: string; state: MachineView["state"]; live: boolean; slots: number; busy: number; workers: number; workersBusy: number }[];
+  machines: { id: string; label: string; state: MachineView["state"]; hold: string | null; live: boolean; slots: number; busy: number; workers: number; workersBusy: number }[];
   /** What runs right now by model, most first; `cls` is the level class of its agents when they all share one. */
   models: { model: string; count: number; cls: AgentView["intelligenceClass"] }[];
 };
@@ -225,7 +245,7 @@ export function workerCounts(view: SwarmView): WorkerCounts {
     for (const n of m.nodes) countNode(c, models, m, n);
     const own = machineSlots(m);
     c.slots += own.slots; c.busy += own.busy; c.workers += own.workers; c.workersBusy += own.workersBusy;
-    c.machines.push({ id: m.id, label: m.label, state: shownMachineState(m), live: drawsSlots(m), ...own });
+    c.machines.push({ id: m.id, label: m.label, state: shownMachineState(m), hold: machineHold(m), live: drawsSlots(m), ...own });
   }
   c.models = [...models.values()].sort((a, b) => b.count - a.count || a.model.localeCompare(b.model));
   return c;
@@ -237,7 +257,7 @@ export function busyOnWorkers(c: { busy: number; slots: number; workersBusy: num
 /** A machine's share of the count line: "Fixture desktop: 5 of 16 slots busy". */
 export function machineShare(m: WorkerCounts["machines"][number]): string {
   if (!m.live) return `${m.label}: ${m.state}`;
-  return `${m.label}: ${busyOf(m.busy, m.slots)}${m.state === "holding" ? " · holding" : ""}`;
+  return `${m.label}: ${busyOf(m.busy, m.slots)}${m.hold ? ` · ${m.hold}` : ""}`;
 }
 /** "7 of 20 slots busy on 3 workers". */
 export function workerHeadline(c: WorkerCounts): string {
@@ -282,4 +302,50 @@ export function taskLabel(a: AgentView): string {
 export function levelLabel(a: AgentView): string | null {
   if (a.manual?.spec.profile_name) return a.manual.spec.profile_name;
   return a.routingProfile?.displayName ?? a.ranWith?.level ?? (a.routingProfile === undefined ? a.intelligenceClass : null);
+}
+
+/** The tag on a row that has no slot of its node. */
+export const NO_SLOT = "No slot";
+
+/** What an agent card shows, sized to be read: the task, who runs it, on what, in which phase and since when. */
+export type AgentCard = {
+  title: string;
+  who: string;
+  what: string;
+  phase: "starting" | "running" | "finishing" | "stopped";
+  startedAt: string | null;
+  level: Level | null;
+};
+
+function manualTitle(agent: AgentView) {
+  if (!agent.manual) return;
+  const names: Partial<Record<typeof agent.manual.status, string>> = { running: "Ready", pending: "Pending", preparing: "Starting" };
+  const label = names[agent.manual.status] ?? agent.manual.status;
+  return `${label} · ${agent.project.label}`;
+}
+
+function cardLevel(agent: AgentView) {
+  return agent.routingProfile?.displayName ?? agent.manual?.spec.profile_name ?? agent.ranWith?.level
+    ?? (agent.routingProfile === undefined ? agent.intelligenceClass : null);
+}
+
+/** The facts on an agent card: title first, then role and level, then model and effort. */
+export function agentCard(a: AgentView): AgentCard {
+  const phase = agentState(a), lines = agentLines(a);
+  const manual = manualTitle(a);
+  const level = cardLevel(a);
+  return {
+    title: manual || taskLabel(a),
+    who: [a.ranWith?.role, level].filter(Boolean).join(" · ") || agentClassLabel(a),
+    what: lines.what,
+    phase,
+    startedAt: a.startedAt,
+    level: levelKey(a),
+  };
+}
+
+export function agentCardState(agent: AgentView, phase: AgentCard["phase"]): MachineView["state"] | null {
+  if (!agent.manual) return phase === "starting" || phase === "finishing" ? "booting" : null;
+  if (agent.manual.status === "running") return "online";
+  return ["stopped", "failed"].includes(agent.manual.status) ? "stopped" : "booting";
 }

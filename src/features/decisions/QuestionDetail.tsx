@@ -19,6 +19,7 @@ import styles from "./QuestionDetail.module.css";
 
 const EXPIRED_REASON = "This question expired before it was answered, so it can no longer be answered here.";
 const DELIVERY: Record<string, string> = {
+  supervisor_inbox: "Delivered to the supervisor’s inbox.",
   wait: "Delivered to the waiting agent.",
   task_mail: "The asking attempt had ended, so the answer was queued as task mail for its continuation.",
 };
@@ -55,16 +56,19 @@ export function QuestionPanel({ question: q, serverTime, updatedAt, children }: 
   const { expired, until, stateLabel } = questionStatus(q, now);
   return <section className={styles.panel} aria-labelledby={headingId} data-question="">
     <header className={styles.header}>
-      <p className={styles.kicker}><Icon icon={MessageCircleQuestion} size={18} />Agent question</p>
-      <h2 id={headingId} className={styles.title}>{task.title ?? `Task ${shortId(q.taskId)}`}</h2>
+      <p className={styles.kicker}><Icon icon={MessageCircleQuestion} size={18} />{q.supervisor ? "Supervisor" : "Agent question"}</p>
+      <h2 id={headingId} className={styles.title}>{task.title ?? (q.taskId ? `Task ${shortId(q.taskId)}` : "Supervisor question")}</h2>
       <p className={styles.meta}>{task.project ?? `Project ${shortId(q.projectId)}`}{until && ` · ${until}`}</p>
       <span className={stateLabel === "Awaiting your answer" ? styles.chipAttention : styles.chipNeutral} data-question-expired={expired || undefined}>{stateLabel}</span>
     </header>
     <h3 className={styles.section}>Question</h3>
     <blockquote className={styles.question} data-question-text="">{q.question}</blockquote>
     <RecordedAnswer question={q} />
-    <p className={styles.meta}><Link className={contextStyles.link} to={task.work}>Open the task in Work</Link>
-      {q.result && <> · <Link className={contextStyles.link} to={resultRevisionLink(q)}>Open the linked result revision</Link></>}</p>
+    {(q.taskId || q.result) && <p className={styles.meta}>
+      {q.taskId && <Link className={contextStyles.link} to={task.work}>Open the task in Work</Link>}
+      {q.taskId && q.result && " · "}
+      {q.result && <Link className={contextStyles.link} to={resultRevisionLink(q)}>Open the linked result revision</Link>}
+    </p>}
     {children}
   </section>;
 }
@@ -103,13 +107,13 @@ export function QuestionContext({ question: q, serverTime, updatedAt, className 
   return <Panel title="Question context" className={[contextStyles.context, className].filter(Boolean).join(" ")} data-question-context="">
     <dl className={contextStyles.facts}>
       <div><dt>Project</dt><dd>{task.project ? <span className={contextStyles.name}>{task.project}</span> : <ShortId id={q.projectId} label="project id" />}</dd></div>
-      <div><dt>Task</dt><dd><Link className={contextStyles.link} to={task.work} title={q.taskId}>{task.title ?? <code>{shortId(q.taskId)}</code>}</Link>{!task.title && <CopyValue value={q.taskId} label="task id" />}</dd></div>
+      {q.taskId && <div><dt>Task</dt><dd><Link className={contextStyles.link} to={task.work} title={q.taskId}>{task.title ?? <code>{shortId(q.taskId)}</code>}</Link>{!task.title && <CopyValue value={q.taskId} label="task id" />}</dd></div>}
       <div><dt>Asked</dt><dd>{now ? formatAge(now, iso(q.askedAt)) : "—"}</dd></div>
       <div><dt>{q.state === "pending" ? "Expires" : "Answered"}</dt><dd>{questionTime(now, q)}</dd></div>
       <div><dt>Decision</dt><dd><ShortId id={q.decisionId} label="decision id" /> · revision {q.revision}</dd></div>
     </dl>
     <h3 className={contextStyles.section}>What happens next</h3>
-    <p className={contextStyles.next}>If the agent is still waiting, your answer wakes it once. If its attempt has ended, the answer is queued as task mail for the continuation.</p>
+    <p className={contextStyles.next}>{q.supervisor ? "Your answer goes to the supervisor’s inbox." : "If the agent is still waiting, your answer wakes it once. If its attempt has ended, the answer is queued as task mail for the continuation."}</p>
   </Panel>;
 }
 

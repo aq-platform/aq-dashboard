@@ -4,7 +4,7 @@ import type { TerminalState } from '../../api/interactiveTerminalClient';
 import { InteractiveTerminal } from './InteractiveTerminal';
 
 const mocks = vi.hoisted(() => ({
-  lines: [] as string[],
+  allowControl: false, lines: [] as string[],
   onData: undefined as ((value: string) => void) | undefined,
   state: undefined as ((value: TerminalState) => void) | undefined,
   close: vi.fn(), sendInput: vi.fn(), sendEscape: vi.fn(), repaint: vi.fn(), resize: vi.fn(), dispose: vi.fn(),
@@ -28,8 +28,8 @@ vi.mock('@xterm/xterm', () => ({ Terminal: class {
   dispose() { mocks.dispose(); } scrollLines() {} focus() {}
 } }));
 // A running native terminal is opened through the native chooser (finite relay or live attempt stream).
-const { connection } = vi.hoisted(() => ({ connection: (options: { state: typeof mocks.state; write: typeof mocks.write }) => {
-  mocks.state = options.state; mocks.write = options.write;
+const { connection } = vi.hoisted(() => ({ connection: (options: { allowControl: boolean; state: typeof mocks.state; write: typeof mocks.write }) => {
+  mocks.allowControl = options.allowControl; mocks.state = options.state; mocks.write = options.write;
   return { close: mocks.close, sendInput: mocks.sendInput, sendEscape: mocks.sendEscape, repaint: mocks.repaint, release: vi.fn() };
 } }));
 vi.mock('../../api/nativeTerminalClient', () => ({
@@ -136,5 +136,20 @@ test('a caller that hosts the repaint control gets it instead of the footer butt
     expect(mocks.repaint).toHaveBeenCalledOnce();
     act(() => mocks.state?.({ message: 'Repainting terminal…', connected: true, controlling: false, canControl: true, paused: false, canRepaint: false }));
     expect(hosted.at(-1)).toBeNull();
+  } finally { unmount(); client.clear(); }
+});
+
+test('a finite keyboard grant takes priority over the default for older headless workers', async () => {
+  mocks.live = { id: 'attempt-1', finiteInput: true };
+  const client = new QueryClient();
+  const { unmount } = render(<QueryClientProvider client={client}>
+    <InteractiveTerminal terminalId="task-term" name="Agent" watchByDefault />
+  </QueryClientProvider>);
+  try {
+    await waitFor(() => expect(mocks.state).toBeDefined());
+    expect(mocks.manual).toEqual([]);
+    expect(mocks.allowControl).toBe(true);
+    act(() => mocks.state?.({ message: 'You have control', connected: true, controlling: true, canControl: true, paused: false }));
+    expect(screen.getByText(/Type to interact/)).toBeInTheDocument();
   } finally { unmount(); client.clear(); }
 });

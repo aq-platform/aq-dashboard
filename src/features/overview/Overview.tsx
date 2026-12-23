@@ -13,10 +13,13 @@ import { FACT_LABEL, subjectPath } from "../../app/subjects";
 import { type Read } from "../../app/useRead";
 import { RetainedNotice } from "../../components/QueryStatus/RetainedNotice";
 import styles from "./Overview.module.css";
+import { ActionButton } from "../../components/layout/Workspace";
+import { useClearAttention } from "./useClearAttention";
 import { useOverviewRead } from "./useOverviewRead";
 import { AttentionRow, dedupeAttention, shortRef } from "./AttentionRows";
 import { SelectedProjectControl } from "./SelectedProjectControl";
 import { RecordedTasks } from "./RecordedTasks";
+import { RunningTasks } from "./RunningTasks";
 import { Infrastructure } from "./Infrastructure";
 import { useSession } from "../../app/session";
 import { PageHeader } from "../../components/layout/PageHeader";
@@ -170,24 +173,36 @@ function Attention({ view, attention, total, serverTime, complete, search }: {
   complete: boolean;
   search: string;
 }) {
+  const { eligible, clear, busy, error } = useClearAttention(attention);
   const workers = view.sources.find((source) => source.source === "workers");
   const partialWorkers = attention.some((a) => a.kind === "worker_offline") && workers !== undefined && workers.coverage.state !== "complete";
   return (
     <section className={styles.panel} aria-labelledby="attention-heading">
       <div className={styles.panelHeading}>
         <h2 id="attention-heading">Needs your attention</h2>
-        <Link className={styles.viewAll} to={{ pathname: "/decisions", search }}>
-          View all{total.value !== null && <> <NeedsYouCount total={total} /></>}
-          <Icon icon={ArrowRight} size={16} />
-        </Link>
+        <div className={styles.rowActions}>
+          {eligible.length > 1 && <ActionButton disabled={busy} onClick={() => void clear(eligible)}>
+            {eligible.length === attention.length ? `Clear all (${eligible.length})` : `Clear ${eligible.length} reminders`}
+          </ActionButton>}
+          <Link className={styles.viewAll} to={{ pathname: "/decisions", search }}>
+            View all{total.value !== null && <> <NeedsYouCount total={total} /></>}
+            <Icon icon={ArrowRight} size={16} />
+          </Link>
+        </div>
       </div>
+      {eligible.length > 0 && <p className={styles.meta}>
+        Clearing hides reminders for you. Questions stay open in Decisions.
+      </p>}
+      {busy && <p role="status" className={styles.meta}>Clearing reminders…</p>}
+      {error && <p role="alert" className={styles.warning}>{error}</p>}
       {!complete && (
         <p className={styles.warning}>Attention may be incomplete.</p>
       )}
       {attention.length > 0 ? (
         <ul className={styles.attentionList}>
           {attention.map((a) => (
-            <AttentionRow key={a.id} item={a} serverTime={serverTime} search={search} />
+            <AttentionRow key={a.id} item={a} serverTime={serverTime} search={search}
+              clearing={busy} onClear={eligible.includes(a) ? () => void clear([a]) : undefined} />
           ))}
         </ul>
       ) : <EmptyAttention total={total} complete={complete} />}
@@ -261,7 +276,7 @@ function overviewGantt(scope: Scope, bootstrap: ReturnType<typeof useSession>["b
   if (!canShowGantt) return false;
   const runningProjects = query.data?.view.inMotion.filter(item => (item.running.value ?? 0) > 0).map(item => item.project.id);
   return <DependencyGantt compact project={scope.kind === "project" ? scope.project_id : undefined}
-    runningProjects={runningProjects} showOffline={!query.data} />;
+    runningProjects={runningProjects} showOffline={!query.data} focusRunning />;
 }
 
 function renderPendingOverview({ query, search, gantt }: OverviewDisplay) {
@@ -282,6 +297,7 @@ function renderPendingOverview({ query, search, gantt }: OverviewDisplay) {
           </section>
           <section className={styles.panel} aria-labelledby="motion-heading">
           <h2 id="motion-heading">Work in motion</h2>
+          <RunningTasks />
           {gantt || <p className={styles.meta}>Project movement unavailable</p>}
           <RecordedTasks />
           <section className={styles.outcomeSection} aria-labelledby="outcomes-heading"><h2 id="outcomes-heading">Recent outcomes</h2><p className={styles.meta}>Outcomes unavailable</p><Link className={styles.footerLink} to={{ pathname: "/results", search }}>Activity →</Link></section>
@@ -389,10 +405,11 @@ function renderOverviewData({ query, data, search, gantt, taskContributions, can
         <div className={styles.primary}>
           {/* Hidden when nothing is listed and the server reports nothing: no heading, panel or placeholder. */}
           {(attention.length > 0 || (needsYou.value ?? 0) > 0) && (
-            <Attention view={view} attention={attention} total={needsYou} serverTime={serverTime} complete={complete} search={search} />
+            <Attention key={search} view={view} attention={attention} total={needsYou} serverTime={serverTime} complete={complete} search={search} />
           )}
           <section className={styles.panel} aria-labelledby="motion-heading">
             <h2 id="motion-heading">Work in motion</h2>
+            <RunningTasks />
             {gantt || <ProjectActivitySummary rows={view.inMotion} serverTime={serverTime} complete={complete} canOpenWork={canOpenWork} />}
             {taskContributions && <details className={styles.observationDetails}>
               <summary>Recorded task details</summary>

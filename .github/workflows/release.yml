@@ -23,7 +23,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+      - name: Verify and build the scoped playbooks bundle
+        env:
+          VITE_SCOPED_PLAYBOOKS: "true"
+        run: |
+          pnpm test
+          pnpm build
       - name: Generate official manifest and deterministic archive
         env:
           RELEASE_TAG: ${{ github.ref_name }}

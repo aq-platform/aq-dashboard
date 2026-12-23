@@ -248,7 +248,7 @@ for (const size of SIZES) {
       await expect(tree.getByRole("button", { name: /^studio, local · .*holding: Capability report expired/ })).toHaveAttribute("data-state", "holding");
       await expect(tree.getByRole("button", { name: "Slot 1 holding", exact: true })).toHaveAttribute("data-kind", "free");
       await expect(tree.getByRole("button", { name: /^desktop, local/ })).not.toHaveAttribute("data-state", "holding");
-      await expect(page.getByRole("region", { name: "Swarm activity" }).getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveText(["desktop: 4 of 5 slots busy", "laptop: offline", "studio: 0 of 2 slots busy · holding", /^boat vm-a: booting$/]);
+      await expect(page.getByRole("region", { name: "Swarm activity" }).getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveText(["desktop: 4 of 5 slots busy", "laptop: offline", "studio: 0 of 2 slots busy · holding: Capability report expired", /^boat vm-a: booting$/]);
       await expect(page.getByRole("region", { name: "Swarm activity" }).getByRole("status")).toContainText("4 of 9 slots busy on 2 workers");
     });
 

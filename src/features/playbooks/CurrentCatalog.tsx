@@ -58,14 +58,14 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
   const compact = useMediaQuery("(max-width: 1199px)");
   const parameter = kind === "definitions" ? "definition" : "activation", selected = params.get(parameter), validSelection = selected === null || artifactDigest(selected);
   const [epoch, setEpoch] = useState(0);
-  const pages = useInfiniteQuery({ queryKey: scopedKey(queryContext, scope, "playbook-current-catalog", { kind, epoch }), initialPageParam: null as CatalogRequest | null, enabled: capability.enabled, retry: false, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  const pages = useInfiniteQuery({ queryKey: scopedKey(queryContext, scope, "playbook-current-catalog", { kind, epoch }), initialPageParam: null as CatalogRequest | null, enabled: capability.enabled, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: async ({ pageParam, signal }) => adaptCatalog(await playbookCatalogJson(kind, project, pageParam ?? {}, signal), kind, project, pageParam ?? {}),
     getNextPageParam: (last, all): CatalogRequest | undefined => all.length < 4 && last.next ? { after: last.next, stamp: last } : undefined });
   let rows: ReturnType<typeof mergeCatalogPages> = [], invalid: unknown = null;
   try { if (pages.data) rows = mergeCatalogPages(pages.data.pages); } catch (error) { invalid = error; }
   const stamp = pages.data?.pages[0], detailRequest = { exact: selected, stamp }, refused = useRef<ExactCatalogConflict | null>(null);
   const readable = capability.enabled && !!stamp && !pages.isError && !invalid;
-  const detail = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-current-catalog-detail", { kind, selected, epoch, ...catalogIdentity(stamp) }), enabled: readable && !!selected && validSelection, retry: false, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  const detail = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-current-catalog-detail", { kind, selected, epoch, ...catalogIdentity(stamp) }), enabled: readable && !!selected && validSelection, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: ({ signal }) => readExactCatalog({ kind, project, request: detailRequest }, signal, refused) });
   useLayoutEffect(() => {
     if (!capability.enabled) {
@@ -100,7 +100,7 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
     queryKey: scopedKey(queryContext, scope, "playbook-current-catalog", { bindingsForVersions: true, epoch,
       ...catalogIdentity(stamp) }),
     enabled: readable && [...groups.values()].some(group => group.length > 1),
-    queryFn: ({signal}) => boundArtifacts(project, stamp!, signal), retry: false, gcTime: 0,
+    queryFn: ({signal}) => boundArtifacts(project, stamp!, signal), gcTime: 0,
   });
   function primary(group: CatalogItem[]) {
     if (group.length === 1) return group[0];

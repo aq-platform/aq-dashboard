@@ -1,3 +1,4 @@
+import { providerLabel } from "../../api/providerLabels";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isHttpClientError } from "../../api/client";
@@ -106,9 +107,9 @@ export function LevelMaxAgents({ level }: { level: IntelligenceFields }) {
   return <div className={styles.limits}>{cells.map(cell => {
     const key = cellKey(cell.provider, level.id), saved = cell.effective_limit === null ? "" : String(cell.effective_limit), value = limits.drafts[key] ?? saved;
     return <label key={cell.provider} className={styles.limit}>
-      {cells.length > 1 && <span>{cell.provider}</span>}
+      {cells.length > 1 && <span>{providerLabel(cell.provider)}</span>}
       <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={10} placeholder="Unlimited" value={value} disabled={limits.locked} aria-invalid={!valid(value)}
-        aria-label={`Max agents for ${level.name} on ${cell.provider}`} onChange={event => limits.edit(cell.provider, level.id, event.target.value.trim())} />
+        aria-label={`Max agents for ${level.name} on ${providerLabel(cell.provider)}`} onChange={event => limits.edit(cell.provider, level.id, event.target.value.trim())} />
     </label>;
   })}</div>;
 }

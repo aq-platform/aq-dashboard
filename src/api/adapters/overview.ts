@@ -7,6 +7,7 @@ const KINDS = ['decision','question','blocked','failed','uncertain_operation','w
 /** Where an attention item comes from, for kinds whose title does not say. Internal work items open the affected item. */
 export const ATTENTION_SOURCE_LABEL: Partial<Record<AttentionView['kind'],string>> = {internal_work:'Internal work'};
 export type AttentionView = {
+ dismissible?:boolean;
  id:string;kind:typeof KINDS[number]|'unsupported';title:string;project:{id:string;label:string}|null;reason:string;impact:string;since:string|null;subject:EntityRef;
  action:{kind:string;allowed:boolean;explanation:string|null;subject:EntityRef}|null;
 };
@@ -74,7 +75,7 @@ function attention(item: Overview['attention'][number]): AttentionView {
   action = { kind: text(raw.kind), subject: reference(raw.subject), allowed: kind !== 'unsupported' && offered,
    explanation: typeof raw.explanation === 'string' ? raw.explanation : null };
  }
- return { id: text(item.id), kind, title: text(item.title), project: item.project == null ? null : project(item.project),
+ return { id: text(item.id), dismissible: item.dismissible === true, kind, title: text(item.title), project: item.project == null ? null : project(item.project),
   reason: text(item.reason), impact: text(item.impact), since: timestamp(item.since), subject: reference(item.subject), action };
 }
 

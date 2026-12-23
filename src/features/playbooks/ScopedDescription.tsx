@@ -6,13 +6,13 @@ import { ActionButton, Toolbar } from "../../components/layout/Workspace";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { useUnsavedWarning } from "../settings/unsavedSettingsWarning";
 import { PlaybookDescription } from "./PlaybookDescription";
-import { scopedPlaybooksBase as base, type ScopedPlaybook } from "./scopedContracts";
+import { scopedPlaybooksBase as base, type ScopedPlaybook, type ScopedStep } from "./scopedContracts";
 import { useRefreshPlaybooks } from "./scopedReads";
 import { useScopedRead } from "./scopedData";
 import styles from "./ScopedLibrary.module.css";
 
 type Description = { markdown: string; revision: number };
-export function ScopedDescription({ playbook, parentLink }: { playbook: ScopedPlaybook; parentLink?: string }) {
+export function ScopedDescription({ playbook, parentLink, source }: { playbook: ScopedPlaybook; parentLink?: string; source: ScopedStep["source"] }) {
   const id = playbook.parent_id ?? playbook.id;
   const path = `/${encodeURIComponent(id)}/description`;
   const query = useScopedRead<Description>(path);
@@ -61,7 +61,7 @@ export function ScopedDescription({ playbook, parentLink }: { playbook: ScopedPl
     {!current || query.isError ? <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="description" onRetry={() => void query.refetch()} /> : <>
       {edit ? <><label htmlFor="playbook-markdown">Description Markdown</label><textarea id="playbook-markdown" value={edit.markdown} disabled={pending} onChange={event => setEdit({ ...edit, markdown: event.target.value })} />
         <Toolbar><ActionButton disabled={pending || conflict || !dirty} onClick={() => void save()}>Save</ActionButton><ActionButton disabled={pending} onClick={() => { setEdit(null); setConflict(false); setError(null); }}>Cancel edit</ActionButton></Toolbar></> : <>
-        <PlaybookDescription markdown={current.markdown} />
+        <PlaybookDescription markdown={current.markdown} source={source} />
         {!parentLink && <ActionButton disabled={pending || askCompile} onClick={() => setEdit({ ...current })}>Edit</ActionButton>}
       </>}
       {askCompile && <section aria-label="Compile saved changes"><p>Compile your changes to this playbook?</p><Toolbar><ActionButton disabled={pending} onClick={() => void compile()}>Compile</ActionButton><ActionButton disabled={pending} onClick={() => setAskCompile(false)}>Not now</ActionButton></Toolbar></section>}

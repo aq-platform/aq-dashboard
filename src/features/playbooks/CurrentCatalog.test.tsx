@@ -1,3 +1,4 @@
+import { readRetry } from "../../api/retry";
 import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,10 +9,12 @@ import { handlersFor } from "../../mocks/handlers";
 import { activationCatalog, catalogActivation, catalogDefinition, definitionCatalog } from "../../test/playbookCatalog";
 import { loadedDefinitions } from "../../test/loadedDefinitions";
 import { renderApp } from "../../test/renderApp";
+// Activation and rollback use the legacy library. ScopedLibrary has its own contract suite.
+vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: false }));
 const server = setupServer(...handlersFor("default"));
 beforeAll(() => server.listen({ onUnhandledFrame: "error" })); afterEach(() => { server.resetHandlers(); vi.restoreAllMocks(); }); afterAll(() => server.close());
-function capability(enabled = true) { server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [...bootstrap.data.capabilities.filter(cap => !["playbooks.inspect", "playbooks.catalog.read", "playbooks.loaded-definitions.read"].includes(cap.name)), { name: "playbooks.inspect", version: "1", enabled: true }, { name: "playbooks.catalog.read", version: "1", enabled, reason: "Current namespace catalog is unavailable" }, { name: "playbooks.loaded-definitions.read", version: "1", enabled: true }] } }))); }
-function definitions() { capability(); server.use(http.get("/api/playbooks/inspection/catalog/definitions", () => HttpResponse.json(definitionCatalog()))); }
+function capability(enabled = true, graph = false) { server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: [...bootstrap.data.capabilities.filter(cap => !["playbooks.definition-graph.read", "playbooks.inspect", "playbooks.catalog.read", "playbooks.loaded-definitions.read"].includes(cap.name)), { name: "playbooks.definition-graph.read", version: "1", enabled: graph }, { name: "playbooks.inspect", version: "1", enabled: true }, { name: "playbooks.catalog.read", version: "1", enabled, reason: "Current namespace catalog is unavailable" }, { name: "playbooks.loaded-definitions.read", version: "1", enabled: true }] } }))); }
+function definitions(graph = false) { capability(true, graph); server.use(http.get("/api/playbooks/inspection/catalog/definitions", () => HttpResponse.json(definitionCatalog()))); }
 test("direct current Definitions reads neither runs, admissions nor historical startup metadata", async () => {
   definitions(); let unrelated = 0;
   server.use(http.get("/api/playbooks/inspection/runs", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/admissions", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/loaded-definitions", () => { unrelated++; return HttpResponse.json({}); }));
@@ -21,6 +24,20 @@ test("direct current Definitions reads neither runs, admissions nor historical s
   await screen.findByRole("navigation", { name: "Primary" });
   await screen.findByRole("heading", { level: 1, name: "Playbooks" });
   await screen.findByRole("list", { name: "Current playbook definitions" }); expect(unrelated).toBe(0); expect(screen.queryByText(/Runtime startup configuration/)).toBeNull();
+});
+test.each(["all", "project"])("workflow reads use the selected %s scope, never an implicit namespace filter", async scope => {
+  definitions(true);
+  const { namespace, items } = definitionCatalog();
+  const filters: (string | null)[] = [];
+  server.use(http.get("/api/playbooks/inspection/definitions/:artifact/graph", ({ request }) => {
+    filters.push(new URL(request.url).searchParams.get("project_id"));
+    return HttpResponse.json({ api_version: "playbooks-definition-graph-1", namespace, artifact: items[0]!.key, graph: null });
+  }));
+  renderApp(scope === "project" ? `/playbooks?scope=project:${namespace.project_id}` : "/playbooks");
+  const list = await screen.findByRole("list", { name: "Current playbook definitions" });
+  await userEvent.click(within(list).getByRole("button", { name: /^Contract fixture/ }));
+  await waitFor(() => expect(filters.length).toBeGreaterThan(0));
+  expect(new Set(filters)).toEqual(new Set([scope === "project" ? namespace.project_id : null]));
 });
 test("selection makes an exact stamped read, shows immutable pins, and restores roster focus", async () => {
   capability(); const requests: URLSearchParams[] = [];
@@ -223,4 +240,18 @@ test("one playbook groups retained digests under the version chosen by its bindi
   await userEvent.click(within(roster).getByRole("button",{name:/Retained version/}));
   expect(router.state.location.search).toContain(encodeURIComponent(old.key));
   expect(await screen.findByText("Previous policy")).toBeVisible();
+});
+
+test("a busy catalog recovers on the same scoped request without refreshing", async () => {
+  capability();
+  const reads: string[] = [];
+  server.use(http.get("/api/playbooks/inspection/catalog/definitions", ({ request }) => {
+    reads.push(request.url);
+    return reads.length <= 2 ? HttpResponse.json({}, { status: 503 }) : HttpResponse.json(definitionCatalog());
+  }));
+  const { queryClient } = renderApp("/playbooks?view=definitions");
+  queryClient.setDefaultOptions({ queries: { ...readRetry, retryDelay: 0 } });
+  await screen.findByRole("list", { name: "Current playbook definitions" });
+  expect(reads).toHaveLength(3);
+  expect(new Set(reads).size).toBe(1);
 });

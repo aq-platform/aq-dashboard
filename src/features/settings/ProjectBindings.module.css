@@ -39,3 +39,11 @@
 .fields input,.fields textarea { box-sizing:border-box;inline-size:100%;padding:var(--space-2);background:var(--color-raised);color:var(--color-text);border:1px solid var(--color-border);border-radius:var(--radius-control);font:inherit; }
 .dialog ul { margin:var(--space-2) 0;padding-inline-start:var(--space-5); }
 @media (max-width: 600px) { .dialog { padding:var(--space-4);inline-size:calc(100vw - 16px);max-block-size:calc(100dvh - 16px); } }
+
+.fields label { display:grid; min-inline-size:0; gap:var(--space-1); }
+.fields select { box-sizing:border-box; inline-size:100%; min-inline-size:0; padding:var(--space-2); background:var(--color-raised); color:var(--color-text); border:1px solid var(--color-border); border-radius:var(--radius-control); font:inherit; }
+.fields input { min-inline-size:0; }
+.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
+.cancel { margin-block-start:var(--space-2); inline-size:100%; }
+.dialog [role="alert"] { color:var(--color-error); }
+@media (max-width:480px) { .pair { grid-template-columns:minmax(0,1fr); gap:var(--space-2); } }

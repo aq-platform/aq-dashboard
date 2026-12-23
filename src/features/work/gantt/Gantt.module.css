@@ -6,6 +6,7 @@
 .chart[data-compact] { --gantt-axis-width: clamp(150px, 19vw, 224px); }
 .toolbar, .controls, .legend { display: flex; align-items: center; }
 .toolbar { margin-block-end: var(--space-2); justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.toolbarEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-3); margin-inline-start: auto; min-inline-size: 0; }
 .controls { gap: 3px; }
 .controls button { min-inline-size: var(--control-height); padding-inline: var(--space-2); }
 .legend { gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--font-size-xs); }
@@ -72,7 +73,7 @@
   background: color-mix(in srgb, var(--color-raised) 48%, var(--color-canvas));
   border-block-end: 1px solid var(--gantt-guide);
 }
-.group > span {
+.group > span, .groupToggle {
   display: block;
   align-content: center;
   position: sticky;
@@ -90,7 +91,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.group > span { flex: none; }
+.group > span, .groupToggle { flex: none; }
 /* Says why a project row has no tracks; sits in the plot beside the sticky project name. */
 .group > .groupNote {
   inset-inline-start: var(--gantt-axis-width);
@@ -132,6 +133,8 @@
   color: color-mix(in srgb, var(--color-text-secondary) 75%, var(--color-canvas));
 }
 .edges > path { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; transition: d 180ms ease-out; }
+.crossIcon { color: var(--color-accent); vertical-align: middle; flex: none; }
+.edges > path[data-cross] { stroke-dasharray: 5 3; }
 .edges marker path { fill: currentColor; }
 .edges > path[data-highlight], .edges marker .activeArrow { color: var(--color-accent); }
 .edges > path[data-highlight] { stroke-width: 1.9; }
@@ -176,6 +179,8 @@
   font-size: var(--font-size-meta);
 }
 .task[data-root] .taskTitle { font-weight: 650; }
+.task[data-search-match=true] .taskLabel { box-shadow: inset 3px 0 var(--color-accent); }
+.task[data-search-match=true] .taskTitle { color: var(--color-accent); font-weight: 650; }
 .taskStatus { color: var(--color-status-running); font-size: var(--font-size-xs); }
 .barHitArea {
   position: absolute;
@@ -196,10 +201,13 @@
 .task[data-root] .bar { block-size: 14px; }
 .task[data-status=running] .bar { background: var(--color-status-running); }
 .task[data-status=waiting] .bar { background: var(--color-status-waiting); }
+.task[data-status=merge_queued] .bar { background: var(--color-status-merge-queued); }
+.task[data-status=merge_queued] .taskStatus { color: var(--color-status-merge-queued); }
 .task[data-status=held] .bar { background: var(--color-attention); }
 .task[data-status=canceled] .bar { background: var(--color-status-canceled); }
 .task[data-status=draft] .bar { background: color-mix(in srgb, var(--color-status-draft) 63%, var(--color-panel)); }
 .task[data-unestimated] .bar { border: 1px dashed var(--color-text-secondary); background: transparent; }
+.task[data-status=merge_queued][data-unestimated] .bar { border-color: var(--color-status-merge-queued); }
 .task:hover .taskLabel, .task[data-connected] .taskLabel, .task[aria-current] .taskLabel { background: var(--color-raised); }
 .task:hover .bar, .task[aria-current] .bar { box-shadow: 0 0 0 2px var(--color-canvas), 0 0 0 3px var(--color-accent); }
 .task:focus-visible { outline: none; }
@@ -216,11 +224,33 @@
   .taskLabel { gap: var(--space-1); padding-inline: var(--space-2); }
   .task:not([data-root]) .taskLabel { padding-inline-start: var(--space-4); }
   .taskStatus { display: block; position: absolute; top: calc(50% + 5px); inset-inline-start: 26px; font-size: var(--font-size-xs); }
-  .task[data-status=running] .taskTitle { translate: 0 -6px; }
+  .task:is([data-status=running], [data-status=merge_queued], [data-status=awaiting_checks]) .taskTitle { translate: 0 -6px; }
+}
+@media (max-width: 359px) {
+  .task[data-status=merge_queued] .taskStatus { inset-inline-start: var(--space-2); }
 }
 @media (pointer: coarse) {
   .controls button { min-block-size: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .barHitArea, .edges > path { transition: none; }
+}
+
+.task[data-status=ready] .bar { background:var(--color-status-ready); border-inline-start:3px solid var(--color-text); }
+.task[data-status=completed] .bar { background:color-mix(in srgb, var(--color-success) 55%, var(--color-panel)); }
+
+.groupToggle { display: flex; align-items: center; gap: var(--space-1); border-block: 0; border-inline-start: 0; text-align: start; cursor: pointer; }
+.groupToggle span { overflow: hidden; text-overflow: ellipsis; }
+.groupToggle svg { flex: none; }
+.groupToggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+/* Overview: the toggle that brings held, waiting and queued tasks back into the tracks. */
+.heldToggle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.heldToggle .message { margin: 0; }
+.toolbarEnd .heldToggle .message { font-size: var(--font-size-xs); }
+
+.task[data-status=awaiting_checks] .bar { background: var(--color-status-awaiting-checks); }
+.task[data-status=awaiting_checks] .taskStatus { color: var(--color-status-awaiting-checks); }
+.task[data-status=awaiting_checks][data-unestimated] .bar { background: transparent; border-color: var(--color-status-awaiting-checks); }
+@media (max-width: 359px) {
+  .task[data-status=awaiting_checks] .taskStatus { inset-inline-start: var(--space-2); }
 }

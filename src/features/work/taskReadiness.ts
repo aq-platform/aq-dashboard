@@ -39,7 +39,7 @@ export type StartupOverLimit = { bytes: number; limit: number; execution_profile
  * level hold (`level_missing`) the `level`; those have no attempt. Nor has a refused offer: `startup_over_limit` carries
  * its two numbers (`startup`), `platform_text_missing` the `environment`.
  */
-export type HoldReason = { code: string; message: string; attempt_id?: string; status?: string; result_id?: string; hold_reason?: string; role?: string; level?: string; startup?: StartupOverLimit; environment?: string;
+export type HoldReason = { code: string; message: string; attempt_id?: string; status?: string; result_id?: string; hold_reason?: string; ends_on?: string; role?: string; level?: string; startup?: StartupOverLimit; environment?: string;
   blocker_owner?: string; next_check_at_ms?: number | null; recorded_at_ms?: number };
 const bytes = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 /** The numbers of a `startup_over_limit` reason; a reason without them all still shows its message. */
@@ -53,6 +53,7 @@ function startupOverLimit(r: Record<string, unknown>): StartupOverLimit | undefi
 export type TaskBlocker = { edge_id: string; id: string; title: string | null; task_state: string | null; satisfied: boolean | null };
 /** `reported` is the server's readiness value as sent: for `unrecognized`, the value to show. */
 export type TaskWork = { state: WorkReadiness; reported: string; role?: TaskRole; reasons: HoldReason[]; execution: TaskExecution | null; blockers: TaskBlocker[]; complete: boolean; parent: GraphParent | null; routing?: TaskRouting;
+  version?: string;
   holdObservation?: AdaptedHoldObservation;
   recovery?: TaskRecovery;
   /** AQ's default policy completed the task and found no file change (`completed_without_changes`, owner ruling 4b). */
@@ -77,6 +78,9 @@ function reasonAttempt(raw: Record<string, unknown>, reason: HoldReason) {
     }
   } else if (raw.attempt_id === undefined) {
     check(raw.status === undefined);
+  } else if (raw.attempt_id === null) {
+    // A task_held pause recorded before the task's first attempt names no attempt.
+    check(raw.status === undefined || text(raw.status, 64));
   } else {
     check(validGraphId(raw.attempt_id));
     check(text(raw.status, 64));
@@ -85,7 +89,7 @@ function reasonAttempt(raw: Record<string, unknown>, reason: HoldReason) {
   }
 }
 
-const REASON_TEXT_LIMITS = { hold_reason: 96, role: 128, level: 128 } as const;
+const REASON_TEXT_LIMITS = { hold_reason: 96, role: 128, level: 128, ends_on: 1024 } as const;
 
 function reasonDetails(raw: Record<string, unknown>, reason: HoldReason) {
   for (const key of Object.keys(REASON_TEXT_LIMITS) as (keyof typeof REASON_TEXT_LIMITS)[]) {
@@ -150,6 +154,7 @@ export function adaptTaskWork(raw: unknown, project: string, id: string) {
     const observation = adaptHoldObservation(value.hold_observation);
     if (observation) work.holdObservation = observation;
     if (route) work.routing = route;
+    if (typeof value.version === "string") work.version = value.version;
     if (role) work.role = role;
     if (value.completed_without_changes && work.state === "completed") work.noChanges = true;
     return work;

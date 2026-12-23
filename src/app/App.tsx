@@ -8,7 +8,7 @@ import { SessionProvider } from "./session";
 type Router = ReturnType<typeof createBrowserRouter>;
 
 export function App(props: { router?: Router; queryClient?: QueryClient }) {
-  const [router] = useState(() => props.router ?? createBrowserRouter(appRoutes));
+  const [router] = useState(() => props.router ?? createBrowserRouter(appRoutes, { basename: import.meta.env.BASE_URL }));
   const [queryClient] = useState(
     () =>
       props.queryClient ??

@@ -34,7 +34,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("/results shows fixture cards and opens the discussion", async ({ page }) => {
-      await page.goto("/results");
+      await page.goto("/results?tab=attempts");
       const feed = page.getByRole("list", { name: "Results feed" });
       await expect(feed.getByRole("article", { name: /^Result / })).toHaveCount(3);
       await expect(feed.getByRole("heading", { level: 2 }).first()).toHaveText("Task Completed");

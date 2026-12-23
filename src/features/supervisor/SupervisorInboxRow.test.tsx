@@ -45,6 +45,7 @@ test('Enter and Space toggle focused rows independently and leave focus on the s
   const [first, second] = screen.getAllByRole('button');
   await user.keyboard('{Enter}');
   expect(first).toHaveAttribute('aria-expanded', 'true');
+  await user.tab(); // message metadata disclosure
   await user.tab();
   expect(second).toHaveFocus();
   await user.keyboard(' ');
@@ -72,10 +73,10 @@ test('missing data remains unavailable, including read state and malformed times
   expect(screen.getByLabelText('Read state unknown')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button'));
   expect(screen.getByRole('region')).toHaveTextContent('Message body unavailable.');
-  expect(within(screen.getByRole('region')).getAllByText('Unavailable')).toHaveLength(4);
+  expect(within(screen.getByRole('region')).getAllByText('Unavailable')).toHaveLength(13);
 });
 
-test('truncated bodies disclose missing retrieval API; a supplied full body renders on expand', () => {
+test('truncated bodies disclose unavailable continuation; a supplied full body renders on expand', () => {
   const { rerender } = render(<ul><SupervisorInboxRow item={{ body: 'Short preview', body_truncated: true }} /></ul>);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button'));

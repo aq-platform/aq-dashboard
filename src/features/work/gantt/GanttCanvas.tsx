@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { TaskStatusLegend } from "../TaskStatusLegend";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link, type To } from "react-router";
-import { ArrowRight, Minus, Plus, RotateCcw } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Link2, Minus, Plus, RotateCcw } from "lucide-react";
 import { ActionButton } from "../../../components/layout/Workspace";
 import { useMediaQuery } from "../../../components/useMediaQuery";
 import { TASK_STATUS_LABEL } from "../labels";
@@ -28,12 +29,22 @@ function highlightedEdges(layout: GanttLayout, highlighted?: string) {
   return { connected, emphasizedEdges };
 }
 
+type Connections = { prerequisites: string[]; dependents: string[]; cross: boolean };
+
 function connectionTitles(layout: GanttLayout) {
-  const connections = new Map<string, { prerequisites: string[]; dependents: string[] }>();
-  for (const task of layout.tasks) connections.set(task.key, { prerequisites: [], dependents: [] });
+  const labels = new Map(layout.groups.map(group => [group.id, group.title]));
+  const connections = new Map<string, Connections>();
+  for (const task of layout.tasks) connections.set(task.key, {
+    prerequisites: [...task.external.incoming], dependents: [...task.external.outgoing],
+    cross: !!task.external.incoming.length || !!task.external.outgoing.length,
+  });
   for (const edge of layout.edges) {
-    connections.get(edge.target.key)!.prerequisites.push(edge.source.title);
-    connections.get(edge.source.key)!.dependents.push(edge.target.title);
+    const cross = edge.source.project !== edge.target.project;
+    const name = (task: PositionedTask) => cross ? `${labels.get(task.project) ?? task.project} · ${task.title}` : task.title;
+    const from = connections.get(edge.source.key)!, to = connections.get(edge.target.key)!;
+    to.prerequisites.push(name(edge.source));
+    from.dependents.push(name(edge.target));
+    if (cross) to.cross = from.cross = true;
   }
   return connections;
 }
@@ -61,12 +72,62 @@ function chartKeys(viewport: HTMLElement, zoom: number, zoomTo: (zoom: number) =
   };
 }
 
+/**
+ * One task row. Rows are memoized, so hovering, focusing or scrolling the chart re-renders only the
+ * rows whose highlight or selection changed, not every loaded task.
+ */
+const TaskRow = memo(function TaskRow({ task, connection, uid, zoom, linkTo, current, connected, onActive }: {
+  task: PositionedTask; connection: Connections; uid: string; zoom: number; linkTo: (task: PositionedTask) => To; current: boolean; connected: boolean;
+  onActive: (key: string | undefined) => void;
+}) {
+  const label = TASK_STATUS_LABEL[task.status];
+  const { prerequisites, dependents, cross } = connection;
+  const description = [
+    prerequisites.length && `Waits for ${prerequisites.join(", ")}.`,
+    dependents.length && `Blocks ${dependents.join(", ")}.`,
+  ].filter(Boolean).join(" ");
+  const incoming = prerequisites.length, outgoing = dependents.length;
+  const descriptionId = incoming || outgoing ? `${uid}-connections-${task.key}` : undefined;
+  const details = [
+    task.storyPoints === null ? "Unestimated" : `${task.storyPoints} story ${task.storyPoints === 1 ? "point" : "points"}`,
+    task.searchMatch === false && "Related task",
+    incoming && `${incoming} ${incoming === 1 ? "prerequisite" : "prerequisites"}`,
+    outgoing && `${outgoing} ${outgoing === 1 ? "dependent" : "dependents"}`,
+  ].filter(Boolean).map(text => ` · ${text}`).join("");
+  return <Link aria-describedby={descriptionId} to={linkTo(task)} preventScrollReset draggable={false} className={styles.task} aria-current={current ? "page" : undefined}
+    title={`${task.title} · ${label}${details}${cross ? ` · ${description}` : ""}`} data-status={task.status} data-root={task.start === 0 || undefined} data-unestimated={task.storyPoints === null || undefined}
+    data-connected={connected || undefined} data-task-id={task.id} data-search-match={task.searchMatch}
+    onMouseEnter={() => onActive(task.key)} onMouseLeave={() => onActive(undefined)} onFocus={() => onActive(task.key)} onBlur={() => onActive(undefined)}>
+    <span className={styles.taskLabel} data-gantt-label>
+      <StatusIcon status={task.status} decorative size={14} />
+      <span className={styles.taskTitle}>{task.title}</span>
+      {cross && <Link2 size={14} aria-hidden className={styles.crossIcon} />}
+      <span className={task.status === "running" || task.status === "merge_queued" || task.status === "awaiting_checks" ? styles.taskStatus : "visually-hidden"}> {label}</span>
+      {details && <span className="visually-hidden">{details}</span>}
+    </span>
+    <span className={styles.barHitArea} data-gantt-bar aria-hidden style={{ marginInlineStart: barStart(task, zoom), width: barWidth(task, zoom) }}>
+      <span className={styles.bar} />
+    </span>
+    {descriptionId && <span hidden id={descriptionId}>{description}</span>}
+  </Link>;
+});
+
+const DependencyPath = memo(function DependencyPath({ id, d, cross, emphasized, uid }: {
+  id: string; d?: string; cross: boolean; emphasized: boolean; uid: string;
+}) {
+  return <path data-gantt-dependency={id} data-cross={cross || undefined} d={d} data-highlight={emphasized || undefined}
+    markerEnd={`url(#${uid}-arrow${emphasized ? "-active" : ""})`} />;
+});
+
 export type MoreTasks = { load: (project: string) => void; loading: (project: string) => boolean };
 
-export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer }: {
+export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreTasks, footer, toggleProject, actions }: {
   layout: GanttLayout; compact: boolean; fullView?: ReactNode; selected?: string; linkTo: (task: PositionedTask) => To;
+  /** Extra controls shown in the toolbar row beside zoom and return-to-start, e.g. the Overview's other-work toggle. */
+  actions?: ReactNode;
   /** Continues a partial project's task list from the row at the end of its tracks. */
   moreTasks?: MoreTasks;
+  toggleProject?: (project: string) => void;
   /** Rendered after the last track inside the scrolling viewport, e.g. a load-more sentinel. */
   footer?: ReactNode;
 }) {
@@ -90,12 +151,12 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
   const lastTick = Math.min(layout.totalPoints, Math.ceil((visible.left + visible.width) / (unit * interval)) * interval);
   const ticks = Array.from({ length: Math.max(0, Math.floor((lastTick - firstTick) / interval) + 1) }, (_, i) => firstTick + i * interval);
   const height = layout.rowCount * rowHeight;
-  const rows = [...layout.groups, ...layout.tasks, ...layout.more].sort((a, b) => a.row - b.row);
+  const rows = useMemo(() => [...layout.groups, ...layout.tasks, ...layout.more].sort((a, b) => a.row - b.row), [layout]);
   const paths = useMemo(() => dependencyPaths(layout.edges, rowHeight, zoom), [layout.edges, rowHeight, zoom]);
-  const selection = layout.tasks.find(task => task.id === selected);
+  const selection = layout.tasks.find(task => task.key === selected || task.id === selected);
   const highlighted = active ?? selection?.key;
   const { connected, emphasizedEdges } = highlightedEdges(layout, highlighted);
-  const connections = connectionTitles(layout);
+  const connections = useMemo(() => connectionTitles(layout), [layout]);
 
   function measureViewport() {
     const el = viewport.current;
@@ -222,13 +283,17 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
   }
 
   return <div className={styles.chart} data-compact={compact || undefined}>
+    <TaskStatusLegend />
     <div className={styles.toolbar}>
       <div className={styles.legend}>{fullView ?? <><ArrowRight size={14} aria-hidden /> <span>Prerequisite → dependent</span></>}</div>
-      <div className={styles.controls} role="group" aria-label="Gantt controls">
-        <ActionButton aria-label="Zoom out" onClick={() => zoomTo(zoom - ZOOM_STEP)} disabled={zoom <= MIN_ZOOM}><Minus size={16} aria-hidden /></ActionButton>
-        <ActionButton aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset zoom`} title="Reset zoom" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</ActionButton>
-        <ActionButton aria-label="Zoom in" onClick={() => zoomTo(zoom + ZOOM_STEP)} disabled={zoom >= MAX_ZOOM}><Plus size={16} aria-hidden /></ActionButton>
-        <ActionButton onClick={goToStart} aria-label="Return to start" title="Return to start"><RotateCcw size={15} aria-hidden /></ActionButton>
+      <div className={styles.toolbarEnd}>
+        {actions}
+        <div className={styles.controls} role="group" aria-label="Gantt controls">
+          <ActionButton aria-label="Zoom out" onClick={() => zoomTo(zoom - ZOOM_STEP)} disabled={zoom <= MIN_ZOOM}><Minus size={16} aria-hidden /></ActionButton>
+          <ActionButton aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset zoom`} title="Reset zoom" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</ActionButton>
+          <ActionButton aria-label="Zoom in" onClick={() => zoomTo(zoom + ZOOM_STEP)} disabled={zoom >= MAX_ZOOM}><Plus size={16} aria-hidden /></ActionButton>
+          <ActionButton onClick={goToStart} aria-label="Return to start" title="Return to start"><RotateCcw size={15} aria-hidden /></ActionButton>
+        </div>
       </div>
     </div>
     <div className={styles.viewport} ref={viewport} style={{
@@ -255,15 +320,17 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
             <marker id={`${uid}-arrow`} viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" /></marker>
             <marker id={`${uid}-arrow-active`} viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path className={styles.activeArrow} d="M0 0 L8 4 L0 8 Z" /></marker>
           </defs>
-          {layout.edges.map(edge => {
-            const emphasized = emphasizedEdges.has(edge.id);
-            return <path key={edge.id} data-gantt-dependency={edge.id} d={paths.get(edge.id)} data-highlight={emphasized || undefined}
-              markerEnd={`url(#${uid}-arrow${emphasized ? "-active" : ""})`} />;
-          })}
+          {layout.edges.map(edge => <DependencyPath key={edge.id} id={edge.id} d={paths.get(edge.id)} uid={uid}
+            cross={edge.source.project !== edge.target.project} emphasized={emphasizedEdges.has(edge.id)} />)}
         </svg>
         {rows.map(task => {
           if (task.kind === "project") return <div key={`project:${task.id}`} className={styles.group} data-gantt-project={task.id}>
-            <span title={task.title}>{task.title}</span>
+            {toggleProject ? <button type="button" className={styles.groupToggle} aria-expanded={task.expanded}
+              aria-label={`${task.expanded ? "Collapse" : "Expand"} ${task.title}`} title={task.title}
+              onClick={() => toggleProject(task.id)}>
+              {task.expanded ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+              <span>{task.title}</span>
+            </button> : <span title={task.title}>{task.title}</span>}
             {task.note && <span className={styles.groupNote} role="note">{task.note}</span>}
           </div>;
           if (task.kind === "more") {
@@ -277,39 +344,15 @@ export function GanttCanvas({ layout, compact, fullView, selected, linkTo, moreT
               </span>
             </div>;
           }
-          const label = TASK_STATUS_LABEL[task.status];
-          const { prerequisites, dependents } = connections.get(task.key)!;
-          const incoming = prerequisites.length, outgoing = dependents.length;
-          const descriptionId = incoming || outgoing ? `${uid}-connections-${task.key}` : undefined;
-          const details = [
-            task.storyPoints === null ? "Unestimated" : `${task.storyPoints} story ${task.storyPoints === 1 ? "point" : "points"}`,
-            incoming && `${incoming} ${incoming === 1 ? "prerequisite" : "prerequisites"}`,
-            outgoing && `${outgoing} ${outgoing === 1 ? "dependent" : "dependents"}`,
-          ].filter(Boolean).map(text => ` · ${text}`).join("");
-          return <Link key={task.key} aria-describedby={descriptionId} to={linkTo(task)} preventScrollReset draggable={false} className={styles.task} aria-current={task.key === selection?.key ? "page" : undefined}
-            title={`${task.title} · ${label}${details}`} data-status={task.status} data-root={task.start === 0 || undefined} data-unestimated={task.storyPoints === null || undefined}
-            data-connected={connected.has(task.key) || undefined} data-task-id={task.id}
-            onMouseEnter={() => setActive(task.key)} onMouseLeave={() => setActive(undefined)} onFocus={() => setActive(task.key)} onBlur={() => setActive(undefined)}>
-            <span className={styles.taskLabel} data-gantt-label>
-              <StatusIcon status={task.status} decorative size={14} />
-              <span className={styles.taskTitle}>{task.title}</span>
-              <span className={task.status === "running" ? styles.taskStatus : "visually-hidden"}> {label}</span>
-              {details && <span className="visually-hidden">{details}</span>}
-            </span>
-            <span className={styles.barHitArea} data-gantt-bar aria-hidden style={{ marginInlineStart: barStart(task, zoom), width: barWidth(task, zoom) }}>
-              <span className={styles.bar} />
-            </span>
-            {descriptionId && <span hidden id={descriptionId}>
-              {incoming ? `Waits for ${prerequisites.join(", ")}. ` : ""}
-              {outgoing ? `Blocks ${dependents.join(", ")}.` : ""}
-            </span>}
-          </Link>;
+          return <TaskRow key={task.key} task={task} connection={connections.get(task.key)!} uid={uid} zoom={zoom} linkTo={linkTo}
+            current={task.key === selection?.key} connected={connected.has(task.key)} onActive={setActive} />;
         })}
       </div>
       {footer}
     </div>
     <p id={`${uid}-keys`} className={styles.chartHint}>
       <strong>Story points.</strong> Scroll or drag across the chart to pan.
+      {[...connections.values()].some(item => item.cross) && <> <Link2 size={14} className={styles.crossIcon} aria-hidden /> Cross-project dependency. Open a task for details.</>}
       {layout.tasks.some(task => task.storyPoints === null) && " Dashed bars use a one-point placeholder for unestimated tasks."}
       <span className="visually-hidden"> Arrow keys pan. Plus and minus zoom. Zero resets the zoom.</span>
     </p>

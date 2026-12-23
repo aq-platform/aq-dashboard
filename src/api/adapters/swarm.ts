@@ -78,6 +78,11 @@ const PHASES = ["starting", "running", "finishing"] as const;
 function hold(r: HoldReason): HoldReasonView {
   return { code: String(r?.code ?? ""), message: String(r?.message ?? ""), remedy: text(r?.remedy) };
 }
+/** Keep the active sandbox decision ahead of generic limits and service controls in compact summaries. */
+export function holdPriority(hold: HoldReasonView) {
+  if (hold.code === "sandbox_admission_deferred") return 0;
+  return hold.code === "worker_draining" || hold.code === "worker_stopped" ? 2 : 1;
+}
 const holds = (v: unknown): HoldReasonView[] => list<HoldReason>(v).filter(isRecord).map(hold);
 
 function basisPoints(value: unknown): value is number {
@@ -184,7 +189,7 @@ function node(n: SwarmNode): NodeView {
     inventoryRejection: inventoryRejection(n.inventory_rejection),
     // `held`: slots the server counts as occupied for which it lists no agent row.
     slots: { total: num(slots.total), occupied: num(slots.occupied) ?? 0, idle: num(slots.idle), held: Math.max(0, (num(slots.occupied) ?? 0) - agents.length) },
-    holding: holds(n.holding), agents,
+    holding: holds(n.holding).sort((a, b) => holdPriority(a) - holdPriority(b)), agents,
   };
 }
 

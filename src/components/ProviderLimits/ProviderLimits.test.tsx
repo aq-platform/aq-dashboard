@@ -48,7 +48,7 @@ async function change(slider: HTMLElement, value: string) {
 
 test("both surfaces save the same Setting and immediately show each other's confirmed cap", async () => {
   const { page, dropdown } = await mount();
-  const name = "openai concurrent agents";
+  const name = "Codex concurrent agents";
   expect(dropdown.getAllByRole("slider", { name })).toHaveLength(1);
   expect(dropdown.getByText(/First account/)).toBeInTheDocument();
   expect(dropdown.getByText(/Second account/)).toBeInTheDocument();
@@ -66,39 +66,49 @@ test("both surfaces save the same Setting and immediately show each other's conf
 
 test("provider-record-only google, usage-only and limit-only providers have rows in both places", async () => {
   const { page, dropdown } = await mount();
-  for (const provider of ["google", "usage-only", "limit-only"]) {
+  for (const provider of ["Antigravity", "usage-only", "limit-only"]) {
     expect(page.getByRole("slider", { name: `${provider} concurrent agents` })).toBeInTheDocument();
     expect(dropdown.getByRole("slider", { name: `${provider} concurrent agents` })).toBeInTheDocument();
   }
-  expect(dropdown.getByRole("slider", { name: "google concurrent agents" })).toBeEnabled();
-  await change(dropdown.getByRole("slider", { name: "google concurrent agents" }), "2");
+  expect(dropdown.getByRole("slider", { name: "Antigravity concurrent agents" })).toBeEnabled();
+  await change(dropdown.getByRole("slider", { name: "Antigravity concurrent agents" }), "2");
   expect(saved.provider_limits).toContainEqual({ provider: "google", limit: 2 });
-  expect(page.getByRole("slider", { name: "google concurrent agents" })).toHaveValue("2");
+  expect(page.getByRole("slider", { name: "Antigravity concurrent agents" })).toHaveValue("2");
 });
 
 test("dropdown conflict retains its draft for review without overwriting a newer Setting", async () => {
   const { page, dropdown } = await mount();
   saved = { ...saved, revision: "2", provider_limits: [{ provider: "openai", limit: 9 }] };
-  await change(dropdown.getByRole("slider", { name: "openai concurrent agents" }), "5");
+  await change(dropdown.getByRole("slider", { name: "Codex concurrent agents" }), "5");
   expect(dropdown.getByRole("alert")).toHaveTextContent("Limits changed elsewhere. Reload to review your changes.");
   expect(saved.provider_limits).toEqual([{ provider: "openai", limit: 9 }]);
-  expect(page.getByRole("slider", { name: "openai concurrent agents" })).toHaveValue("9");
+  expect(page.getByRole("slider", { name: "Codex concurrent agents" })).toHaveValue("9");
   await act(async () => { fireEvent.click(dropdown.getByRole("button", { name: "Reload limits" })); });
   expect(dropdown.getByRole("alert")).toHaveTextContent("Current limits reloaded. Review your slider values before retrying.");
-  expect(dropdown.getByRole("slider", { name: "openai concurrent agents" })).toHaveValue("5");
+  expect(dropdown.getByRole("slider", { name: "Codex concurrent agents" })).toHaveValue("5");
   expect(mock.send).toHaveBeenCalledTimes(1);
   expect(saved.provider_limits).toEqual([{ provider: "openai", limit: 9 }]);
   await act(async () => { fireEvent.click(dropdown.getByRole("button", { name: "Retry changes" })); });
   expect(mock.send.mock.calls[1]![2]).toMatchObject({ expected_revision: "2", provider: { provider: "openai", limit: 5 } });
-  expect(page.getByRole("slider", { name: "openai concurrent agents" })).toHaveValue("5");
+  expect(page.getByRole("slider", { name: "Codex concurrent agents" })).toHaveValue("5");
 });
 
 
 test("caps stay available in the dropdown when quota collection is disabled", async () => {
   const { dropdown } = await mount({ status: "disabled", reason: "No quota collector" });
   expect(dropdown.getByText("Usage unavailable: No quota collector")).toBeInTheDocument();
-  expect(dropdown.getByRole("slider", { name: "google concurrent agents" })).toBeEnabled();
-  await change(dropdown.getByRole("slider", { name: "google concurrent agents" }), "0");
+  expect(dropdown.getByRole("slider", { name: "Antigravity concurrent agents" })).toBeEnabled();
+  await change(dropdown.getByRole("slider", { name: "Antigravity concurrent agents" }), "0");
   expect(saved.provider_limits).toContainEqual({ provider: "google", limit: 0 });
   expect(dropdown.getByText("0 concurrent · paused")).toBeInTheDocument();
+});
+
+test("Antigravity's Claude-and-GPT pool has its own enabled, labeled slider when Google is added", async () => {
+  saved = { ...saved, cells: [{ provider: "google-claude", intelligence_class: "deep-high", display_name: "Deep, high", normal_limit: null, reduced_limit: null, effective_limit: null, running: 0, waiting: 0 }] };
+  const { page } = await mount();
+  const slider = page.getByRole("slider", { name: "Antigravity Claude and GPT concurrent agents" });
+  expect(slider).toBeEnabled();
+  expect(page.queryByText(/Antigravity Claude and GPT · removed/)).not.toBeInTheDocument();
+  await change(slider, "3");
+  expect(saved.provider_limits).toContainEqual({ provider: "google-claude", limit: 3 });
 });

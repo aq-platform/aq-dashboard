@@ -6,6 +6,7 @@ import { formatAge } from "../../../components/time/relative";
 import { ActionButton, DetailList } from "../../../components/layout/Workspace";
 import { scopeSearch } from "../../../app/scope";
 import { useSession } from "../../../app/session";
+import { isAntigravity } from "../labels";
 import { InteractiveTerminal } from "../InteractiveTerminal";
 import { useAgentTokens } from "./useAgentTokens";
 import { levelLabel, taskLabel } from "./slots";
@@ -44,7 +45,7 @@ function NativeAgentPane({agent,serverTime}:{agent:AgentView;serverTime:string})
         ? <p role="note" className={styles.actionNote}>No terminal was recorded for this agent.</p>
         : !terminal.enabled
           ? <p role="note" className={styles.actionNote}>{terminal.reason}</p>
-          : <div className={styles.terminal}><InteractiveTerminal key={agent.terminalId} terminalId={agent.terminalId} name={label} label="Agent terminal" /></div>)}
+          : <div className={styles.terminal}><InteractiveTerminal key={agent.terminalId} terminalId={agent.terminalId} name={label} watchByDefault={isAntigravity(agent.ranWith?.harness ?? agent.harness)} label="Agent terminal" /></div>)}
     </>
   );
 }

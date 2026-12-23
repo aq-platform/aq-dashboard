@@ -1,3 +1,4 @@
+import { apiPath } from "./mount";
 import { rejectResponse } from "./responseBytes";
 import { ApiError } from "./client";
 
@@ -6,7 +7,7 @@ export async function observationBody(path: string, signal: AbortSignal, label: 
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(apiPath(path), {
       method: "GET", credentials: "same-origin", mode: "same-origin", redirect: "error",
       cache: "no-store", signal: deadline, headers: { Accept: "application/json" },
     });

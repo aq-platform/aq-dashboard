@@ -24,27 +24,27 @@ test("add and remove are staged and use the single Settings Save", async () => {
   const posts = fixture(); const list = await open();
   expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1);
   await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
-  expect(within(list).getByText("OpenAI")).toBeVisible(); expect(posts).toHaveLength(0);
-  await userEvent.click(screen.getByRole("button", { name: "Remove Anthropic" }));
+  expect(within(list).getByText("Codex")).toBeVisible(); expect(posts).toHaveLength(0);
+  await userEvent.click(screen.getByRole("button", { name: "Remove Claude" }));
   expect(within(list).getByText("Removal pending")).toBeVisible(); expect(posts).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(posts).toHaveLength(1));
   expect(posts[0]).toMatchObject({ expected_revision: "4", expected_available_revision: "a".repeat(64), providers: ["openai"] });
   expect(await screen.findByRole("status", { name: "Settings save status" })).toHaveTextContent("Saved.");
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  expect(within(list).queryByText("Anthropic")).toBeNull();
+  expect(within(list).queryByText("Claude")).toBeNull();
 });
 test("undoing provider removal clears the draft and the leave warning", async () => {
   fixture(); await open();
-  await userEvent.click(screen.getByRole("button", { name: "Remove Anthropic" }));
-  await userEvent.click(screen.getByRole("button", { name: "Undo removal of Anthropic" }));
+  await userEvent.click(screen.getByRole("button", { name: "Remove Claude" }));
+  await userEvent.click(screen.getByRole("button", { name: "Undo removal of Claude" }));
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   await userEvent.click(screen.getAllByRole("link", { name: "Overview" })[0]!);
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 test("provider drafts survive tab switches and warn before leaving Settings", async () => {
   fixture(); await open();
-  await userEvent.click(screen.getByRole("button", { name: "Remove Anthropic" }));
+  await userEvent.click(screen.getByRole("button", { name: "Remove Claude" }));
   await userEvent.click(screen.getByRole("tab", { name: "Display" }));
   await userEvent.click(screen.getAllByRole("link", { name: "Overview" })[0]!);
   const warning = await screen.findByRole("alertdialog", { name: "Leave Settings with unsaved changes?" });
@@ -54,7 +54,7 @@ test("provider drafts survive tab switches and warn before leaving Settings", as
   expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1);
 });
 test("one Save persists a provider draft from another Settings tab", async () => {
-  const posts = fixture(); await open(); await userEvent.click(screen.getByRole("button", { name: "Remove Anthropic" }));
+  const posts = fixture(); await open(); await userEvent.click(screen.getByRole("button", { name: "Remove Claude" }));
   await userEvent.click(screen.getByRole("tab", { name: "Display" }));
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(posts[0]?.providers).toEqual([]));
@@ -63,7 +63,7 @@ test("one Save persists a provider draft from another Settings tab", async () =>
 });
 test("conflicts preserve provider drafts until an explicit discard and reload", async () => {
   fixture(); server.use(http.post("/api/settings/providers", () => HttpResponse.json({ error: "conflict", message: "Providers changed; reload before saving." }, { status: 409 })));
-  await open(); await userEvent.click(screen.getByRole("button", { name: "Remove Anthropic" }));
+  await open(); await userEvent.click(screen.getByRole("button", { name: "Remove Claude" }));
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Providers changed"); expect(screen.getByText("Removal pending")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Discard provider edits and reload" }));
@@ -77,10 +77,10 @@ test("an unconfirmed provider save locks edits and retries the exact operation",
     if (posts.length === 1) return HttpResponse.error();
     return HttpResponse.json({ ...data, revision: "5", providers: body.providers, operation_id: body.operation_id });
   }), http.get("/api/settings/providers/operations/:id", () => HttpResponse.json({ error: "not_found", message: "Not recorded" }, { status: 404 })));
-  await open(); await userEvent.click(screen.getByRole("button", { name: "Remove Anthropic" }));
+  await open(); await userEvent.click(screen.getByRole("button", { name: "Remove Claude" }));
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await userEvent.click(await screen.findByRole("button", { name: "Check provider save status" }));
-  expect(screen.getByRole("button", { name: "Undo removal of Anthropic" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Undo removal of Claude" })).toBeDisabled();
   await userEvent.click(await screen.findByRole("button", { name: "Retry same provider save" }));
   await waitFor(() => expect(posts).toHaveLength(2)); expect(posts[1]).toEqual(posts[0]);
   await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
@@ -92,12 +92,12 @@ test("Google can be added before connection setup and shows Setup required", asy
   server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)));
   const list = await open(); await userEvent.selectOptions(screen.getByLabelText("Provider to add"), "google");
   await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
-  expect(within(list).getByText("Google")).toBeVisible(); expect(within(list).getByText("Setup required")).toBeVisible();
+  expect(within(list).getByText("Antigravity")).toBeVisible(); expect(within(list).getByText("Setup required")).toBeVisible();
 });
 test("account references appear only in account details, beneath consistent provider names", async () => {
   fixture(); const list = await open();
-  expect(within(list).getByText("Anthropic")).toBeVisible();
-  const account = within(list).getByText("Account references: Team"); expect(account).not.toBeVisible();
+  expect(within(list).getByText("Claude")).toBeVisible();
+  const account = within(list).getByText("Accounts · Team"); expect(account).not.toBeVisible();
   await userEvent.click(within(list).getByText("Account details")); expect(account).toBeVisible();
 });
 test("the Codex login age limit is saved only when it changes, and cleared with an empty field", async () => {
@@ -137,4 +137,55 @@ test("a provider whose saved login needs the owner says so in its row", async ()
   server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)));
   const list = await open();
   expect(within(list).getByText("Not used for new agents: stored Codex login is 10 days old (limit 7): import your current login")).toBeVisible();
+});
+
+test("the local OpenCode connection replaces the empty preset and keeps its Ollama routing key", async () => {
+  const data = initial();
+  data.available.push(
+    { id: "ollama", name: "Ollama", accounts: ["local-ollama"], credential_status: "present" },
+    { id: "opencode", name: "OpenCode", accounts: [], credential_status: "not_configured" },
+  );
+  const posts: SaveProviders[] = [];
+  server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)), http.post("/api/settings/providers", async ({ request }) => {
+    const body = await request.json() as SaveProviders;
+    posts.push(body);
+    return HttpResponse.json({ ...data, providers: body.providers, revision: "5", operation_id: body.operation_id });
+  }));
+  const list = await open();
+  const select = screen.getByLabelText("Provider to add");
+  expect(within(select).getAllByRole("option", { name: /OpenCode/ })).toHaveLength(1);
+  await userEvent.selectOptions(select, "ollama");
+  await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
+  expect(within(list).getByText("OpenCode")).toBeVisible();
+  expect(within(select).queryByRole("option", { name: /OpenCode/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(posts[0]?.providers).toEqual(["anthropic", "ollama"]));
+});
+
+test("a separately configured OpenCode connection remains independently selectable", async () => {
+  const data = initial();
+  data.available.push(
+    { id: "ollama", name: "Ollama", accounts: ["local-ollama"], credential_status: "present" },
+    { id: "opencode", name: "OpenCode", accounts: ["other"], credential_status: "present" },
+  );
+  server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)));
+  await open();
+  expect(screen.getByRole("option", { name: "OpenCode" })).toHaveValue("ollama");
+  expect(screen.getByRole("option", { name: "OpenCode (separate connection)" })).toHaveValue("opencode");
+});
+
+test("local OpenCode account details name both engines from worker model suggestions", async () => {
+  const data = initial();
+  data.providers = ["ollama"];
+  data.available.push({ id: "ollama", name: "Ollama", accounts: ["local-ollama"], credential_status: "present" });
+  server.use(http.get("/api/settings/providers", () => HttpResponse.json(data)),
+    http.get("/api/settings/model-suggestions", () => HttpResponse.json({ harnesses: [{ harness: "opencode", models: [
+      { provider: "ollama", model: "qwen3.8:27b-96k" },
+      { provider: "ollama", model: "magnitude/hf:magnitudedev/Qwen4" },
+      { provider: "ollama", model: "qwen3.5:9b" },
+    ] }] })));
+  const list = await open();
+  await userEvent.click(within(list).getByText("Account details"));
+  await waitFor(() => expect(list).toHaveTextContent("Inference engines · Magnitude, Ollama"));
+  expect(within(list).getAllByRole("listitem")).toHaveLength(1);
 });

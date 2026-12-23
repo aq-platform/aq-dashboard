@@ -46,6 +46,7 @@ function readEnvelope(url: URL) {
 
 function standardRead(url: URL, hostEnabled: boolean) {
     const envelope = readEnvelope(url), path = url.pathname;
+    if (path === "/api/settings/swarm") return { revision: "1", active_mode: "normal", normal: [], reduced: [], cells: [], unclassified: [] };
     if (path === "/api/v1/bootstrap") return { ...envelope, data: { ...bootstrap.data,
       principal: { ...bootstrap.data.principal, display_name: "Fixture owner" },
       contracts: [{name:"dashboard-read",version:"dashboard-read-1",digest:`sha256:${"0".repeat(64)}`}],

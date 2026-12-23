@@ -106,8 +106,10 @@ test.describe("desktop 1440x900", () => {
     const toggle = section(page, "Description").getByRole("button", { name: "Description", exact: true });
     await toggle.focus();
     await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
-    const outline = await toggle.evaluate(el => getComputedStyle(el).outlineStyle + " " + getComputedStyle(el).outlineWidth);
-    expect(outline).toBe("solid 3px");
+    // Read the ring once keyboard focus is back on the toggle, not before.
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveCSS("outline-style", "solid");
+    await expect(toggle).toHaveCSS("outline-width", "3px");
   });
 
   test("history entries read on one line each", async ({ page }) => {

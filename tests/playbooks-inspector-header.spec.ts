@@ -62,6 +62,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test("definition rows and detail keep full digests under Technical identity", async ({ page }) => {
+      test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       await page.goto("/playbooks?view=definitions");
       const list = page.getByRole("list", { name: "Current playbook definitions" });
       const row = list.getByRole("button", { name: /^Worker recovery/ });

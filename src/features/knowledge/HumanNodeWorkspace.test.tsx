@@ -35,7 +35,10 @@ test("all-project scope prompts a bounded choice and does not query Graph",async
 test("filters only loaded records and retains task state without claiming readiness",async()=>{
  enable();const n=handlers("task");renderApp(`/work${scope}&view=list`);
  const list=await screen.findByRole("list",{name:"Tasks"});expect(within(list).getByRole("link",{name:/Implement recovery/})).toBeInTheDocument();
- await userEvent.click(within(list).getByRole("link",{name:/Implement recovery/}));expect(await screen.findByText("Recovery is verified by tests.")).toBeInTheDocument();expect(screen.queryByText("Ready")).not.toBeInTheDocument();expect(n.task_state).toBe("active");
+ await userEvent.click(within(list).getByRole("link",{name:/Implement recovery/}));expect(await screen.findByText("Recovery is verified by tests.")).toBeInTheDocument();
+ // A row without the server's readiness never claims Ready (the Ready filter chip is not the task's state).
+ const row=within(list).getByRole("link",{name:/Implement recovery/});expect(row).not.toHaveTextContent("Ready");expect(within(row).queryByRole("img",{name:"Ready"})).toBeNull();
+ expect(row).toHaveTextContent("Readiness unknown");expect(document.querySelector("[data-task-status]")).not.toHaveAttribute("data-status","ready");expect(n.task_state).toBe("active");
 });
 test("exact historical revision uses the original string and labels the pinned response",async()=>{
  enable();const n=handlers();let sent:string|null=null;

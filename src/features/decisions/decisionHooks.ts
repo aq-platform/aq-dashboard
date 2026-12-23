@@ -15,9 +15,9 @@ export function expiresLabel(now: string, expires: number) {
   return until === "due now" ? "Expiry due now" : `Expires ${until}`;
 }
 
-export function useDecisionTask(row: { taskId: string; projectId: string }) {
+export function useDecisionTask(row: { taskId: string | null; projectId: string }) {
   const { bootstrap } = useSession();
-  return useGraphDetail(bootstrap.capability("human.graph.read").enabled ? row.projectId : "", "task", row.taskId);
+  return useGraphDetail(bootstrap.capability("human.graph.read").enabled ? row.projectId : "", "task", row.taskId ?? "");
 }
 
 export function useRefusedRefresh(refreshes: number, refused: boolean, reset: () => void) {

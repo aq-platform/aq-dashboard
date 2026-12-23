@@ -46,7 +46,7 @@ export function InboxRow({ row: r, selected, projectName, now, search }: { row: 
 
 export function QuestionRow({ row: q, selected, projectName, now, search }: { row: QuestionSummary; selected: boolean; projectName: string | undefined; now: string | null; search: string }) {
   const task = useDecisionTask(q);
-  const title = q.taskTitle ?? task.data?.data.title ?? `Question on task ${q.taskId.slice(0, 8)}`;
+  const title = q.taskTitle ?? task.data?.data.title ?? (q.taskId ? `Question on task ${q.taskId.slice(0, 8)}` : "Supervisor question");
   const project = projectLabel(projectName, q.projectId);
   let timing: string | null = q.state === "answered" ? "Answered" : null;
   if (q.state === "pending" && now) {

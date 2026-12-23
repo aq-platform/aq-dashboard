@@ -1,3 +1,4 @@
+import { TaskStatusLegend } from "./TaskStatusLegend";
 import { useLatestSearchParams } from "../../app/useLatestSearchParams";
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -16,7 +17,8 @@ import { HumanTaskGraph, PHONE_QUERY, PhoneGraphView, graphListTarget } from "./
 import { DependencyGantt } from "./gantt/DependencyGantt";
 import { GANTT_POLL_MS } from "./gantt/ganttData";
 import { HumanTaskInspector, TaskInspectorUnavailable } from "./HumanTaskInspector";
-import { listStatus, recordMarker } from "./labels";
+import { listStatus, recordMarker, rowStatus } from "./labels";
+import { queueDeadline, queueStatus, useQueueClock } from "./mergeQueue";
 import { StatusIcon } from "./StatusIcon";
 import { AllProjectWorkList, type AllProjectSelection } from "./AllProjectWorkList";
 import { useEscapeFocus, useSelectionFocus } from "./useSelectionFocus";
@@ -155,12 +157,10 @@ function listTitle(model: Model) {
 }
 function ListPanel({ model }: { model: Model }) {
   const { query, label } = model;
-  const project = query.data?.pages[0]?.project;
-  const projectFor = (workspace: string) => project?.workspace_id === workspace ? project.id : undefined;
   return <>
-    {label && <LabelSummary label={label} projectFor={projectFor}/>}
+    <LabelSummary label={label} q={model.q} project={model.project}/>
     <Panel title={listTitle(model)} actions={<ActionButton disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh list</ActionButton>}>
-      {pendingList(model) ?? <LabelGate label={label}><LoadedRows model={model} /></LabelGate>}
+      {pendingList(model) ?? <LabelGate label={label} project={model.project}><LoadedRows model={model} /></LabelGate>}
     </Panel>
   </>;
 }
@@ -187,16 +187,16 @@ function LoadedRows({ model }: { model: Model }) {
   </>;
 }
 
-function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
+function TaskRow({ node, model, now }: { node: GraphNode; model: Model; now: number }) {
+  const status = queueStatus(listStatus(node), node.reason, now);
   const selected = model.id === node.id;
   const marker = recordMarker(node);
-  const held = model.held.get(node.id);
-  const reported = selected ? model.selectedWork?.reported : undefined;
   const link = { pathname: pathFor("task", node.id), search: withoutRoot(withoutRevision(model.search)) };
   return <li data-selected={selected} className={node.labels.length ? rowChipStyles.item : undefined}>
     <Link className={styles.row} aria-current={selected ? "page" : undefined} title={node.title} to={link}>
-      <StatusIcon status={listStatus(node, held, reported)} />
+      <StatusIcon status={status} />
       <span className={styles.rowTitle}>{node.title}</span>
+      <span className={styles.rowStatus} data-queued={status === "merge_queued" || undefined} data-awaiting-checks={status === "awaiting_checks" || undefined}>{rowStatus(status, node.reason)}</span>
       {marker && <span className={styles.marker}>{marker}</span>}
     </Link>
     <LabelChips labels={node.labels} search={link.search} current={model.label} max={3} className={rowChipStyles.list}/>
@@ -204,9 +204,10 @@ function TaskRow({ node, model }: { node: GraphNode; model: Model }) {
 }
 
 function TaskRows({ model }: { model: Model }) {
-  return <ul className={styles.rows} aria-label="Tasks">
-    {model.filtered.map(node => <TaskRow key={node.id} node={node} model={model} />)}
-  </ul>;
+  const now = useQueueClock(model.filtered.map(node => queueDeadline(node.reason)), model.unavailable);
+  return <><TaskStatusLegend /><ul className={styles.rows} aria-label="Tasks">
+    {model.filtered.map(node => <TaskRow now={now} key={node.id} node={node} model={model} />)}
+  </ul></>;
 }
 
 function InspectorPane({ model }: { model: Model }) {
@@ -220,9 +221,12 @@ function InspectorPane({ model }: { model: Model }) {
 }
 
 function MainPane({ model, phone }: { model: Model; phone: boolean }) {
-  if (model.gantt) return <Panel title="Dependency tracks">
-    <DependencyGantt project={model.project} selected={model.id} search={model.search} focused={model.focused} />
-  </Panel>;
+  if (model.gantt) return <>
+    <LabelSummary label={model.label} q={model.q} project={model.project}/>
+    <Panel title="Dependency tracks">
+      <DependencyGantt project={model.project} selected={model.id} search={model.search} focused={model.focused} />
+    </Panel>
+  </>;
   if (model.graph) return <GraphPanel model={model} phone={phone} />;
   return <ListPanel model={model} />;
 }
@@ -234,13 +238,15 @@ function TaskWorkspace(props: WorkSpaceProps) {
   const phone = useMediaQuery(PHONE_QUERY);
   const workspace = useSelectionFocus({ id, graph, gantt, phone });
   return <div ref={workspace} className={styles.page} data-detail={!!id} data-view={gantt ? "gantt" : graph ? "graph" : "list"} data-focus={focused || undefined}>
-    <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
+    <div className={styles.header} data-work-header>
+      <WorkHead action={action} project={query.data?.pages[0]?.project.name} />
+      <Toolbar className={styles.toolbar}>
+        <WorkView/>
+        <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project}/>
+        {graph && <div className={styles.graphActions} data-work-graph-actions/>}
+      </Toolbar>
+    </div>
     {project && !id && <IncomingWorkspaceRequests target={project} />}
-    <Toolbar className={styles.toolbar}>
-      <WorkView/>
-      <WorkFilters q={q} state={state} label={label} onChange={update} allProjects={!project} gantt={gantt}/>
-      {graph && <div className={styles.graphActions} data-work-graph-actions/>}
-    </Toolbar>
     <div className={styles.panes}>
       <div className={styles.mainPane}>
         <MainPane model={model} phone={phone} />

@@ -3,6 +3,8 @@ import { ContractError } from "./adapters/contract";
 import { apiGet } from "./client";
 import { queryKey } from "./queryKeys";
 import { PANEL_READ, useSession } from "../app/session";
+import { workListParams } from "../features/work/workListParams";
+import type { WorkStateFilter } from "../features/work/labels";
 import { LABEL_PARAM } from "./adapters/labelProgress";
 import { adaptGraphDetail, adaptGraphNeighborhood, adaptGraphPage, GRAPH_MAX_PAGES, GRAPH_PAGE_SIZE, validGraphId, type GraphNode } from "./adapters/humanGraph";
 export function graphPath(project:string,kind:GraphNode["kind"],id?:string) {
@@ -19,17 +21,18 @@ function isOpenTask(node: GraphNode): boolean { return node.task_state === "acti
 
 /** Graph reads use the app's read retry policy: 503 "Graph read unavailable" is capacity, not an answer (WD-07, §2B). */
 /** `label` is an exact server-side filter; a returned row without it means the server ignored the filter. */
-export function useGraphList(project:string,kind:GraphNode["kind"],q:string,openOnly=false,label:string|null=null) {
+export function useGraphList(project:string,kind:GraphNode["kind"],q:string,openOnly=false,label:string|null=null,state?:WorkStateFilter) {
   const {queryContext}=useSession();
   return useInfiniteQuery({
-    queryKey:queryKey(queryContext,"human-graph-list",{project,kind,q,openOnly,...(label?{label}:{})}),enabled:validGraphId(project),initialPageParam:null as string|null,
+    queryKey:queryKey(queryContext,"human-graph-list",{project,kind,q,openOnly,state,...(label?{label}:{})}),enabled:validGraphId(project),initialPageParam:null as string|null,
     queryFn:async({pageParam,signal})=>{
       let cursor = pageParam;
       const seen = new Set<string | null>();
       for (;;) {
         if (seen.has(cursor)) throw new ContractError("Repeated task list cursor");
         seen.add(cursor);
-        const params = graphListParams(q, cursor, label);
+        const params = state ? workListParams(state, q, label, GRAPH_PAGE_SIZE) : graphListParams(q, cursor, label);
+        if (cursor) params.set("cursor", cursor);
         const page = adaptGraphPage(await apiGet<unknown>(`${graphPath(project,kind)}?${params}`,signal),project,kind);
         if (label && page.data.items.some(node => !node.labels.includes(label))) throw new ContractError("Task list ignored the label filter");
         if (!openOnly) return page;
@@ -48,7 +51,7 @@ export function useGraphList(project:string,kind:GraphNode["kind"],q:string,open
       return more && last.data.next_cursor && !previous.includes(last.data.next_cursor) ? last.data.next_cursor : undefined;
     },
     // A label-filtered list reports its failures in the list panel, like the label summary beside it.
-    refetchOnWindowFocus:false,refetchOnMount:false,...(label?{meta:PANEL_READ}:{}),
+    refetchOnWindowFocus:false,refetchOnMount:false,refetchInterval:state ? 20_000 : false,...(label?{meta:PANEL_READ}:{}),
   });
 }
 export function useGraphDetail(project:string,kind:GraphNode["kind"],id:string,pinned?:string,refetchInterval?:number) {

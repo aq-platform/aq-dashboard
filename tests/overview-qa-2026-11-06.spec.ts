@@ -45,6 +45,9 @@ test.describe("desktop", () => {
   test("SO-16: a Work in motion task opens that task in Work Gantt", async ({ page }) => {
     await page.goto("/overview");
     const tracks = page.getByRole("region", { name: "Scrollable dependency tracks" });
+    const group = tracks.locator(`[data-gantt-project="${project}"] button`);
+    await expect(group).toBeVisible();
+    if (await group.getAttribute("aria-expanded") === "false") await group.click();
     const link = tracks.getByRole("link", { name: /Replay reconciliation/ }).locator("[data-gantt-label]");
     await link.click();
     await expect(page).toHaveURL(/\/work\/00000000-0000-0000-0000-000000000105\?.*view=gantt/);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useProviderUsage } from "../../../app/useProviderUsage";
 import { useSession } from "../../../app/session";
-import type { QuotaWindowView } from "../../../api/adapters/providerUsage";
+import { hasUnlimitedQuota, type QuotaWindowView } from "../../../api/adapters/providerUsage";
 import { appendBurnSample, estimateBurn, type BurnSample } from "./providerBurn";
 
 type Props = { provider: string; proposedLimit: number | null; active: number | null };
@@ -19,6 +19,7 @@ function SessionBurn({ provider, proposedLimit, active }: Props) {
   const accounts = usage.state.status === "ready" ? usage.state.data.providers.filter(account => canonical(account.providerId) === canonical(provider)) : [];
   // Different account percentages have different denominators; never average them.
   const account = accounts.length === 1 ? accounts[0] : undefined;
+  if (account && hasUnlimitedQuota(account.providerId, account.accountRef)) return <span>Unlimited quota</span>;
   const window = account?.windows.find(item => item.id === account.preferredWindowId) ?? account?.windows[0];
   return <WindowBurn key={`${account?.accountRef}:${window?.id}`} window={window} active={active} proposedLimit={proposedLimit} multiple={accounts.length > 1} />;
 }

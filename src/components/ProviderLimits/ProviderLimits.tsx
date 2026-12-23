@@ -1,3 +1,4 @@
+import { memberProvider, providerLabel } from "../../api/providerLabels";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useProviderSettings } from "../../api/providerSettings";
@@ -14,7 +15,7 @@ import styles from "./ProviderLimits.module.css";
 type Drafts = Record<string, number | null>;
 type Membership = { configuredProviders?: string[]; addedProviders?: string[]; usageProviders: string[] };
 type LimitError = NonNullable<ReturnType<typeof useLimitDrafts>["error"]>;
-type Props = { compact?: boolean; providers?: string[]; renderProvider?: (provider: string) => ReactNode };
+type Props = { compact?: boolean; providers?: string[]; renderProvider?: (provider: string, hasSlider: boolean) => ReactNode };
 export const canonicalProvider = (provider: string) => provider === "codex" ? "openai" : provider === "claude" ? "anthropic" : provider;
 
 function useProviderMembership(): Membership {
@@ -43,9 +44,11 @@ function providerNames(config: SwarmSettings, membership: Membership) {
   const cells = [...config.cells, ...config.unclassified];
   const names = new Set([
     ...limits.map(item => item.provider),
-    ...cells.filter(cell => hasActivity(cell) || !membership.configuredProviders || membership.configuredProviders.includes(cell.provider)).map(cell => cell.provider),
+    ...cells.filter(cell => hasActivity(cell) || !membership.configuredProviders || membership.configuredProviders.includes(memberProvider(cell.provider))).map(cell => cell.provider),
     ...(membership.configuredProviders ?? []), ...(membership.addedProviders ?? []), ...membership.usageProviders,
   ]);
+  // A pool of a listed provider (Antigravity's Claude-and-GPT) is listed with it.
+  for (const cell of cells) if (names.has(memberProvider(cell.provider))) names.add(cell.provider);
   return [...names];
 }
 function hasActivity(cell: { running: number | null; waiting: number | null }) {
@@ -71,12 +74,12 @@ function providerLimit(provider: string, config: SwarmSettings, drafts: Drafts) 
 }
 function ProviderSlider({ provider, config, membership, draft }: { provider: string; config: SwarmSettings; membership: Membership; draft: DraftState }) {
   const { settings, drafts, finishChange, change } = draft;
-  const removed = membership.addedProviders !== undefined && !membership.addedProviders.includes(provider);
+  const removed = membership.addedProviders !== undefined && !membership.addedProviders.includes(memberProvider(provider));
   const { limit, sliderMax } = providerLimit(provider, config, drafts);
   const active = activeCount(provider, config, settings.isError);
   return <div className={styles.provider}>
-    <div className={styles.heading}><strong>{provider}{removed ? " · removed" : ""}</strong><span>{limitLabel(limit)}</span></div>
-    <input type="range" aria-label={`${provider} concurrent agents`} aria-valuetext={limit === null ? "No limit" : undefined} min="0" max={sliderMax} step="1" value={limit ?? sliderMax} disabled={removed || settings.isError} onChange={event => { const value = Number(event.currentTarget.value); change(provider, value === sliderMax ? null : value); }} onPointerUp={finishChange} onKeyUp={finishChange} />
+    <div className={styles.heading}><strong>{providerLabel(provider)}{removed ? " · removed" : ""}</strong><span>{limitLabel(limit)}</span></div>
+    <input type="range" aria-label={`${providerLabel(provider)} concurrent agents`} aria-valuetext={limit === null ? "No limit" : undefined} min="0" max={sliderMax} step="1" value={limit ?? sliderMax} disabled={removed || settings.isError} onChange={event => { const value = Number(event.currentTarget.value); change(provider, value === sliderMax ? null : value); }} onPointerUp={finishChange} onKeyUp={finishChange} />
     <div className={styles.burn}><ProviderBurn provider={provider} proposedLimit={limit} active={active} /></div>
   </div>;
 }
@@ -110,7 +113,7 @@ function Limits({ compact, renderProvider, providers = [] }: Props) {
   return <section className={styles.status} data-compact={compact || undefined} data-dropdown={renderProvider ? "true" : undefined} aria-label={renderProvider ? "Provider agent limits" : "Swarm status"}>
     <ReadNotice draft={draft} />
     <div className={styles.providerGrid} onFocus={compact ? event => event.target.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}>
-      {[...names].map(provider => <div key={provider} className={styles.row}>{config?.provider_limits && <ProviderSlider provider={provider} config={config} membership={membership} draft={draft} />}{renderProvider?.(provider)}</div>)}
+      {[...names].map(provider => <div key={provider} className={styles.row}>{config?.provider_limits && <ProviderSlider provider={provider} config={config} membership={membership} draft={draft} />}{renderProvider?.(provider, !!config?.provider_limits)}</div>)}
     </div>
     {addedProviders?.length === 0 && <span>No providers added. Add a provider in Settings to allow new agents.</span>}
     {pending && <span className={styles.notice} role="status">Updating limits…</span>}

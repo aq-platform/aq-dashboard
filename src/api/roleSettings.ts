@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PANEL_READ, useSession } from "../app/session";
 import { ContractError, isRecord } from "./adapters/contract";
 import { ApiError, apiGet, apiSend } from "./client";
+import { routingProblem, type CandidateRouting } from "./candidateRouting";
 import { queryKey } from "./queryKeys";
 
 /**
@@ -13,7 +14,7 @@ export type DocumentKind = keyof typeof DOCUMENT_PATHS;
 export const DOCUMENT_KINDS = Object.keys(DOCUMENT_PATHS) as DocumentKind[];
 
 export type RoleFields = { id: string; name: string; description: string; execution: string; operations: string[]; enabled: boolean; role_md: string; rules_md: string };
-export type Candidate = { provider: string; model: string; reasoning: string; harnesses: string[] };
+export type Candidate = { provider: string; model: string; reasoning: string; harnesses: string[]; routing?: CandidateRouting };
 /** The keys a level states under `## Selection`; a cost key stated as `none` arrives as null. */
 export type SelectionOverrides = Record<string, string | number | boolean | string[] | null>;
 export type IntelligenceFields = { id: string; name: string; description: string; candidates: Candidate[]; selection: SelectionOverrides };
@@ -92,7 +93,14 @@ function candidate(value: unknown): Candidate {
   ensure(isRecord(value));
   ensure(text(value.provider) && text(value.model) && text(value.reasoning));
   ensure(texts(value.harnesses, 16));
-  return { provider: value.provider, model: value.model, reasoning: value.reasoning, harnesses: value.harnesses };
+  const row: Candidate = { provider: value.provider, model: value.model, reasoning: value.reasoning, harnesses: value.harnesses };
+  if (value.routing !== undefined) {
+    const approval = value.routing;
+    ensure(isRecord(approval) && text(approval.max_risk) && texts(approval.capabilities, 12));
+    row.routing = { max_risk: approval.max_risk, capabilities: approval.capabilities };
+    ensure(!routingProblem(row.harnesses, row.routing));
+  }
+  return row;
 }
 
 function selectionOverrides(raw: unknown): SelectionOverrides {

@@ -5,6 +5,7 @@ import { DESTINATION_ICON, Icon } from "../components/icons";
 import { destination, PHONE_PRIMARY, type Destination } from "./destinations";
 import type { Badge } from "./usePendingBadge";
 import styles from "./Shell.module.css";
+import { PluginNavLinks } from "../plugins/PluginShell";
 export function DestinationLink({
   dest,
   search,
@@ -63,7 +64,7 @@ export function PhoneNav({
   const { open, setOpen, listId, moreButton, location, nav } = useMoreDestinations();
   const more = destinations.filter((d) => d.phone === "more");
   // SO-21: More carries the active cue while one of its destinations is open.
-  const inMore = more.some(
+  const inMore = location.pathname.startsWith("/plugins/") || more.some(
     (d) => location.pathname === `/${d.id}` || location.pathname.startsWith(`/${d.id}/`),
   );
 
@@ -109,6 +110,7 @@ export function PhoneNav({
               <DestinationLink dest={d} search={search} badge={d.id === "decisions" ? badge : null} />
             </li>
           ))}
+          <PluginNavLinks search={search} />
         </ul>
       )}
     </nav>

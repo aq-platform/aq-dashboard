@@ -566,7 +566,7 @@
 .shell[data-focused-session] .main > h1 { font-size: var(--font-size-meta); color: var(--color-text-secondary); }
 @media (max-width: 767px) { .shell[data-focused-session] .phoneNav { display: none; } .shell[data-focused-session] .main { padding-block-end: max(var(--space-4), env(safe-area-inset-bottom)); } }
 
-.compactUsage { display: block; flex: none; margin-inline-start: auto; min-inline-size: 0; font-size: var(--font-size-meta); }
+.compactUsage { display: block; max-inline-size: 100%; flex: none; margin-inline-start: auto; min-inline-size: 0; font-size: var(--font-size-meta); }
 .compactUsage summary { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--touch-target); padding: 0; cursor: pointer; white-space: nowrap; list-style: none; }
 .compactUsage summary::-webkit-details-marker { display: none; }
 .usageChevron { flex: none; color: var(--color-text-secondary); transition: transform var(--motion-duration); }
@@ -588,7 +588,13 @@
 @media (max-width: 767px) {
   .compactUsage { grid-column: 1 / -1; grid-row: 3; margin-inline-start: 0; }
   .scope { inline-size: 100%; min-inline-size: 0; }
-  .usageReason { inset-inline: var(--gutter-mobile); inline-size: auto; }
+  .usageReason {
+    inset-inline: var(--gutter-mobile);
+    inline-size: auto;
+    /* Keep the end of the dropdown above the fixed phone navigation, even
+       when several providers wrap the header onto additional rows. */
+    max-block-size: min(70dvh, 32rem, 100dvh - 100% - 56px - var(--space-2) - env(safe-area-inset-bottom));
+  }
   .shell[data-focused-session] .scopeRow,
   .shell[data-focused-session] .search { display: none; }
   .shell[data-focused-session] .top { display: flex; min-block-size: 62px; justify-content: space-between; padding-block: var(--space-2); }

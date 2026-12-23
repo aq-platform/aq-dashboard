@@ -4,6 +4,7 @@
   text-align: start;
   cursor: pointer;
 }
+.trigger[data-tone=queued] { color: var(--color-status-merge-queued); }
 .trigger[data-tone=automatic] { color: var(--color-status-running); }
 .trigger[data-tone=waiting] { color: var(--color-accent); }
 .trigger[data-tone=recovery] { color: var(--color-attention); }

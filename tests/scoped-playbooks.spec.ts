@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { scopedGraphFixture } from "../src/features/playbooks/scopedPlaybookFixtures";
 
-// Explicit contract fixtures avoid the settings API's overlapping mock list route.
+// The inspector fixture contains all seven operation kinds.
 const callPlaybooks = [["recovery", "Recovery"], ["review", "Review child"], ["routing", "Routing"]].map(([id, name]) => ({
   id, name, scope: { kind: "server" }, purpose: `Fixture: ${name}`, parent_id: id === "review" ? "recovery" : null,
   revision: 1, status: "compiled", differing_cases: 0, active_artifact: "fixture",
@@ -18,10 +18,10 @@ for (const width of [1440, 390, 320]) for (const kind of ["invoke", "decide", "w
       const original = window.fetch.bind(window);
       window.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href);
-        if (url.pathname === "/api/playbooks/") return Response.json({ items: playbooks });
-        const playbook = playbooks.find(book => url.pathname === `/api/playbooks/${book.id}`);
+        if (url.pathname === "/api/playbooks/library/") return Response.json({ items: playbooks });
+        const playbook = playbooks.find(book => url.pathname === `/api/playbooks/library/${book.id}`);
         if (playbook) return Response.json(playbook);
-        if (url.pathname === "/api/playbooks/recovery/graph") return Response.json(graph);
+        if (url.pathname === "/api/playbooks/library/recovery/graph") return Response.json(graph);
         return original(input, init);
       };
     }, { graph: scopedGraphFixture, playbooks: callPlaybooks });
@@ -30,6 +30,7 @@ for (const width of [1440, 390, 320]) for (const kind of ["invoke", "decide", "w
     const inspector = page.getByRole("complementary", { name: "Step details" });
     await diagram.getByRole("button", { name: `${kind} ${kind === "invoke" ? "Publish" : `Inspect ${kind}`}`, exact: true }).click();
     await expect(inspector.getByRole("heading", { name: kind === "invoke" ? "Publish" : `Inspect ${kind}`, exact: true })).toBeVisible();
+    await expect(inspector.getByRole("heading", { name: kind === "invoke" ? "Publish" : `Inspect ${kind}`, exact: true })).toBeInViewport();
     await expect(inspector.locator("details")).toHaveCount(0);
     const audit = await new AxeBuilder({ page }).include('[aria-label="Step details"]').include('[aria-label="Values in this run"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(audit.violations).toEqual([]);
@@ -51,6 +52,9 @@ for (const width of [1440, 390, 320]) {
     const first = page.getByRole("button", { name: "join First join" });
     await expect(first).toBeVisible();
     await expect(page.locator("svg text").filter({ hasText: "Recovery attempts" })).toBeVisible();
+    const diagram = page.getByRole("region", { name: "Workflow diagram" });
+    await expect(diagram.locator("svg > text").first()).toHaveCSS("paint-order", /^stroke/);
+    await expect(diagram.locator("svg > text ~ path")).toHaveCount(0);
     for (const label of ["Calls", "Reacts to", "Takes", "Ends with", "Called by"]) await expect(page.locator("dt").getByText(label, { exact: true })).toBeVisible();
     await first.click();
     await expect(page.getByRole("region", { name: "Step details" })).toContainText("join-one");
@@ -61,7 +65,7 @@ for (const width of [1440, 390, 320]) {
     expect(axe.violations).toEqual([]);
     await page.screenshot({ path: `/tmp/scoped-playbooks-${width}.png`, fullPage: true });
     if (width < 1200) await page.getByRole("link", { name: "All playbooks" }).click();
-    await page.getByRole("treeitem", { name: "Review child, Needs an answer, 2 differing cases" }).locator("strong").click();
+    await page.getByRole("treeitem", { name: "Review child Needs an answer · 2 differing cases" }).locator("strong").click();
     await expect(page.getByRole("button", { name: "return Child result" })).toBeVisible();
     await expect(first).toHaveCount(0);
     await expect(page).toHaveURL(/playbook=review/);
@@ -99,10 +103,10 @@ for (const width of [1440, 390]) {
 test("keyboard tree and one-project grouping", async ({ page }) => {
   await page.goto("/playbooks?scope=project:p1");
   const tree = page.getByRole("tree", { name: "Scoped playbooks" });
-  const parent = tree.getByRole("treeitem", { name: "Project policy, Compiled" });
+  const parent = tree.getByRole("treeitem", { name: "Project policy Compiled" });
   await parent.focus();
   await page.keyboard.press("ArrowRight");
-  const child = tree.getByRole("treeitem", { name: "Project child, Compiled, 1 differing cases" });
+  const child = tree.getByRole("treeitem", { name: "Project child Compiled · 1 differing cases" });
   await expect(child).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(parent).toBeFocused();
@@ -169,10 +173,10 @@ for (const width of [1440, 390]) {
       const original = window.fetch.bind(window);
       window.fetch = async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href);
-        if (url.pathname === "/api/playbooks/") return Response.json({ items: playbooks });
-        const playbook = playbooks.find(book => url.pathname === `/api/playbooks/${book.id}`);
+        if (url.pathname === "/api/playbooks/library/") return Response.json({ items: playbooks });
+        const playbook = playbooks.find(book => url.pathname === `/api/playbooks/library/${book.id}`);
         if (playbook) return Response.json(playbook);
-        const target = url.pathname === "/api/playbooks/recovery/graph" ? "review" : url.pathname === "/api/playbooks/review/graph" ? "routing" : null;
+        const target = url.pathname === "/api/playbooks/library/recovery/graph" ? "review" : url.pathname === "/api/playbooks/library/review/graph" ? "routing" : null;
         if (target) return Response.json({ ...graph, chains: [], steps: graph.steps.filter(step => step.kind === "call").map(step => ({ ...step, title: target === "review" ? "Publish" : "Ship", detail: { ...step.detail, playbook_id: target } })) });
         return original(input, init);
       };
@@ -180,7 +184,7 @@ for (const width of [1440, 390]) {
     await page.goto("/playbooks?playbook=recovery");
     await page.getByRole("button", { name: "call Publish" }).dblclick();
     await expect(page.getByRole("button", { name: "call Ship" })).toBeVisible();
-    await expect(page.getByRole("treeitem", { name: /^Review child,/, includeHidden: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("treeitem", { name: /^Review child /, includeHidden: true })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "call Ship" }).click();
     const heading = page.getByRole("heading", { name: "Ship", exact: true });
     await expect(heading).toBeFocused();
@@ -206,5 +210,49 @@ for (const width of [1440, 390]) {
     expect((await new AxeBuilder({ page }).include('[aria-label="Playbook call trail"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: `/tmp/scoped-call-trail-${width}.png`, fullPage: true });
+  });
+}
+
+for (const width of [1440, 390, 320]) {
+  test(`scoped project settings save by key at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/settings?tab=playbooks&scope=project:p1");
+    const routing = page.getByLabel("Routing playbook");
+    await expect(routing).toBeVisible();
+    await routing.selectOption("project-policy");
+    await page.getByLabel("Required checks").selectOption("list");
+    await page.getByLabel("Check names").fill("lint\nunit tests");
+    const versions = page.getByLabel("Prepare versions and renumber migrations");
+    await versions.check();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status", { name: "Settings save status" })).toHaveText("Saved.");
+    await expect(routing).toHaveValue("project-policy");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    await expect(versions).toBeChecked();
+    await versions.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("settings.png") });
+  });
+}
+
+for (const width of [1440, 390, 320]) {
+  test(`start from the selected playbook and open its source at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/playbooks?playbook=recovery&scope=project:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    await page.getByRole("button", { name: "Start run" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start run" });
+    await expect(dialog.getByLabel("Entry")).toHaveValue("main");
+    await dialog.getByRole("button", { name: "Add input" }).click();
+    await dialog.getByLabel("Input 1 name").fill("task_id");
+    await dialog.getByLabel("Input 1 value").fill("fixture");
+    await page.screenshot({ path: testInfo.outputPath("start.png") });
+    await dialog.getByRole("button", { name: "Submit" }).click();
+    await expect(dialog.getByText("Run start confirmed")).toBeVisible();
+    await dialog.getByRole("button", { name: "Close action" }).click();
+    await page.getByRole("button", { name: "join First join" }).click();
+    await page.getByRole("link", { name: "Line 3" }).click();
+    await expect(page.getByText("Fixture description for Recovery.")).toBeFocused();
+    await page.reload();
+    await expect(page.getByText("Fixture description for Recovery.")).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });
 }
