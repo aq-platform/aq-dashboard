@@ -41,7 +41,7 @@ for (const width of [1440, 390, 320]) for (const kind of ["invoke", "decide", "w
     const value = page.getByRole("region", { name: "Values in this run", exact: true }).getByRole("button", { name: "draft", exact: true });
     await value.press("Enter");
     await expect(value).toHaveAttribute("aria-pressed", "true");
-    for (const id of ["invoke", "call", "join"]) await expect(diagram.locator(`[data-step-id="${id}"][data-value-related="true"]`)).toHaveCount(1);
+    for (const id of ["invoke", "call", "join"]) await expect(diagram.locator(`.react-flow__node[data-id="${id}"] [data-value-related="true"]`)).toHaveCount(1);
   });
 }
 
@@ -51,15 +51,15 @@ for (const width of [1440, 390, 320]) {
     await page.goto("/playbooks?playbook=recovery");
     const first = page.getByRole("button", { name: "join First join" });
     await expect(first).toBeVisible();
-    await expect(page.locator("svg text").filter({ hasText: "Recovery attempts" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Workflow chains" })).toContainText("Recovery attempts");
     const diagram = page.getByRole("region", { name: "Workflow diagram" });
-    await expect(diagram.locator("svg > text").first()).toHaveCSS("paint-order", /^stroke/);
-    await expect(diagram.locator("svg > text ~ path")).toHaveCount(0);
+    await expect(diagram.locator(".react-flow__node-step")).toHaveCount(3);
+    await expect(diagram.getByRole("button", { name: "Fit view" })).toBeVisible();
     for (const label of ["Calls", "Reacts to", "Takes", "Ends with", "Called by"]) await expect(page.locator("dt").getByText(label, { exact: true })).toBeVisible();
     await first.click();
-    await expect(page.getByRole("region", { name: "Step details" })).toContainText("join-one");
+    await expect(page.getByRole("complementary", { name: "Step details" })).toContainText("join-one");
     await page.getByRole("button", { name: "join Second join" }).click();
-    await expect(page.getByRole("region", { name: "Step details" })).toContainText("join-two");
+    await expect(page.getByRole("complementary", { name: "Step details" })).toContainText("join-two");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(axe.violations).toEqual([]);
@@ -177,7 +177,7 @@ for (const width of [1440, 390]) {
         const playbook = playbooks.find(book => url.pathname === `/api/playbooks/library/${book.id}`);
         if (playbook) return Response.json(playbook);
         const target = url.pathname === "/api/playbooks/library/recovery/graph" ? "review" : url.pathname === "/api/playbooks/library/review/graph" ? "routing" : null;
-        if (target) return Response.json({ ...graph, chains: [], steps: graph.steps.filter(step => step.kind === "call").map(step => ({ ...step, title: target === "review" ? "Publish" : "Ship", detail: { ...step.detail, playbook_id: target } })) });
+        if (target) return Response.json({ ...graph, entries: { main: "call" }, chains: [], steps: graph.steps.filter(step => step.kind === "call").map(step => ({ ...step, exits: [], error_exit: null, title: target === "review" ? "Publish" : "Ship", detail: { ...step.detail, playbook_id: target } })) });
         return original(input, init);
       };
     }, { graph: scopedGraphFixture, playbooks: callPlaybooks });

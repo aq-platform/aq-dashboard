@@ -18,7 +18,7 @@ function definitions(graph = false) { capability(true, graph); server.use(http.g
 test("direct current Definitions reads neither runs, admissions nor historical startup metadata", async () => {
   definitions(); let unrelated = 0;
   server.use(http.get("/api/playbooks/inspection/runs", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/admissions", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/loaded-definitions", () => { unrelated++; return HttpResponse.json({}); }));
-  renderApp("/playbooks");
+  renderApp("/playbooks?view=definitions");
   // Bootstrap/session activation and page mount precede the first catalog read.
   // Observe each stage before starting the list's normal assertion deadline.
   await screen.findByRole("navigation", { name: "Primary" });
@@ -33,7 +33,7 @@ test.each(["all", "project"])("workflow reads use the selected %s scope, never a
     filters.push(new URL(request.url).searchParams.get("project_id"));
     return HttpResponse.json({ api_version: "playbooks-definition-graph-1", namespace, artifact: items[0]!.key, graph: null });
   }));
-  renderApp(scope === "project" ? `/playbooks?scope=project:${namespace.project_id}` : "/playbooks");
+  renderApp(scope === "project" ? `/playbooks?view=definitions&scope=project:${namespace.project_id}` : "/playbooks?view=definitions");
   const list = await screen.findByRole("list", { name: "Current playbook definitions" });
   await userEvent.click(within(list).getByRole("button", { name: /^Contract fixture/ }));
   await waitFor(() => expect(filters.length).toBeGreaterThan(0));
@@ -160,13 +160,13 @@ test("a second exact 409 stops automatic reloads and offers Try again", async ()
     const revision = String(4 + lists);
     return HttpResponse.json({ ...definitionCatalog([first]), metadata_revision: revision, state_revision: revision });
   }));
-  renderApp(`/playbooks?view=definitions&definition=${encodeURIComponent(first.key)}`);
+  const { router } = renderApp(`/playbooks?view=definitions&definition=${encodeURIComponent(first.key)}`);
   const error = await screen.findByRole("alert");
   expect(error).toHaveTextContent("Couldn't load current playbook definitions.");
   expect(within(error).getByRole("button", { name: "Try again" })).toBeVisible();
   expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
-  // Clearing selection through the tab must not resurrect a known stale roster.
-  await userEvent.click(screen.getByRole("tab", { name: "Library" }));
+  // Clearing an artifact selection stays within the explicit catalog route.
+  await act(() => router.navigate("/playbooks?view=definitions"));
   expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
   expect(lists).toBe(2);
   expect(exactRevisions).toEqual(["5", "6"]);
@@ -230,7 +230,7 @@ test("one playbook groups retained digests under the version chosen by its bindi
       return HttpResponse.json({...activationCatalog([binding]), metadata_revision:snapshot.metadata_revision, incarnation:snapshot.incarnation});
     }),
   );
-  const {router} = renderApp("/playbooks?view=library");
+  const {router} = renderApp("/playbooks?view=definitions");
   const roster = await screen.findByRole("list",{name:"Current playbook definitions"});
   expect(within(roster).getAllByRole("listitem")).toHaveLength(1);
   const active = await within(roster).findByRole("button",{name:/Currently bound/});

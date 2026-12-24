@@ -1,5 +1,6 @@
+import { stubReactFlowDom } from "../../test/reactFlow";
 import { readRetry } from "../../api/retry";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -8,7 +9,6 @@ import confirmed from "../../../contracts/live/dashboard-actions/fixtures/operat
 import { handlersFor } from "../../mocks/handlers";
 import { renderApp } from "../../test/renderApp";
 
-vi.mock("./scopedContracts", async importOriginal => ({ ...await importOriginal<object>(), scopedPlaybooks: true }));
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() => server.resetHandlers(...handlersFor("default", { fixtures: true })));
@@ -82,12 +82,14 @@ test("project scope orders its group before Server and excludes other projects",
 test("every join stays selectable inside a labelled chain", async () => {
   renderApp("/playbooks?playbook=recovery");
   const first = await screen.findByRole("button", { name: "join First join" });
-  expect(document.querySelector(".graph svg rect")).toBeInTheDocument();
-  expect(screen.getByText("Recovery attempts", { selector: "text" })).toBeInTheDocument();
-  await userEvent.click(first);
-  expect(screen.getByRole("region", { name: "Step details" })).toHaveTextContent("join-one");
-  await userEvent.click(screen.getByRole("button", { name: "join Second join" }));
-  expect(screen.getByRole("region", { name: "Step details" })).toHaveTextContent("join-two");
+  expect(document.querySelector(".react-flow__node-step .card[data-kind=join]")).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Workflow chains" })).toHaveTextContent("Recovery attempts");
+  expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Fit view" })).toBeInTheDocument();
+  fireEvent.click(first);
+  expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("join-one");
+  fireEvent.click(screen.getByRole("button", { name: "join Second join" }));
+  expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("join-two");
 });
 
 test("empty and failed library reads have explicit states", async () => {
@@ -126,7 +128,7 @@ test("compile feedback compares both child differences and opens the selected wo
   expect(await screen.findByRole("tab", { name: "Workflow" })).toHaveAttribute("aria-selected", "true");
   const step = await screen.findByRole("button", { name: "return Child result", pressed: true });
   expect(step).toHaveFocus();
-  expect(screen.getByRole("region", { name: "Step details" })).toHaveTextContent("child-only");
+  expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("child-only");
   await act(() => router.navigate(-1));
   expect(await screen.findByRole("tabpanel", { name: "Compile" })).toBeInTheDocument();
 });
@@ -238,7 +240,7 @@ test("manual starts require an explicit project and pin the active source revisi
 
 test("a source line opens the description and focuses the corresponding passage", async () => {
   renderApp("/playbooks?playbook=recovery");
-  await userEvent.click(await screen.findByRole("button", { name: "join First join" }));
+  fireEvent.click(await screen.findByRole("button", { name: "join First join" }));
   await userEvent.click(screen.getByRole("link", { name: "Line 3" }));
   expect(await screen.findByText("Fixture description for Recovery.")).toHaveFocus();
   expect(screen.getByRole("tab", { name: "Description" })).toHaveAttribute("aria-selected", "true");
@@ -280,4 +282,29 @@ test("scoped library reads recover from capacity limits and stop on denial", asy
   await act(() => queryClient.invalidateQueries());
   await screen.findByRole("alert");
   expect(reads).toBe(3);
+});
+
+let restoreGraphDom: () => void;
+beforeAll(() => { restoreGraphDom = stubReactFlowDom(); });
+afterAll(() => restoreGraphDom());
+
+// Exercise the real route with no scopedContracts mock: build flags must never
+// disconnect the tree or switch the selected playbook back to the old cards.
+test("default library keeps the tree and current graph together", async () => {
+  const { router } = renderApp("/playbooks");
+  const tree = await screen.findByRole("tree", { name: "Scoped playbooks" });
+  expect(within(tree).getByRole("treeitem", { name: "Server" })).toBeVisible();
+  expect(within(tree).getByRole("treeitem", { name: "p1" })).toBeVisible();
+  await userEvent.click(within(tree).getByText("Review child", { selector: "strong" }));
+  const node = await screen.findByRole("button", { name: "return Child result" });
+  expect(router.state.location.search).toBe("?playbook=review");
+  expect(node).toHaveClass("react-flow__node-step");
+  expect(node.querySelector('.card[data-kind="return"] strong')).toHaveTextContent("Child result");
+  expect(node.querySelector(".kind svg")).toBeInTheDocument();
+  const diagram = screen.getByRole("region", { name: "Workflow diagram" });
+  for (const name of ["Zoom in", "Zoom out", "Fit view"]) expect(within(diagram).getByRole("button", { name })).toBeVisible();
+  for (const name of ["Workflow", "Description", "Compile", "Versions"]) expect(screen.getByRole("tab", { name })).toBeVisible();
+  for (const name of ["Calls", "Reacts to", "Takes", "Ends with", "Called by"]) expect(screen.getByText(name, { selector: "dt" })).toBeVisible();
+  fireEvent.click(node);
+  expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("Child result");
 });

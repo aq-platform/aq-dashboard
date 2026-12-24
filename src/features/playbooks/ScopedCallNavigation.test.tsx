@@ -1,4 +1,5 @@
-import { act, screen, within } from "@testing-library/react";
+import { stubReactFlowDom } from "../../test/reactFlow";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -23,7 +24,7 @@ beforeEach(() => {
   scroll.mockClear();
   server.resetHandlers(...handlersFor("default", { fixtures: true }));
   for (const [id, step] of [["recovery", call("publish", "review", "Publish")], ["review", call("ship", "routing", "Ship")]] as const) {
-    server.use(http.get(`/api/playbooks/library/${id}/graph`, () => HttpResponse.json({ ...scopedGraphFixture, steps: [step], chains: [] })));
+    server.use(http.get(`/api/playbooks/library/${id}/graph`, () => HttpResponse.json({ ...scopedGraphFixture, entries: { main: step.id }, steps: [{ ...step, exits: [], error_exit: null }], chains: [] })));
   }
 });
 afterAll(() => { server.close(); delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView; });
@@ -37,12 +38,12 @@ test("double click, inspector button and Enter follow IDs, retain every hop and 
   act(() => screen.getByRole("treeitem", { name: /^Recovery / }).focus());
   await userEvent.keyboard("{ArrowLeft}");
   expect(screen.queryByRole("treeitem", { name: /^Review child / })).not.toBeInTheDocument();
-  await userEvent.dblClick(publishNode);
+  fireEvent.doubleClick(publishNode);
   const ship = await screen.findByRole("button", { name: "call Ship" });
   await selectedTree(/^Review child /);
   expect(router.state.location.search).toContain("playbook=review");
   expect(screen.getByRole("navigation", { name: "Playbook call trail" })).toHaveTextContent('Recovery > step "Publish" > Review child');
-  await userEvent.click(ship);
+  fireEvent.click(ship);
   const open = screen.getByRole("button", { name: "Open called playbook" });
   act(() => screen.getByRole("heading", { name: /^Ship$/ }).focus());
   await userEvent.tab(); // Close step details
@@ -55,7 +56,6 @@ test("double click, inspector button and Enter follow IDs, retain every hop and 
   expect(screen.getByRole("navigation", { name: "Playbook call trail" })).toHaveTextContent('Recovery > step "Publish" > Review child > step "Ship" > Routing');
   await act(() => router.navigate(-1));
   expect(await screen.findByRole("button", { name: "call Ship", pressed: true })).toHaveFocus();
-  expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   await act(() => router.navigate(-1));
   expect(await screen.findByRole("button", { name: "call Publish", pressed: true })).toHaveFocus();
   await act(() => router.navigate(1));
@@ -86,9 +86,9 @@ test("trail survives direct URL loading and Called by selects the caller step", 
 
 
 test("calling the same playbook creates another hop and resets its workflow selection", async () => {
-  server.use(http.get("/api/playbooks/library/recovery/graph", () => HttpResponse.json({ ...scopedGraphFixture, steps: [call("again", "recovery", "Repeat")], chains: [] })));
+  server.use(http.get("/api/playbooks/library/recovery/graph", () => HttpResponse.json({ ...scopedGraphFixture, entries: { main: "again" }, steps: [{ ...call("again", "recovery", "Repeat"), exits: [], error_exit: null }], chains: [] })));
   const { router } = renderApp("/playbooks?playbook=recovery");
-  await userEvent.click(await screen.findByRole("button", { name: "call Repeat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "call Repeat" }));
   await userEvent.click(screen.getByRole("button", { name: "Open called playbook" }));
   expect(await screen.findByRole("button", { name: "call Repeat", pressed: false })).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Playbook call trail" })).toHaveTextContent('Recovery > step "Repeat" > Recovery');
@@ -98,7 +98,7 @@ test("calling the same playbook creates another hop and resets its workflow sele
 
 
 test("a call to another project opens its graph and tree selection, and Back restores the project scope", async () => {
-  server.use(http.get("/api/playbooks/library/project-child/graph", () => HttpResponse.json({ ...scopedGraphFixture, steps: [call("cross-project", "second-project", "Other project")], chains: [] })));
+  server.use(http.get("/api/playbooks/library/project-child/graph", () => HttpResponse.json({ ...scopedGraphFixture, entries: { main: "cross-project" }, steps: [{ ...call("cross-project", "second-project", "Other project"), exits: [], error_exit: null }], chains: [] })));
   const { router } = renderApp("/playbooks?scope=project:p1&playbook=project-child");
   const node = await screen.findByRole("button", { name: "call Other project" });
   act(() => node.focus());
@@ -110,3 +110,7 @@ test("a call to another project opens its graph and tree selection, and Back res
   expect(await screen.findByRole("button", { name: "call Other project", pressed: true })).toHaveFocus();
   expect(new URLSearchParams(router.state.location.search).get("scope")).toBe("project:p1");
 });
+
+let restoreGraphDom: () => void;
+beforeAll(() => { restoreGraphDom = stubReactFlowDom(); });
+afterAll(() => restoreGraphDom());

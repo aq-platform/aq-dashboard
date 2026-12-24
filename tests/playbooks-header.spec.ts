@@ -40,9 +40,7 @@ for (const vp of VIEWPORTS) {
 
     test("the library opens first beneath the compact header", async ({ page }) => {
       await page.goto("/playbooks");
-      const library = process.env.VITE_SCOPED_PLAYBOOKS === "true"
-        ? page.getByRole("tree", { name: "Scoped playbooks" })
-        : page.getByRole("list", { name: "Current playbook definitions" });
+      const library = page.getByRole("tree", { name: "Scoped playbooks" });
       await expect(library).toBeVisible({ timeout: 30_000 });
       const h1 = await box(page.getByRole("heading", { level: 1, name: "Playbooks" }));
       await expect(page.getByText("Inspect policy and follow each execution.", { exact: true })).toHaveCount(0);

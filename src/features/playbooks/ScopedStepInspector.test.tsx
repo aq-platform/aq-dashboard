@@ -1,3 +1,4 @@
+import { stubReactFlowDom } from "../../test/reactFlow";
 import axe from "axe-core";
 import { createRef } from "react";
 import { render, screen, within, fireEvent } from "@testing-library/react";
@@ -113,7 +114,7 @@ describe("scoped step inspector", () => {
     expect(inspector.querySelector("details")).toBeNull();
     expect(within(inspector).getByRole("heading", { name: "Inspect call" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "draft" }));
-    expect([...container.querySelectorAll('[data-value-related="true"]')].map(node => node.getAttribute("data-step-id")).sort()).toEqual(["call", "invoke", "join"]);
+    expect([...container.querySelectorAll('[data-value-related="true"]')].map(node => node.closest("[data-id]")?.getAttribute("data-id")).sort()).toEqual(["call", "invoke", "join"]);
     fireEvent.click(screen.getByRole("button", { name: "draft" }));
     expect(container.querySelectorAll('[data-value-related="true"]')).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Close step details" }));
@@ -142,3 +143,7 @@ it("has no structural WCAG A/AA violations across all kind renderers and values"
     unmount();
   }
 });
+
+let restoreGraphDom: () => void;
+beforeAll(() => { restoreGraphDom = stubReactFlowDom(); });
+afterAll(() => restoreGraphDom());
