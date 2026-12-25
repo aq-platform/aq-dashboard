@@ -28,6 +28,16 @@ test("renders headings, lists, emphasis, links, code, quotes, rules, tables and 
   expect(link).toHaveAttribute("href", "https://example.com/a"); expect(link).toHaveAttribute("target", "_blank"); expect(link).toHaveAttribute("rel", "noopener noreferrer");
 });
 
+test("an owner decision's API address opens the Decisions page", () => {
+  const id = "1e80ed93-d172-5bba-b945-a2b52bab939e";
+  render(<MemoryRouter><SupervisorMarkdown source={`[full](http://127.0.0.1:28080/api/human/owner-decisions/${id}) [path](/api/human/owner-decisions/${id})`} /></MemoryRouter>);
+  for (const name of ["full", "path"]) {
+    const link = screen.getByRole("link", { name });
+    expect(link).toHaveAttribute("href", `/decisions/${id}?kind=question`);
+    expect(link).not.toHaveAttribute("target");
+  }
+});
+
 test("plain text stays readable", () => {
   render(<SupervisorMarkdown source="Just a plain reply, nothing special." />);
   expect(screen.getByText("Just a plain reply, nothing special.")).toBeInTheDocument();

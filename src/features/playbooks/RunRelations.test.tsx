@@ -17,6 +17,7 @@ test("wait kinds have typed labels and unknown kinds keep their words", () => {
   expect(shortRunId("run-0000000000000285")).toBe("run-285");
   expect(shortRunId("custom-run")).toBe("custom-run");
   expect(shortRunId(`sha256:${"a".repeat(64)}`)).toBe("sha256:aaaaaa…");
+  expect(shortRunId(`event-sha256:${"a".repeat(64)}`)).toBe("event:aaaaaa…");
 });
 
 test("waiting on shows the typed kind, reason and pending operations without an invented decision link", () => {

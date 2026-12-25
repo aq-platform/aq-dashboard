@@ -1,4 +1,5 @@
 import { canonicalUuid, timestampMs, ContractError, isRecord } from "./contract";
+import { plainText } from "./plainText";
 
 /**
  * F5 agent questions as the decision inbox reads them. The read shape is the live
@@ -121,7 +122,7 @@ function question(v: unknown): QuestionSummary {
     decisionId: v.decision_id, revision: v.decision_revision, state: v.state, projectId: v.project_id, workspaceId: v.workspace_id, taskId: v.task_id, supervisor,
     taskTitle: taskTitle(v.task_title),
     dismissible: supervisor && v.state === "pending" && v.checkpoint == null && v.result == null,
-    question: v.question, askedAt: v.asked_at_ms, expires: v.expires_at_ms,
+    question: plainText(v.question), askedAt: v.asked_at_ms, expires: v.expires_at_ms,
     ...answerFields(v),
     ...choiceFields(v),
   };

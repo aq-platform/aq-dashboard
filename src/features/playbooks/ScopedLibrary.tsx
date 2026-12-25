@@ -14,6 +14,7 @@ import { ScopedVersions } from "./ScopedVersions";
 import { ScopedWorkflow } from "./ScopedWorkflow";
 import { ScopedDescription } from "./ScopedDescription";
 import { AddPlaybook, DeletePlaybook } from "./ScopedActions";
+import { withShape } from "./shapeWords";
 import { CallTrail, readCallTrail, withCallTrail } from "./scopedCallTrail";
 import styles from "./ScopedLibrary.module.css";
 
@@ -113,8 +114,8 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
       <dl className={styles.facts}>
         <FactList title="Calls" items={data.calls.map(command => <a href={`#command-${encodeURIComponent(command)}`}>{command}</a>)} />
         <FactList title="Reacts to" items={data.reacts_to.map(event => <a href={`#event-${encodeURIComponent(event)}`}>{event}</a>)} />
-        <FactList title="Takes" items={Object.entries(data.entries).map(([name, entry]) => <a href={`#entry-${encodeURIComponent(name)}`}>{name}: {JSON.stringify(entry.takes)}</a>)} />
-        <FactList title="Ends with" items={Object.entries(data.entries).flatMap(([name, entry]) => Object.entries(entry.ends_with).map(([outcome, shape]) => <a href={`#outcome-${encodeURIComponent(name)}-${encodeURIComponent(outcome)}`}>{name} → {outcome}: {JSON.stringify(shape)}</a>))} />
+        <FactList title="Takes" items={Object.entries(data.entries).map(([name, entry]) => <a href={`#entry-${encodeURIComponent(name)}`}>{withShape(name, entry.takes)}</a>)} />
+        <FactList title="Ends with" items={Object.entries(data.entries).flatMap(([name, entry]) => Object.entries(entry.ends_with).map(([outcome, shape]) => <a href={`#outcome-${encodeURIComponent(name)}-${encodeURIComponent(outcome)}`}>{withShape(`${name} → ${outcome}`, shape)}</a>))} />
         <FactList title="Called by" items={data.called_by.map(caller => <Link to={link(caller.playbook_id, caller.step_id)}>{caller.playbook_name} · {caller.step_id}</Link>)} />
       </dl>
     </header>
@@ -131,7 +132,7 @@ function PlaybookDetail({ id, nodes }: { id: string; nodes: PlaybookNode[] }) {
       {data.calls.map(command => <p key={command} id={`command-${encodeURIComponent(command)}`}>Command: {command}</p>)}
       {data.reacts_to.map(event => <p key={event} id={`event-${encodeURIComponent(event)}`}>Event: {event}</p>)}
       {Object.entries(data.entries).map(([name, entry]) => <section key={name} id={`entry-${encodeURIComponent(name)}`}><h3>{name}</h3><pre>{JSON.stringify(entry.takes, null, 2)}</pre>
-        {Object.entries(entry.ends_with).map(([outcome, shape]) => <p key={outcome} id={`outcome-${encodeURIComponent(name)}-${encodeURIComponent(outcome)}`}>{outcome}: {JSON.stringify(shape)}</p>)}
+        {Object.entries(entry.ends_with).map(([outcome, shape]) => <p key={outcome} id={`outcome-${encodeURIComponent(name)}-${encodeURIComponent(outcome)}`}>{withShape(outcome, shape)}</p>)}
       </section>)}
     </details>
   </Panel>;
