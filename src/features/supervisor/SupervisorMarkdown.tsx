@@ -7,6 +7,8 @@ import { scopeSearch } from "../../app/scope";
 import styles from "./SupervisorConversation.module.css";
 
 const external = /^https?:\/\//i;
+/** Supervisors cite an owner decision by its API address, on whatever host they reach AQ by; the owner reads it on the Decisions page. */
+const ownerDecision = /^(?:https?:\/\/[^/]+)?\/api\/human\/owner-decisions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 const SKIP_CONTAINERS = new Set(["link", "linkReference", "definition", "code", "inlineCode", "html", "yaml", "toml"]);
 
 type MdastNode = {
@@ -152,6 +154,8 @@ const components: Components = {
       const { "data-task-ref": _marker, ...linkProps } = rest;
       return <Link {...linkProps} to={href}>{children}</Link>;
     }
+    const decision = ownerDecision.exec(href);
+    if (decision) return <Link {...rest} to={`/decisions/${decision[1]}?kind=question`}>{children}</Link>;
     return external.test(href)
       ? <a {...rest} href={href} target="_blank" rel="noopener noreferrer">{children}</a>
       : <a {...rest} href={href}>{children}</a>;
