@@ -5,7 +5,7 @@ import { playbookRoute, usePlaybookNavigation } from "./usePlaybookNavigation";
 import { apiGet } from "../../api/client";
 import { scopedKey, type QueryContext } from "../../api/queryKeys";
 import type { Scope } from "../../api/wire/proposed";
-import { adaptAdmissions, adaptRuns, mergeRunPages, type Run } from "../../api/adapters/playbooks";
+import { adaptAdmissions, adaptRuns, mergeRunPages, shownStatus, type Run } from "../../api/adapters/playbooks";
 import { useSession } from "../../app/session";
 import { scopeSearch, useScope } from "../../app/scope";
 import { CATALOG_CAPABILITY } from "../../api/adapters/playbookCatalog";
@@ -40,7 +40,7 @@ function filteredRuns(rows: Run[], selection: RunSelection) {
   const { filter, range, observedAt } = selection;
   const windowMs = RANGES.find(r => r.key === range)?.ms ?? null;
   const earliest = observedAt === undefined || windowMs === null ? -Infinity : observedAt - windowMs;
-  const shown = rows.filter(r => r.admittedAt >= earliest && (filter === DEFAULT_STATE || r.status === filter));
+  const shown = rows.filter(r => r.admittedAt >= earliest && (filter === DEFAULT_STATE || shownStatus(r) === filter));
   // Only a narrowing filter the user chose is announced; the default window is named by its own control (ISSUE-005).
   const filtering = filter !== DEFAULT_STATE || (range !== DEFAULT_RANGE && windowMs !== null);
   // Run links keep the list filters, so Back and "All runs" return to the same narrowed list.

@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
 import { scopedKey } from "../../api/queryKeys";
 import { ArrowLeft, ArrowRight, Calendar, ChevronRight, FileText, RefreshCw, Settings2 } from "lucide-react";
-import { adaptRunDetail, statusLabel, timestamp, type Run, type Admission } from "../../api/adapters/playbooks";
+import { adaptRunDetail, shownStatus, statusLabel, timestamp, type Run, type Admission } from "../../api/adapters/playbooks";
 import { useSession } from "../../app/session";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { scopeSearch, useScope } from "../../app/scope";
@@ -148,10 +148,10 @@ export function Playbooks() {
 function RunRows({ runs, runId, listSearch, runsNow }: { runs: Run[]; runId?: string; listSearch: string; runsNow: string | null }) {
   return <ul className={styles.runs} aria-label="Playbook runs">{runs.map(r => <li key={r.id}>
     <Link className={styles.runLink} data-selected={r.id === runId} aria-current={r.id === runId ? "page" : undefined} to={{ pathname: `/playbooks/runs/${encodeURIComponent(r.id)}`, search: listSearch }}>
-      <Icon icon={runStatusIcon(r.status)} size={24} className={styles.runGlyph} data-state={r.status} />
+      <Icon icon={runStatusIcon(shownStatus(r))} size={24} className={styles.runGlyph} data-state={shownStatus(r)} />
       <strong className={styles.runTitle} title={r.entry}>{humanize(r.entry)}</strong>
       <span className={styles.runMeta}><span title={r.id} aria-hidden="true">{shortRunId(r.id)}</span><span className="visually-hidden">{r.id}</span> · <Age at={r.admittedAt} now={runsNow} /></span>
-      <span className={styles.chip} data-state={r.status}><span className={styles.dot} aria-hidden="true" />{statusLabel(r.status)}</span>
+      <span className={styles.chip} data-state={shownStatus(r)}><span className={styles.dot} aria-hidden="true" />{statusLabel(shownStatus(r))}</span>
       <Icon icon={ChevronRight} size={16} className={styles.chevron} />
     </Link></li>)}</ul>;
 }
@@ -211,7 +211,7 @@ function RunInspector({ id, project, loaded, retryWithRuns }: { id: string; proj
   return <section className={styles.inspector} aria-label={`Run ${r.id}`}>
     <header className={styles.inspectorHeader}>
       <h2 ref={heading} tabIndex={-1} title={r.entry}>{humanize(r.entry)}</h2>
-      <span className={styles.badge} data-state={r.status}>{statusLabel(r.status)}</span>
+      <span className={styles.badge} data-state={shownStatus(r)}>{statusLabel(shownStatus(r))}</span>
       <ActionButton className={styles.iconButton} aria-label="Refresh run" title="Refresh run" disabled={query.isFetching} onClick={() => void query.refetch()}><Icon icon={RefreshCw} size={18} /></ActionButton>
       <p className={styles.meta}><span title={r.id}>{shortRunId(r.id)}</span>{projectLabel && <> · <span>{projectLabel}</span></>} · Started <Age at={r.admittedAt} now={now} /></p>
       <CancelRun className={styles.runAction} project={namespace.projectId} run={r.id} status={r.status} />

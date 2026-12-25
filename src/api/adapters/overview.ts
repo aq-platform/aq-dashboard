@@ -27,6 +27,11 @@ function total(v: unknown): TotalView {
  expect(nullable(v.value, value => typeof value === 'number' && Number.isFinite(value) && value >= 0), issue);
  return adaptTotal(v as Total);
 }
+/** A zero from an incomplete source is a count AQ doesn't know, never "none". */
+function partialTotal(v: unknown): TotalView {
+ const read = total(v);
+ return read.value === 0 && read.accuracy === 'estimated' ? { value: null, accuracy: 'unknown' } : read;
+}
 function project(v:unknown) {if(!isRecord(v))throw new ContractError('Invalid overview project');return {id:text(v.id),label:text(v.label)};}
 function checkObservation(value: unknown) {
  const issue = 'Invalid source observation';
@@ -86,7 +91,7 @@ function movement(row: Overview['in_motion'][number]) {
  expect(isRecord(row.running), issue);
  if (row.next_constraint != null) expect(isRecord(row.next_constraint), issue);
  const constraint = row.next_constraint;
- return { project: project(row.project), running: total(row.running),
+ return { project: project(row.project), running: partialTotal(row.running),
   nextConstraint: constraint ? { kind: text(constraint.kind), explanation: text(constraint.explanation) } : null,
   lastProgressAt: timestamp(row.last_progress_at) };
 }
@@ -111,7 +116,7 @@ export function adaptOverview(input: unknown): OverviewView {
  const counts = {} as OverviewView['counts'];
  for (const key of ['running', 'ready', 'needs_you', 'recovering'] as const) {
   expect(isRecord(input.counts[key]), 'Missing overview count');
-  counts[key] = total(input.counts[key]);
+  counts[key] = partialTotal(input.counts[key]);
  }
  const sources = adaptSources(input.sources);
  return { counts, sources, attention: input.attention.map(attention), inMotion: input.in_motion.map(movement), recentOutcomes: input.recent_outcomes.map(outcome) };

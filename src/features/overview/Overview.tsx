@@ -127,7 +127,7 @@ export function attentionSentence(total: NeedsYou): string {
   // needs_you counts every attention item (decisions, offline workers, failed results...), so say "items" (RR-02).
   if (total.value === null) return "The number of items that need you is unknown.";
   const n = total.value;
-  if (n === 0) return total.accuracy === "estimated" ? "Few or no items need you." : "No items need you.";
+  if (n === 0) return "No items need you.";
   const phrase = `${n} ${n === 1 ? "item needs" : "items need"} you.`;
   return total.accuracy === "estimated" ? `About ${phrase}` : phrase;
 }

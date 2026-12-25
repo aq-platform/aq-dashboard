@@ -60,4 +60,6 @@ export function mergeRunPages(pages: Page<Run>[]) {
   return rows;
 }
 export function statusLabel(status: string) { return ({ admitted: "Admitted", running: "Running", waiting: "Waiting", finishing: "Finishing", cancelling: "Cancelling", blocked: "Needs attention", completed: "Completed", failed: "Failed", cancelled: "Cancelled" } as Record<string, string>)[status] ?? "Unsupported state"; }
+/** A run that returned `failed` ended with status `completed`; it is shown as failed. */
+export function shownStatus(run: Pick<Run, "status" | "outcome">) { return run.status === "completed" && run.outcome === "failed" ? "failed" : run.status; }
 export function timestamp(ms: number) { return new Date(ms).toISOString(); }

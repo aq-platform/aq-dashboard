@@ -82,19 +82,23 @@ function reasonAttempt(raw: Record<string, unknown>, reason: HoldReason) {
     // A task_held pause recorded before the task's first attempt names no attempt.
     check(raw.status === undefined || text(raw.status, 64));
   } else {
+    // Some recovery waits (stopped_source_not_found, launch_overdue) name the attempt without its status.
     check(validGraphId(raw.attempt_id));
-    check(text(raw.status, 64));
+    check(raw.status === undefined || text(raw.status, 64));
     reason.attempt_id = raw.attempt_id;
-    reason.status = raw.status;
+    if (raw.status !== undefined) reason.status = raw.status;
   }
 }
 
 const REASON_TEXT_LIMITS = { hold_reason: 96, role: 128, level: 128, ends_on: 1024 } as const;
 
+/** The owner retry reasons, which send `hold_reason: null` when none was recorded. */
+const NULL_HOLD_REASON_CODES = ["owner_retry_pending", "owner_retry_evidence_wait_expired"];
+
 function reasonDetails(raw: Record<string, unknown>, reason: HoldReason) {
   for (const key of Object.keys(REASON_TEXT_LIMITS) as (keyof typeof REASON_TEXT_LIMITS)[]) {
     const value = raw[key];
-    if (value === undefined || (value === null && raw.code === "owner_retry_pending")) continue;
+    if (value === undefined || (value === null && NULL_HOLD_REASON_CODES.includes(reason.code))) continue;
     check(text(value, REASON_TEXT_LIMITS[key]));
     reason[key] = value;
   }
@@ -110,7 +114,8 @@ function reasonDetails(raw: Record<string, unknown>, reason: HoldReason) {
 function holdReason(raw: unknown): HoldReason {
   check(isRecord(raw));
   check(openEnumValue(raw.code));
-  check(text(raw.message, 512));
+  // No length bound: delivery holds append their evidence, thousands of characters. The view clamps it (LongText).
+  check(text(raw.message, Infinity));
   const reason: HoldReason = { code: raw.code, message: raw.message };
   reasonAttempt(raw, reason);
   reasonDetails(raw, reason);

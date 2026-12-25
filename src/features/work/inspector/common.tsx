@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from "react";
 import { CopyValue, shortId } from "../../decisions/DecisionContext";
 import { formatAge } from "../../../components/time/relative";
 import { useServerNow } from "../../../components/time/useServerNow";
@@ -34,6 +34,15 @@ export function Ago({ at }: { at: string }) {
 /** "Not available on this server": a section whose capability isn't advertised never blocks the view (W69). */
 export function NotOffered({ what, reason }: { what: string; reason?: string }) {
   return <p className={styles.meta} role="note">{what} not available on this server{reason ? ` · ${reason}` : ""}.</p>;
+}
+
+/** AQ's own words, clamped with a "Show more" control when they are long. */
+export function LongText({ text }: { text: string }) {
+  const id = useId(), [expanded, setExpanded] = useState(false), long = text.length > 512;
+  return <>
+    <p id={id} className={styles.longText} data-clamped={(long && !expanded) || undefined}>{text}</p>
+    {long && <button type="button" className={styles.linkButton} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(v => !v)}>{expanded ? "Show less" : "Show more"}</button>}
+  </>;
 }
 
 /** `cancel_requested` → "Cancel requested". */

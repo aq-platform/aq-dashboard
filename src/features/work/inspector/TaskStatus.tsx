@@ -7,7 +7,7 @@ import { RetainedNotice } from "../../../components/QueryStatus/RetainedNotice";
 import { StatusIcon } from "../StatusIcon";
 import type { HoldReason, TaskRole, TaskWork } from "../taskWork";
 import { roleSourceLabel, useTaskRoles } from "../taskRole";
-import { IdValue, RanWithLine, humanize } from "./common";
+import { IdValue, LongText, RanWithLine, humanize } from "./common";
 import { TaskRoute } from "./TaskRoute";
 import styles from "./Inspector.module.css";
 
@@ -91,7 +91,7 @@ function reasonKey(reason: HoldReason) {
 
 function HoldReasonRow({ reason: r, holder }: { reason: HoldReason; holder?: string }) {
   return <li data-hold-reason={r.code}>
-      <p>{r.message}</p>
+      <LongText text={r.message} />
       {r.ends_on && <p className={styles.meta} data-hold-ends-on="">Ends when: {r.ends_on}</p>}
       {r.startup && <p className={styles.meta} data-startup-over-limit=""><span>Startup text <strong>{startupNumbers(r.startup)}</strong> · the limit is {startupLimit(r.startup)}</span></p>}
       {r.result_id && <p className={styles.meta}>Result <IdValue id={r.result_id} label="result ID" /></p>}
