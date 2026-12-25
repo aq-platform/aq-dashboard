@@ -29,6 +29,8 @@ for (const vp of VIEWPORTS) {
       await page.goto("/agents/sess-07");
       const pane = page.getByRole("region", { name: "Interactive agent terminal" });
       await expect(pane).toHaveAttribute("data-controlling");
+      // Connecting on load never takes the keyboard: typing starts with a click or tap in the terminal.
+      await expect(page.locator("body")).toBeFocused();
       const view = pane.getByRole("radiogroup", { name: "Output view" });
       if (vp.phone) await expect(view.getByRole("radio", { name: "Terminal" })).toHaveAttribute("aria-checked", "true");
       else await expect(view).toHaveCount(0);

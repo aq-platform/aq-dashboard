@@ -1,5 +1,5 @@
 import { ScopedLibrary } from "./ScopedLibrary";
-import { usePlaybookPage, url, MAX_PAGES, RUN_STATES, RANGES, DEFAULT_STATE, DEFAULT_RANGE, type Page } from "./usePlaybookPage";
+import { usePlaybookPage, url, RUN_STATES, RANGES, DEFAULT_STATE, DEFAULT_RANGE, type Page } from "./usePlaybookPage";
 import { TABS } from "./usePlaybookNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -21,7 +21,7 @@ import { ChildWorkflows, WaitingOn } from "./RunRelations";
 import { Icon, runStatusIcon } from "../../components/icons";
 import { Age, useObservedNow } from "./Age";
 import { humanize, InspectorTabs, RecentEvidence, RunTimeline, type InspectorTab } from "./RunTimeline";
-import { Digest, shortRunId, TechnicalIdentity } from "./identity";
+import { Digest, shortRunId, TechnicalIdentity, useRunName } from "./identity";
 import { CancelRun } from "./RunActions";
 import { StartRun } from "./StartRun";
 import { WorkflowGraph } from "./WorkflowGraph";
@@ -78,7 +78,6 @@ function RunPagination({ runs, runsNow }: Pick<Page, "runs" | "runsNow">) {
   if (!runs.data) return null;
   return <>
     {runs.hasNextPage && <ActionButton disabled={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>Load more runs</ActionButton>}
-    {runs.data.pages.length === MAX_PAGES && runs.data.pages[MAX_PAGES - 1]?.next && <p>Showing the first 100 loaded runs.</p>}
     {runs.data.pages[0] && <p className={styles.meta}>{runs.data.pages[0].namespace.name} · observed <Age at={runs.data.pages[0].observedAt} now={runsNow} /></p>}
   </>;
 }
@@ -145,12 +144,18 @@ export function Playbooks() {
   </div>;
 }
 
+/** The entry point, beside a playbook name, when it says something: nearly every run enters at `main`. */
+function namedEntry(run: Run) {
+  return run.definition && run.entry !== "main" ? `${humanize(run.entry)} · ` : null;
+}
+
 function RunRows({ runs, runId, listSearch, runsNow }: { runs: Run[]; runId?: string; listSearch: string; runsNow: string | null }) {
+  const runName = useRunName();
   return <ul className={styles.runs} aria-label="Playbook runs">{runs.map(r => <li key={r.id}>
     <Link className={styles.runLink} data-selected={r.id === runId} aria-current={r.id === runId ? "page" : undefined} to={{ pathname: `/playbooks/runs/${encodeURIComponent(r.id)}`, search: listSearch }}>
       <Icon icon={runStatusIcon(shownStatus(r))} size={24} className={styles.runGlyph} data-state={shownStatus(r)} />
-      <strong className={styles.runTitle} title={r.entry}>{humanize(r.entry)}</strong>
-      <span className={styles.runMeta}><span title={r.id} aria-hidden="true">{shortRunId(r.id)}</span><span className="visually-hidden">{r.id}</span> · <Age at={r.admittedAt} now={runsNow} /></span>
+      <strong className={styles.runTitle} title={runName(r)}>{runName(r)}</strong>
+      <span className={styles.runMeta}>{namedEntry(r)}<span title={r.id} aria-hidden="true">{shortRunId(r.id)}</span><span className="visually-hidden">{r.id}</span> · <Age at={r.admittedAt} now={runsNow} /></span>
       <span className={styles.chip} data-state={shownStatus(r)}><span className={styles.dot} aria-hidden="true" />{statusLabel(shownStatus(r))}</span>
       <Icon icon={ChevronRight} size={16} className={styles.chevron} />
     </Link></li>)}</ul>;
@@ -201,6 +206,7 @@ function RunInspector({ id, project, loaded, retryWithRuns }: { id: string; proj
   const [after, setAfter] = useState<string | null>(null);
   const query = useRunDetail(id, after, project);
   const projects = useProjects();
+  const runName = useRunName();
   const heading = useInspectorHeading(id, Boolean(query.data));
   const [tab, setTab] = useState<InspectorTab>("execution");
   const receivedAt = useMemo(() => performance.now(), [query.dataUpdatedAt]);
@@ -210,14 +216,14 @@ function RunInspector({ id, project, loaded, retryWithRuns }: { id: string; proj
   const projectLabel = projects.data?.view.find(p => p.id === namespace.projectId)?.label;
   return <section className={styles.inspector} aria-label={`Run ${r.id}`}>
     <header className={styles.inspectorHeader}>
-      <h2 ref={heading} tabIndex={-1} title={r.entry}>{humanize(r.entry)}</h2>
+      <h2 ref={heading} tabIndex={-1} title={r.definition ?? r.entry}>{runName(r)}</h2>
       <span className={styles.badge} data-state={shownStatus(r)}>{statusLabel(shownStatus(r))}</span>
       <ActionButton className={styles.iconButton} aria-label="Refresh run" title="Refresh run" disabled={query.isFetching} onClick={() => void query.refetch()}><Icon icon={RefreshCw} size={18} /></ActionButton>
-      <p className={styles.meta}><span title={r.id}>{shortRunId(r.id)}</span>{projectLabel && <> · <span>{projectLabel}</span></>} · Started <Age at={r.admittedAt} now={now} /></p>
+      <p className={styles.meta}>{namedEntry(r)}<span title={r.id}>{shortRunId(r.id)}</span>{projectLabel && <> · <span>{projectLabel}</span></>} · Started <Age at={r.admittedAt} now={now} /></p>
       <CancelRun className={styles.runAction} project={namespace.projectId} run={r.id} status={r.status} />
     </header>
     <div className={styles.pinStrip}>
-      <p><Icon icon={FileText} size={18} /><span>This run: <strong title={r.entry}>{humanize(r.entry)}</strong> · <Digest value={r.artifact} /></span></p>
+      <p><Icon icon={FileText} size={18} /><span>This run: <strong title={r.definition ?? r.entry}>{runName(r)}</strong> · <Digest value={r.artifact} /></span></p>
       <p className={styles.meta}>Current step: {humanize(r.step)}</p>
     </div>
     <RunIdentity run={r} />
@@ -227,7 +233,7 @@ function RunInspector({ id, project, loaded, retryWithRuns }: { id: string; proj
     </Panel>
     <div className={styles.lower}>
       <WaitingOn run={r} effects={effects} />
-      <ChildWorkflows run={r} loaded={loaded} search={search} />
+      <ChildWorkflows run={r} loaded={loaded} search={search} runName={runName} />
     </div>
     </> : tab === "events" ? <RecentEvidence receipts={receipts.items} next={receipts.next} paged={after !== null} observedAt={receipts.observedAt} receivedAt={receivedAt} onFirst={() => setAfter(null)} onNext={setAfter} />
     : <PinnedDefinition run={r} namespace={namespace} search={search} />}</InspectorTabs>

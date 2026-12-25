@@ -8,6 +8,7 @@ import commentEdit from "../../../contracts/live/dashboard-actions/fixtures/requ
 import commentDelete from "../../../contracts/live/dashboard-actions/fixtures/request-task-comment-delete.json";
 import { adaptGraphNeighborhood, adaptGraphPage } from "../../api/adapters/humanGraph";
 import { adaptTaskComments, adaptTaskHistory, adaptTaskSummary, adaptTaskWork, commentProblem } from "./taskWork";
+import { holdEvidence } from "./inspector/taskStatusLabels";
 import { freezeComment } from "./inspector/commentActions";
 import { listStatus, runningTask } from "./labels";
 import { filteredRows } from "./useTaskWorkspaceModel";
@@ -290,4 +291,11 @@ test("Running filter uses the server row state, irrespective of attempt observat
   expect(filteredRows([ready, running, held], "running", false, attempts)).toEqual([running]);
   expect(runningTask(ready, "running")).toBe(false);
   expect(runningTask(running, "finished")).toBe(true);
+});
+
+test("a stopped attempt is said to hold the task only while the read names a holder", () => {
+  const reason = { code: "handoff_successor_stuck", message: "Its handoff successor was refused.", recorded_at_ms: 1, attempt_id: uuid(30), status: "finished" };
+  const execution = { task_id: id, attempt_id: uuid(30), session_id: uuid(31), status: "finished" };
+  const explained = (value: unknown) => holdEvidence(adaptTaskWork(work([reason], { execution: value }), project, id).data).explainClaim;
+  expect([explained(execution), explained(null)]).toEqual([true, false]);
 });

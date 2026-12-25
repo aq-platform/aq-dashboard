@@ -134,3 +134,26 @@ test("the run inspector names the entry as the roster does and keeps the raw id 
   expect(within(detail).getByRole("heading", { level: 2, name: "Build artifact" })).toHaveAttribute("title", "build_artifact");
   expect(within(detail).getByText(/This run:/)).toHaveTextContent("This run: Build artifact");
 });
+test("runs are named by playbook and project; the entry shows only when it isn't main", async () => {
+  const id = "247ad3c0-d889-5a0c-9f00-7c5e72b157af";
+  const definition = { name: `project.${id}.587214c50081ba5dafc851085ea0bf1228a2e8ae01d008a2de5b7443f88c13d0`, version: "3", pinned_is_active: null, active: null };
+  server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities: ["playbooks.inspect", "projects.read"].map(name => ({ name, version: "1", enabled: true })) } })),
+    http.get("/api/v1/projects", () => HttpResponse.json({ ...bootstrap, data: { items: [{ id, label: "aq-worker" }], next_cursor: null, has_more: false, snapshot_id: "test", total: { value: 1, accuracy: "exact" } } })),
+    http.get("/api/playbooks/library/", () => HttpResponse.json({ items: [{ id: "delivery.publish", name: "delivery.publish" }] })),
+    http.get("/api/playbooks/inspection/runs", () => HttpResponse.json(playbookPage([{ ...runRecord(), definition }, { ...runRecord("run-0000000000000002"), definition, entry: "retry_publish" }]))));
+  renderApp("/playbooks?view=runs");
+  const list = await screen.findByRole("list", { name: "Playbook runs" });
+  await waitFor(() => expect(within(list).getAllByText("delivery.publish · aq-worker")).toHaveLength(2));
+  const [main, retry] = within(list).getAllByRole("link");
+  expect(main).not.toHaveTextContent("Main"); expect(retry).toHaveTextContent("Retry publish · ");
+});
+test("older runs stay reachable past the fourth page", async () => {
+  enabled(); let page = 0;
+  server.use(http.get("/api/playbooks/inspection/runs", () => { page++; return HttpResponse.json(playbookPage([runRecord(`run-${page}`)], page < 6 ? `cursor-${page}` : null)); }));
+  renderApp("/playbooks?view=runs"); const list = await screen.findByRole("list", { name: "Playbook runs" });
+  for (let count = 2; count <= 6; count++) {
+    await userEvent.click(screen.getByRole("button", { name: "Load more runs" }));
+    await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(count));
+  }
+  expect(screen.queryByRole("button", { name: "Load more runs" })).toBeNull();
+});

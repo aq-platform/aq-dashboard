@@ -1,4 +1,4 @@
-import { bindingName } from "./identity";
+import { bindingName, playbookDigests } from "./identity";
 import { readRetry } from "../../api/retry";
 import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -260,4 +260,14 @@ test("a project's deployment is named by its project and short digest; other bin
   const id = "247ad3c0-d889-5a0c-9f00-7c5e72b157af", binding = `project.${id}.797bec${"0".repeat(58)}`;
   expect(bindingName(binding, [{ id, label: "aq-worker" }])).toBe("aq-worker · 797bec");
   expect([bindingName(binding), bindingName("catalog-contract-binding", [{ id, label: "aq-worker" }])]).toEqual([binding, "catalog-contract-binding"]);
+});
+test("a deployment is named by its playbook in the library and its project", () => {
+  const id = "247ad3c0-d889-5a0c-9f00-7c5e72b157af", projects = [{ id, label: "aq-worker" }];
+  // The digest the live server gave the shipped `delivery.publish`, then sha256 of a library-created playbook's id.
+  const shipped = `project.${id}.587214c50081ba5dafc851085ea0bf1228a2e8ae01d008a2de5b7443f88c13d0`;
+  const created = `project.${id}.c5ab7fa274ee923d60220ed800b77e3940f7a9be4e190242e1189ef7668f5a95`;
+  const playbooks = playbookDigests([{ id: "delivery.publish", name: "delivery.publish" }, { id: "1f0c7a52-3b1e-4a55-9a0e-6d0b1c2d3e4f", name: "Nightly" }]);
+  expect(bindingName(shipped, projects, playbooks)).toBe("delivery.publish · aq-worker");
+  expect(bindingName(created, projects, playbooks)).toBe("Nightly · aq-worker");
+  expect(bindingName(shipped, [], playbooks)).toBe("delivery.publish");
 });

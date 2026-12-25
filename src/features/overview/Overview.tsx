@@ -386,7 +386,13 @@ function renderOverviewData({ query, data, search, gantt, taskContributions, can
   data: Read<OverviewView>; taskContributions: boolean; canOpenWork: boolean;
 }) {
   const { view, serverTime, coverage } = data;
-  const complete = coverage.state === "complete" && !query.isError && view.sources.every(source => source.coverage.state === "complete");
+  // Unconfirmed operations fill no count or list here, and AQ cuts their source at 100. The envelope sums up every
+  // source, so it says nothing more once that one is incomplete.
+  const incomplete = view.sources.filter(source => source.coverage.state !== "complete");
+  const partial = incomplete.length > 0 ? incomplete.some(source => source.source !== "operations") : coverage.state !== "complete";
+  const complete = !partial && !query.isError;
+  const results = view.sources.find(source => source.source === "results");
+  const outcomesComplete = results ? results.coverage.state === "complete" && !query.isError : complete;
   const attention = dedupeAttention(view.attention);
   const needsYou = reconcileNeedsYou(view.counts.needs_you, attention.length);
   return (
@@ -395,7 +401,7 @@ function renderOverviewData({ query, data, search, gantt, taskContributions, can
       {/* SO-13: a failed refresh or an offline browser marks the kept read with its age. */}
       <RetainedNotice query={query} className={styles.warning} />
       <WorkCounts counts={view.counts} needsYou={needsYou} />
-      {(coverage.state !== "complete" || view.sources.some(source => source.coverage.state !== "complete")) && (
+      {partial && (
         <p className={styles.warning} role="status">
           Some overview information is unavailable or incomplete. Counts and lists may be incomplete.{" "}
           <Link to={{ pathname: "/settings", search, hash: "#overview-diagnostics" }}>View diagnostics</Link>
@@ -415,7 +421,7 @@ function renderOverviewData({ query, data, search, gantt, taskContributions, can
               <summary>Recorded task details</summary>
               <RecordedTasks embedded serverTime={serverTime} />
             </details>}
-            <RecentOutcomes outcomes={view.recentOutcomes} complete={complete} search={search} serverTime={serverTime} />
+            <RecentOutcomes outcomes={view.recentOutcomes} complete={outcomesComplete} search={search} serverTime={serverTime} />
           </section>
         </div>
         <Infrastructure />

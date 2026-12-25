@@ -67,7 +67,7 @@ export function WaitingOn({ run, effects }: { run: Run; effects: Page<Effect> })
   </Panel>;
 }
 
-export function ChildWorkflows({ run, loaded, search }: { run: Run; loaded: readonly Run[]; search: string }) {
+export function ChildWorkflows({ run, loaded, search, runName }: { run: Run; loaded: readonly Run[]; search: string; runName(run: Run): string }) {
   const byId = new Map(loaded.map(r => [r.id, r]));
   return <Panel title={<span className={styles.panelTitle}><Icon icon={GitFork} size={20} />Child workflows</span>} className={styles.relationPanel}>
     {run.children.length > 0 && <ul className={styles.relationRows} aria-label="Child runs">{run.children.map(id => {
@@ -78,7 +78,7 @@ export function ChildWorkflows({ run, loaded, search }: { run: Run; loaded: read
       </li>;
       return <li key={id} className={styles.relationRow}>
         <StatusGlyph status={shownStatus(child)} />
-        <div className={styles.relationText}><strong title={child.entry}>{humanize(child.entry)}</strong><span className={styles.meta}>Owned child{child.outcome ? ` · outcome ${child.outcome}` : ""}</span></div>
+        <div className={styles.relationText}><strong title={child.definition ?? child.entry}>{runName(child)}</strong><span className={styles.meta}>Owned child{child.outcome ? ` · outcome ${child.outcome}` : ""}</span></div>
         <div className={styles.relationEnd}><span className={styles.relationStatus} data-state={shownStatus(child)}>{statusLabel(shownStatus(child))}</span><RunLink id={id} search={search} /></div>
       </li>;
     })}</ul>}

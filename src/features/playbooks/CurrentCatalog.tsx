@@ -8,10 +8,9 @@ import { adaptCatalog, CATALOG_CAPABILITY, mergeCatalogPages, sameCatalog, type 
 import { scopedKey } from "../../api/queryKeys";
 import { useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
-import { useProjects } from "../../app/useProjects";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, DetailList, Panel } from "../../components/layout/Workspace";
-import { Digest, TechnicalIdentity, bindingName, shortDigest } from "./identity";
+import { Digest, TechnicalIdentity, shortDigest, useBindingName } from "./identity";
 import { Age, useObservedNow } from "./Age";
 import { ActivationActions } from "./ActivationActions";
 import { boundArtifacts } from "./definitionVersions";
@@ -110,8 +109,8 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
   }
   const initial = primary(groups.values().next().value ?? []);
   const first = !compact && !selected && initial?.kind === "definition" ? initial : null;
-  const projects = useProjects().data?.view;
-  const itemName = (item: CatalogItem) => item.kind === "definition" ? humanize(item.name) : bindingName(item.binding, projects);
+  const bindingName = useBindingName();
+  const itemName = (item: CatalogItem) => item.kind === "definition" ? humanize(item.name) : bindingName(item.binding);
   function versionButton(item: CatalogItem, label?: string) {
     return <button ref={element => { if (element) buttons.current.set(item.key, element); else buttons.current.delete(item.key); }} className={styles.definitionLink}
       data-selected={item.key === (selected ?? first?.key)} aria-pressed={item.key === (selected ?? first?.key)} onClick={() => select(item.key)}>
