@@ -14,11 +14,19 @@ test("rejects foreign project, wrong version and mismatched run identity", () =>
   const d = runDetail(); d.effects.namespace = { ...PLAYBOOK_NAMESPACE, generation: "2" };
   expect(() => adaptRunDetail(d, null, d.run.id)).toThrow();
 });
-test("rejects oversized pages, duplicate/backward keys and cursors that skip rows", () => {
+test("rejects oversized pages, duplicate runs and empty cursors", () => {
   expect(() => adaptRuns(playbookPage(Array.from({ length: 26 }, () => runRecord())), null)).toThrow();
   expect(() => adaptRuns(playbookPage([runRecord(), runRecord()]), null)).toThrow();
-  expect(() => adaptRuns(playbookPage([runRecord()], "run-skipped"), null)).toThrow();
+  expect(() => adaptRuns(playbookPage([runRecord()], ""), null)).toThrow();
   const p = adaptRuns(playbookPage([runRecord()]), null); expect(() => mergeRunPages([p, p])).toThrow();
+});
+test("runs keep the server's order, ascending or newest first, with an opaque cursor", () => {
+  const ids = (p: { id: string }[]) => p.map(r => r.id);
+  for (const [first, second] of [[["run-1", "run-2"], ["run-3"]], [["run-3", "run-2"], ["run-1"]]] as const) {
+    const pages = [adaptRuns(playbookPage(first.map(id => runRecord(id)), "1793447995000:run-2"), null), adaptRuns(playbookPage(second.map(id => runRecord(id))), null)];
+    expect(pages.map(p => p.next)).toEqual(["1793447995000:run-2", null]);
+    expect(ids(mergeRunPages(pages))).toEqual([...first, ...second]);
+  }
 });
 test("rejects duplicate or backward receipt sequences without Number coercion", () => {
   const d = runDetail(); d.receipts.items[1]!.sequence = d.receipts.items[0]!.sequence;
