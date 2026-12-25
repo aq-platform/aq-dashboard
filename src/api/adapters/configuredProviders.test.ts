@@ -19,6 +19,16 @@ test("human-provider-accounts-2 per-profile entries are accepted and bounded", (
   for (const raw of [{ ...v2(), schema_version: 1 }, { ...v2(), accounts: [{ ...account, profiles: [{ ...profile, secret: "x" }] }] }, { ...v2(), accounts: [{ ...account, profiles: [profile, profile] }] }, { ...v2(), accounts: [{ ...account, profiles: [{ ...profile, needs_reload: "yes" }] }] }]) expect(() => adaptConfiguredProviders(raw)).toThrow();
 });
 
+test("human-provider-accounts-3 is read as its -2 page, without the sign-in state", () => {
+  const signIn = { state: "unknown", reason: "not_validated", evidence_at_ms: null, fresh_until_ms: null };
+  const profile = { id: "main", credential: "codex-main", enabled: true, needs_reload: false, provisionable: true, revision: 3, version: "7" };
+  const v3 = () => ({ contract: "human-provider-accounts-3", schema_version: 3, revision: 45, server_time_ms: 123, sign_in_fresh_for_ms: 1800000, source: "startup_configuration", accounts: [{ ...account, profiles: [{ ...profile, sign_in: signIn }], sign_in: signIn }] });
+  const page = adaptConfiguredProviders(v3());
+  expect(page.contract).toBe("human-provider-accounts-2");
+  expect(page.accounts).toEqual([{ ...account, profiles: [profile] }]);
+  for (const raw of [{ ...v3(), schema_version: 2 }, { ...v3(), sign_in_fresh_for_ms: "long" }, { ...v3(), accounts: [{ ...account, profiles: [profile], sign_in: "verified" }] }, { ...v3(), accounts: [{ ...account, profiles: [{ ...profile, secret: "x" }] }] }]) expect(() => adaptConfiguredProviders(raw)).toThrow();
+});
+
 test("startup inventory accepts numeric revisions and an absent configuration", () => {
   const v2 = { ...page(), contract: "human-provider-accounts-2", schema_version: 2, accounts: [] };
   expect(adaptConfiguredProviders({ ...v2, revision: null }).accounts).toEqual([]);

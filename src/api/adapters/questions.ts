@@ -80,7 +80,10 @@ function options(value: unknown): QuestionOption[] | null {
   if (value == null) return null;
   ensure(Array.isArray(value) && value.length >= 2 && value.length <= MAX_OPTIONS);
   const list = value.map(o => {
-    ensure(isRecord(o) && Object.keys(o).length === 2 && typeof o.option_id === "string" && OPTION_ID.test(o.option_id));
+    // An option that approves workspace access carries its scope; the label already says what it grants.
+    const scoped = isRecord(o) && Object.hasOwn(o, "workspace_approval");
+    ensure(isRecord(o) && Object.keys(o).length === (scoped ? 3 : 2) && typeof o.option_id === "string" && OPTION_ID.test(o.option_id));
+    ensure(!scoped || isRecord(o.workspace_approval));
     ensure(prose(o.label, MAX_OPTION_LABEL_BYTES));
     return { id: o.option_id, label: o.label };
   });

@@ -66,8 +66,26 @@ function validateAccounts(accounts: unknown[], version: 1 | 2): void {
   ensure(profiles <= 32);
 }
 
-/** Accepts human-provider-accounts-2 (per-profile entries) and the older count-only human-provider-accounts-1. */
-export function adaptConfiguredProviders(raw: unknown): ConfiguredProviders {
+/** human-provider-accounts-3 adds sign-in state, which no view reads yet: it is checked and dropped, leaving the -2 page. */
+function withoutSignIn(raw: unknown): unknown {
+  if (!isRecord(raw) || raw.schema_version !== 3 || raw.contract !== "human-provider-accounts-3") return raw;
+  const { sign_in_fresh_for_ms: fresh, accounts, ...page } = raw;
+  ensure((fresh === undefined || fresh === null || unsigned(fresh)) && Array.isArray(accounts));
+  const strip = (entry: unknown): Record<string, unknown> => {
+    ensure(isRecord(entry));
+    const { sign_in: signIn, ...rest } = entry;
+    ensure(signIn === undefined || (isRecord(signIn) && label(signIn.state)));
+    return rest;
+  };
+  return { ...page, schema_version: 2, contract: "human-provider-accounts-2", accounts: accounts.map(account => {
+    const rest = strip(account);
+    return Array.isArray(rest.profiles) ? { ...rest, profiles: rest.profiles.map(strip) } : rest;
+  }) };
+}
+
+/** Accepts human-provider-accounts-3 and -2 (per-profile entries) and the older count-only human-provider-accounts-1. */
+export function adaptConfiguredProviders(input: unknown): ConfiguredProviders {
+  const raw = withoutSignIn(input);
   shape(raw, "schema_version contract source server_time_ms revision accounts");
   ensure(integer(raw.server_time_ms));
   ensure(Array.isArray(raw.accounts) && raw.accounts.length <= 32);
