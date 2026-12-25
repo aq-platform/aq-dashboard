@@ -236,14 +236,57 @@ test("supervisor_dock_send_shows_pending_then_reply", async () => {
 });
 
 
-test("unenriched owner and supervisor history render literal text without interpreting Markdown destinations", async () => {
-  const body = "## Status\n\n[task](/work/message-supplied) **literal** <b>HTML</b>";
+test("owner and supervisor history render formatted Markdown safely without executing HTML or unsafe links", async () => {
+  const body = [
+    "## Status", "",
+    "Some **bold**, *italic*, `inline` and [safe](https://example.com/a) plus [bad](javascript:alert(1)).", "",
+    "- one", "  - nested", "",
+    "1. first", "   1. sub", "",
+    "> escalation note", "",
+    "```ts", "const x = 1;", "```", "",
+    "| Col | Val |", "| - | - |", "| a | b |", "",
+    '<script>window.__chatPwn = 1</script><img src=x onerror="window.__chatPwn = 1"><b>HTML</b>',
+  ].join("\n");
   setup({ history: [supervisorMessage(1), supervisorMessage(2, body), supervisorReply(2, 1, body)] }); await ready();
   const list = screen.getByRole("list", { name: "Supervisor messages" });
-  expect(within(list).getAllByText(body, { normalizer: text => text })).toHaveLength(2);
-  expect(within(list).queryByRole("heading")).toBeNull();
-  expect(within(list).queryByRole("link")).toBeNull();
-  expect(list.querySelector("b, strong")).toBeNull();
+  expect(within(list).getAllByRole("heading", { name: "Status" })).toHaveLength(2);
+  expect(list.querySelectorAll("strong")).toHaveLength(2);
+  expect(list.querySelectorAll("em")).toHaveLength(2);
+  expect(list.querySelectorAll("ul ul")).toHaveLength(2);
+  expect(list.querySelectorAll("li ol ol")).toHaveLength(2);
+  expect(list.querySelectorAll("blockquote")).toHaveLength(2);
+  expect(list.querySelectorAll("pre code")).toHaveLength(2);
+  expect(within(list).getAllByRole("table")).toHaveLength(2);
+  for (const link of within(list).getAllByRole("link", { name: "safe" })) {
+    expect(link).toHaveAttribute("href", "https://example.com/a");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+  for (const bad of within(list).getAllByText("bad")) {
+    expect(bad.closest("a")?.getAttribute("href") ?? "").not.toMatch(/^(javascript|data|vbscript):/i);
+  }
+  expect(list.querySelector("script, img, b")).toBeNull();
+  expect((window as unknown as Record<string, unknown>).__chatPwn).toBeUndefined();
+});
+
+test("docked chat and pending owner message render Markdown and preserve plain text", async () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+  const app = setup({ path: "/overview", history: [supervisorMessage(1, "Plain owner note"), supervisorReply(1, 1, "**Supervisor** update")] });
+  await userEvent.click(await screen.findByRole("button", { name: "Open supervisor" }));
+  const list = await within(screen.getByRole("region", { name: "Global supervisor conversation" })).findByRole("list", { name: "Supervisor messages" });
+  await waitFor(() => expect(within(list).getByText("Plain owner note")).toBeInTheDocument());
+  expect(within(list).getByText("Supervisor").tagName).toBe("STRONG");
+  let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+  server.use(http.post("/api/v1/actions", async ({ request }) => {
+    const bytes = await request.text(); await gate;
+    const body = JSON.parse(bytes).payload;
+    app.stored.push({ ...supervisorMessage(2, body.body), message_id: body.message_id });
+    return HttpResponse.json(supervisorActionReceipt(bytes));
+  }));
+  await send("Check **pending** item");
+  expect(await within(screen.getByRole("region", { name: "Global supervisor conversation" })).findByText("pending")).toHaveProperty("tagName", "STRONG");
+  await act(async () => { release(); await gate; });
+  await waitFor(() => expect(within(list).getByText("pending").tagName).toBe("STRONG"));
 });
 
 test("unavailable supervisor preserves the draft and refuses action sends", async () => {
@@ -270,7 +313,7 @@ test("dock header shows only expand and close, with short metadata and no per-me
   const dock = screen.getByRole("region", { name: "Global supervisor conversation" });
   const header = within(dock).getByRole("heading", { name: "Global supervisor" }).closest("header")!;
   expect(within(header).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Expand conversation", "Close chat"]);
-  const metadata = within(dock).getByText("Retained human message 1").nextElementSibling!;
+  const metadata = within(within(dock).getByText("Retained human message 1").closest("li")!).getByText(/^You ·/);
   expect(metadata).toHaveTextContent(/^You · .+ · Queued$/);
   await userEvent.click(within(header).getByRole("button", { name: "Expand conversation" }));
   expect(await screen.findByRole("button", { name: /history/i })).toBeInTheDocument();
@@ -405,25 +448,26 @@ for (const scope of ["global", "project"] as const) {
     return app;
   }
 
-  test(`${scope} chat renders server task references for both authors, preserves hostile unmatched text and navigates across projects`, async () => {
+  test(`${scope} chat renders server task references inside Markdown for both authors, drops raw HTML and navigates across projects`, async () => {
     const tokens = [task.toUpperCase(), "#abcdef12", "task:abcdef12", "aq:abcdef12", `task:${targetProject}/abcdef12`];
-    const prefix = '😀 <img src=x onerror="alert(1)">\n[hostile](/work/evil?scope=project:evil) https://example.com/evil\n';
-    const suffix = '\nUnknown #ffffffff ambiguous #00000000 <script>alert(1)</script>';
+    const prefix = '😀 <img src=x onerror="alert(1)">\n**Summary** ';
+    const suffix = '\nUnknown #ffffffff ambiguous #00000000 <script>alert(1)</script> [bad](javascript:alert(1))';
     const body = prefix + tokens.join(" 😀 ") + suffix;
     const titles = ["Resolved task 😀", "", "   ", '<img src=x onerror="alert(1)"> [title](javascript:alert(1))', "Cross-project task"];
     const refs = tokens.map((token, i) => ({ start: body.indexOf(token), end: body.indexOf(token) + token.length, project_id: targetProject, task_id: task, title: titles[i]! }));
     const items = [supervisorMessage(1, body), supervisorReply(1, 1, body)].map(item => ({ ...item, task_references: refs }));
     const app = referenceSetup(items);
     const list = await screen.findByRole("list", { name: "Supervisor messages" });
-    await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(10));
+    await waitFor(() => expect(within(list).getAllByRole("link", { name: /Resolved task|abcdef12|title|Cross-project/ })).toHaveLength(10));
     for (const item of items) {
       const row = list.querySelector(`[data-message-id="${item.message_id}"]`)!;
-      const links = within(row as HTMLElement).getAllByRole("link");
-      expect(links.map(link => link.textContent)).toEqual([titles[0], tokens[1], tokens[2], titles[3], titles[4]]);
-      for (const link of links) expect(link).toHaveAttribute("href", `/work/${task}?scope=project%3A${targetProject}`);
-      const renderedBody = links[0]!.parentElement!;
-      expect(renderedBody.textContent).toBe(prefix + links.map(link => link.textContent).join(" 😀 ") + suffix);
-      expect(renderedBody.querySelector("img, script, strong")).toBeNull();
+      const taskLinks = within(row as HTMLElement).getAllByRole("link", { name: /Resolved task|abcdef12|title|Cross-project/ });
+      expect(taskLinks.map(link => link.textContent)).toEqual([titles[0], tokens[1], tokens[2], titles[3], titles[4]]);
+      for (const link of taskLinks) expect(link).toHaveAttribute("href", `/work/${task}?scope=project%3A${targetProject}`);
+      expect(row.querySelector("strong")).toHaveTextContent("Summary");
+      expect(row.querySelector("img, script")).toBeNull();
+      expect(within(row as HTMLElement).getByText("bad").closest("a")?.getAttribute("href") ?? "").not.toMatch(/^javascript:/i);
+      expect(row.textContent).not.toContain("<script>");
     }
     await userEvent.click(within(list).getAllByRole("link", { name: "Cross-project task" })[0]!);
     await waitFor(() => expect(app.router.state.location.pathname).toBe(`/work/${task}`));
@@ -432,12 +476,14 @@ for (const scope of ["global", "project"] as const) {
     app.unmount();
   });
 
-  test(`${scope} chat leaves missing enrichment and unknown or ambiguous references as exact text for both authors`, async () => {
-    const body = `😀 ${task} #abcdef12 unknown #ffffffff ambiguous #00000000\n[spoof](/work/${task}) <b>literal</b>`;
+  test(`${scope} chat renders Markdown formatting in project/global chat and leaves unenriched task tokens unlinked`, async () => {
+    const body = `## Update\n\n😀 ${task} #abcdef12 unknown #ffffffff ambiguous #00000000\n\n> **Note** with \`code\` and <b>HTML</b>`;
     const app = referenceSetup([supervisorMessage(1, body), { ...supervisorReply(1, 1, body), task_references: [] }]);
     const list = await screen.findByRole("list", { name: "Supervisor messages" });
-    await waitFor(() => expect(within(list).getAllByText(body, { normalizer: text => text })).toHaveLength(2));
+    await waitFor(() => expect(within(list).getAllByRole("heading", { name: "Update" })).toHaveLength(2));
     expect(within(list).queryByRole("link")).toBeNull();
+    expect(list.querySelectorAll("strong")).toHaveLength(2);
+    expect(list.querySelectorAll("code")).toHaveLength(2);
     expect(list.querySelector("b")).toBeNull();
     app.unmount();
   });
