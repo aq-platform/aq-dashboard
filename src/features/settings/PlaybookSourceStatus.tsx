@@ -17,7 +17,7 @@ const CHANGES: Record<PlaybookChange, { label: string; detail: string }> = {
   abilities: { label: "Abilities changed", detail: "It needs different abilities than the previous playbook." },
 };
 
-export { elapsed, PlaybookQuestion } from "./LatestPlaybookRun";
+export { elapsed } from "./LatestPlaybookRun";
 
 function Mark({ passed }: { passed: boolean }) {
   return passed ? <span className={styles.passed}><span aria-hidden="true">✓ </span>Passed</span> : <span className={styles.failed}><span aria-hidden="true">✗ </span>Did not pass</span>;
@@ -145,16 +145,14 @@ function AuthorAgain({ onAuthorAgain }: { onAuthorAgain: () => Promise<SourceVie
  * what the playbook in effect does (cases, change from the previous one) with a way back to the previous one.
  * Everything shown from a run is untrusted text and is rendered as text only.
  */
-export function PlaybookSourceStatus({ source, onRollback, onAuthorAgain, showQuestion = true }: {
+export function PlaybookSourceStatus({ source, onRollback, onAuthorAgain }: {
   source: SourceView; onRollback: () => Promise<unknown>;
   /** Given, an "Author again" button is offered whenever no run is in progress. */
   onAuthorAgain?: () => Promise<SourceView>;
-  /** False when the caller shows the question itself (beside the document editor). */
-  showQuestion?: boolean;
 }) {
   const { active, latest } = source;
   return <div className={styles.status}>
-    {latest ? <Latest latest={latest} hasActive={active !== null} showQuestion={showQuestion} /> : active === null && <p className={styles.meta}>There is no playbook yet. Save the document and an agent will write one from it.</p>}
+    {latest ? <Latest latest={latest} hasActive={active !== null} /> : active === null && <p className={styles.meta}>There is no playbook yet. One is written when its text is compiled in the playbook library.</p>}
     {active && <Active active={active} onRollback={onRollback} />}
     {onAuthorAgain && latest?.status !== "running" && <AuthorAgain onAuthorAgain={onAuthorAgain} />}
     {latest && <InternalRun affectedKind={PLAYBOOK_SOURCE_AFFECTED_KIND} affectedId={source.id} />}

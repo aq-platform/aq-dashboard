@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { isHttpClientError } from "../../api/client";
 import {
-  DELIVERY_LIMIT_FIELDS, inspectDeliveryDocumentSave, inspectDeliveryLimitsSave, isDeliveryUnavailable, limitFromText, limitToText, readDeliveryDocument, readDeliveryLimits,
-  saveDeliveryDocument, saveDeliveryLimits, type DeliveryDocument, type DeliveryLimitKey, type DeliveryLimits, type DeliveryLimitsRead,
+  DELIVERY_LIMIT_FIELDS, inspectDeliveryLimitsSave, isDeliveryUnavailable, limitFromText, limitToText, readDeliveryLimits,
+  saveDeliveryLimits, type DeliveryLimitKey, type DeliveryLimits, type DeliveryLimitsRead,
 } from "../../api/delivery";
 import { queryKey } from "../../api/queryKeys";
 import { useSession } from "../../app/session";
@@ -11,9 +12,10 @@ import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, Panel, Toolbar } from "../../components/layout/Workspace";
 import styles from "./DeliverySettings.module.css";
 
-export const DELIVERY_DOCUMENT = "delivery-document";
 export const DELIVERY_LIMITS = "delivery-limits";
 export const DELIVERY_UNAVAILABLE = "Delivery is not available on this server";
+/** The delivery text is the description of the library playbook `delivery`. */
+const DELIVERY_PLAYBOOK = "/playbooks?playbook=delivery&playbookTab=description";
 
 /** What one kind of setting needs for the save flow: how to read, compare and send it. */
 type Flow<V> = {
@@ -29,7 +31,7 @@ type Flow<V> = {
   reloaded(value: V, revision: string): void;
 };
 /**
- * The save of one setting, as the routing document's: it is sent at the revision read just before the save and only
+ * The save of one setting: it is sent at the revision read just before the save and only
  * when the saved value is still the one the edit started from; a save whose answer was lost is checked by sending it again.
  */
 function useSaveFlow<V>(flow: Flow<V>) {
@@ -85,31 +87,6 @@ function useSaveFlow<V>(flow: Flow<V>) {
   return { pending, locked: pending || !!unknown || conflict, save, feedback, clear };
 }
 
-function DeliveryDocumentEditor({ current }: { current: DeliveryDocument }) {
-  const { queryContext } = useSession(); const client = useQueryClient();
-  const key = queryKey(queryContext, DELIVERY_DOCUMENT, {});
-  const base = current.markdown;
-  const [draft, setDraft] = useState<string | null>(null);
-  const flow = useSaveFlow<string>({
-    what: "delivery document", title: "Delivery document", read: async () => { const latest = await readDeliveryDocument(); return { value: latest.markdown, revision: latest.revision }; }, same: (a, b) => a === b,
-    send: (markdown, expected_revision, operation_id) => saveDeliveryDocument({ markdown, expected_revision, operation_id }), inspect: inspectDeliveryDocumentSave,
-    saved: (markdown, revision) => { client.setQueryData<DeliveryDocument>(key, { markdown, revision }); setDraft(null); void client.invalidateQueries({ queryKey: key }); },
-    reloaded: (markdown, revision) => { client.setQueryData<DeliveryDocument>(key, { markdown, revision }); setDraft(null); },
-  });
-  const text = draft ?? base;
-  const bytes = new TextEncoder().encode(text).length;
-  return <section className={styles.section} aria-labelledby="delivery-document-heading">
-    <h3 id="delivery-document-heading">Delivery document</h3>
-    <p className={styles.meta}>The Markdown that says how a task's finished work reaches GitHub: when it is published, checked, merged or sent back to its agent. A playbook is written from it.</p>
-    <label className={styles.label} htmlFor="delivery-document-markdown">Markdown</label>
-    <textarea id="delivery-document-markdown" className={styles.editor} value={text} disabled={flow.locked} spellCheck={false}
-      onChange={event => { setDraft(event.target.value === base ? null : event.target.value); flow.clear(); }} />
-    <p className={styles.meta}>{bytes.toLocaleString()} bytes</p>
-    <Toolbar><ActionButton disabled={draft === null || flow.locked} onClick={() => void flow.save(base, text)}>{flow.pending ? "Saving…" : "Save the delivery document"}</ActionButton></Toolbar>
-    {flow.feedback}
-  </section>;
-}
-
 const sameLimits = (a: DeliveryLimits, b: DeliveryLimits) => DELIVERY_LIMIT_FIELDS.every(({ key }) => a[key] === b[key]);
 const limitsText = (limits: DeliveryLimits) => Object.fromEntries(DELIVERY_LIMIT_FIELDS.map(({ key, unit }) => [key, limitToText(limits[key], unit)])) as Record<DeliveryLimitKey, string>;
 
@@ -161,15 +138,13 @@ function DeliveryLimitsForm({ current }: { current: DeliveryLimitsRead }) {
   </section>;
 }
 
-/** The Delivery tab: the delivery document and the delivery limits. */
+/** The Delivery tab: where the delivery text is edited, and the delivery limits. */
 export function DeliverySettings() {
   const { queryContext } = useSession();
-  const document = useQuery({ queryKey: queryKey(queryContext, DELIVERY_DOCUMENT, {}), queryFn: ({ signal }) => readDeliveryDocument(signal), retry: false });
   const limits = useQuery({ queryKey: queryKey(queryContext, DELIVERY_LIMITS, {}), queryFn: ({ signal }) => readDeliveryLimits(signal), retry: false });
-  const unavailable = isDeliveryUnavailable(document.error) || isDeliveryUnavailable(limits.error);
-  return <Panel title="Delivery" description="How finished work is delivered to GitHub: the document the delivery playbook is written from, and its limits.">
-    {unavailable ? <p className={styles.meta} role="status">{DELIVERY_UNAVAILABLE}</p> : <div className={styles.sections}>
-      {document.data ? <DeliveryDocumentEditor current={document.data} /> : <QueryStatus status={document.isError ? "error" : "pending"} error={document.error} label="the delivery document" onRetry={() => void document.refetch()} />}
+  return <Panel title="Delivery" description="How finished work is delivered to GitHub: the delivery playbook and its limits.">
+    {isDeliveryUnavailable(limits.error) ? <p className={styles.meta} role="status">{DELIVERY_UNAVAILABLE}</p> : <div className={styles.sections}>
+      <p className={styles.meta}>The text that says how a task's finished work reaches GitHub is the delivery playbook's description. <Link to={DELIVERY_PLAYBOOK}>Edit it in the playbook library</Link>, then compile it there to put it in force.</p>
       {limits.data ? <DeliveryLimitsForm current={limits.data} /> : <QueryStatus status={limits.isError ? "error" : "pending"} error={limits.error} label="the delivery limits" onRetry={() => void limits.refetch()} />}
     </div>}
   </Panel>;

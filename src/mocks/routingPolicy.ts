@@ -10,25 +10,11 @@ type WireRun = Omit<LatestRun, "question" | "unable"> & {
 type WireActive = Omit<ActivePlaybook, "previous"> & { previous: { since_ms: number } | null };
 type WireSource = Omit<SourceView, "active" | "latest"> & { active: WireActive | null; latest: WireRun | null };
 
-/** The routing document as the server serves it (`/api/settings/routing-document`, aq-role-settings): the text and its revision. */
-type Snapshot = { markdown: string; revision: string };
-/** A save, and its receipt. The fixture's digest is a constant: saving the document compiles nothing. */
-type Save = { markdown: string; expected_revision: string; operation_id: string };
-function isSave(body: Save | null): body is Save {
-  if (!body || Object.keys(body).length !== 3) return false;
-  const fields: (keyof Save)[] = ["operation_id", "markdown", "expected_revision"];
-  return fields.every(key => typeof body[key] === "string");
-}
-
-function needsAuthoring(source: WireSource, changed: boolean) {
+/** As the server: nothing starts while a run is going, or when the playbook in effect was written from the text as it is. */
+function needsAuthoring(source: WireSource) {
   if (source.latest?.status === "running") return false;
-  return changed || !source.active || source.latest?.status !== "saved";
+  return !source.active || source.latest?.status !== "saved";
 }
-
-type Receipt = { revision: string; digest: string };
-const FIXTURE_DIGEST = `sha256:${"a".repeat(64)}`;
-
-const initial = (): Snapshot => ({ revision: "1", markdown: "# Intelligence routing\n\nChoose the appropriate intelligence level for each task." });
 
 /** How long a labelled fixture authoring run takes. */
 const RUN_MS = 800;
@@ -77,13 +63,9 @@ function initialSource(scenario?: string | null): WireSource {
   }
 }
 
-/** Isolated fixture state survives a page reload in the same browser tab. */
-export function routingDocumentHandlers(scenario?: string | null) {
-  const key = "aq-mock-routing-document";
-  let snapshot: Snapshot = (() => {
-    try { return JSON.parse(sessionStorage.getItem(key) || "null") || initial(); } catch { return initial(); }
-  })();
-  const operations = new Map<string, { request: string; response: Receipt }>();
+/** The routing switch and the routing playbook source. Isolated fixture state survives a page reload in the same browser tab. */
+export function routingPolicyHandlers(scenario?: string | null) {
+  const key = "aq-mock-routing-policy";
   const fail = (status: number, message: string) => HttpResponse.json({ error: status === 409 ? "conflict" : status === 404 ? "not_found" : "bad_request", message }, { status });
   let source: WireSource = (() => { try { return JSON.parse(sessionStorage.getItem(`${key}-source`) || "null") || initialSource(scenario); } catch { return initialSource(scenario); } })();
   let enabled: boolean = (() => { try { return JSON.parse(sessionStorage.getItem(`${key}-enabled`) || "false") === true; } catch { return false; } })();
@@ -97,15 +79,11 @@ export function routingDocumentHandlers(scenario?: string | null) {
     if (scenario === "playbook-running" || now - latest.created_at_ms < RUN_MS) return;
     previous = source.active;
     source = { ...source, active: fixtureActive(now, source.active ? "behaviour" : null), latest: { ...latest, status: "saved", finished_at_ms: now } };
-    changed = false;
     keepSource();
   };
-  /** Whether the document was saved since the playbook in effect was written: only then does "author again" start a run. */
-  let changed = false;
   const view = (): WireSource => source.latest ? { ...source, latest: { ...source.latest, elapsed_ms: Math.max(0, (source.latest.finished_at_ms ?? Date.now()) - source.latest.created_at_ms) } } : source;
   const routingView = () => { settle(); return { enabled, source: view() }; };
   return [
-    http.get("/api/settings/routing-document", () => HttpResponse.json(snapshot)),
     http.get("/api/settings/routing", () => HttpResponse.json(routingView())),
     http.post("/api/settings/routing", async ({ request }) => {
       const body = await request.json().catch(() => null) as { enabled?: unknown } | null;
@@ -129,33 +107,12 @@ export function routingDocumentHandlers(scenario?: string | null) {
     http.post("/api/playbooks/sources/:id/runs", ({ params }) => {
       if (params.id !== ROUTING_SOURCE_ID) return fail(404, `There is no playbook source ${String(params.id)}`);
       settle();
-      // As the server: nothing starts while a run is going, or when the document is the one the playbook in effect was written from.
-      if (needsAuthoring(source, changed)) {
+      if (needsAuthoring(source)) {
         source = { ...source, latest: fixtureRun("running", Date.now()) };
         keepSource();
       }
       return HttpResponse.json(view());
     }),
     http.delete("/api/playbooks/sources/:id", () => fail(409, "The routing source cannot be deleted.")),
-    // As the server: the same operation again answers as the first time; its id with another save is a conflict.
-    http.put("/api/settings/routing-document", async ({ request }) => {
-      const body = await request.json().catch(() => null) as Save | null;
-      if (!isSave(body)) return fail(400, "Invalid settings request");
-      const serialized = JSON.stringify(body), earlier = operations.get(body.operation_id);
-      if (earlier) return earlier.request === serialized ? HttpResponse.json(earlier.response) : fail(409, "The operation id was used for another change");
-      if (body.expected_revision !== snapshot.revision) return fail(409, "The settings changed; reload and try again");
-      const compile = body.markdown !== snapshot.markdown;
-      snapshot = { revision: String(Number(snapshot.revision) + 1), markdown: body.markdown };
-      sessionStorage.setItem(key, JSON.stringify(snapshot));
-      // An authoring run follows a changed document; a newer save replaces a run still in flight.
-      if (compile) {
-        changed = true;
-        source = { ...source, revision: source.revision + 1, latest: fixtureRun("running", Date.now()) };
-        keepSource();
-      }
-      const response = { revision: snapshot.revision, digest: FIXTURE_DIGEST };
-      operations.set(body.operation_id, { request: serialized, response });
-      return HttpResponse.json(response);
-    }),
   ];
 }
