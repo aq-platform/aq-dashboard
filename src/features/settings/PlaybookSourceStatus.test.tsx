@@ -20,15 +20,15 @@ const active = (extra: Partial<ActivePlaybook> = {}): ActivePlaybook => ({ artif
   previous: { since_ms: Date.UTC(2026, 10, 11, 9, 0, 0), summary: "Bug fixes were Standard." }, cases, ...extra });
 const run = (status: LatestRun["status"], extra: Partial<LatestRun> = {}): LatestRun => ({ run: "r1", status, question: null, unable: null, refusal: null, internal_task_id: null, created_at_ms: Date.now() - 125_000, finished_at_ms: null, elapsed_ms: 125_000, ...extra });
 const source = (extra: Partial<SourceView> = {}): SourceView => ({ id: "routing", kind: "builtin", binding: "aq.routing", purpose: "Choose the intelligence level for each task", revision: 1, active: null, latest: null, ...extra });
-function open(view: SourceView, onRollback: () => Promise<unknown> = async () => {}, showQuestion?: boolean, onAuthorAgain?: () => Promise<SourceView>) {
+function open(view: SourceView, onRollback: () => Promise<unknown> = async () => {}, onAuthorAgain?: () => Promise<SourceView>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><PlaybookSourceStatus source={view} onRollback={onRollback} {...(showQuestion === undefined ? {} : { showQuestion })} {...(onAuthorAgain ? { onAuthorAgain } : {})} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><PlaybookSourceStatus source={view} onRollback={onRollback} {...(onAuthorAgain ? { onAuthorAgain } : {})} /></QueryClientProvider>);
 }
 
 describe("shows each state in plain words", () => {
   test("no playbook yet", () => {
     open(source());
-    expect(screen.getByText("There is no playbook yet. Save the document and an agent will write one from it.")).toBeVisible();
+    expect(screen.getByText("There is no playbook yet. One is written when its text is compiled in the playbook library.")).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -58,13 +58,6 @@ describe("shows each state in plain words", () => {
     expect(items[0]).toHaveTextContent("Line 3Research is Standard.");
     expect(items[1]).toHaveTextContent("Lines 9–10Research is always Complex.");
     expect(screen.getByText("The previous playbook is still in effect.")).toBeVisible();
-  });
-
-  test("the caller can show the question itself", () => {
-    open(source({ latest: run("question", { question: { question: "Which?", sentences: [{ line: 1, end_line: null, text: "A." }] } }) }), undefined, false);
-    expect(screen.queryByRole("region", { name: "The playbook needs an answer" })).toBeNull();
-    expect(screen.queryByText("Which?")).toBeNull();
-    expect(screen.getByText("No playbook is in effect yet.")).toBeVisible();
   });
 
   test("could not be authored: the sentence with its line, and the reason", () => {
@@ -244,7 +237,7 @@ describe("rollback", () => {
 test("never shows a step id or a sha256 to the owner", () => {
   const view = source({ active: active({ artifact: `sha256:${"b".repeat(64)}`, cases: [{ name: "steps.classify.assess", situation: "a bug fix", result: "Route set (class: complex). Ends as “routed”.", passed: true }] }),
     latest: run("saved", { run: "run-0001", internal_task_id: "00000000-0000-4000-8000-000000000001", finished_at_ms: 5 }) });
-  const { container } = open(view, undefined, undefined, async () => view);
+  const { container } = open(view, undefined, async () => view);
   const shown = container.textContent ?? "";
   expect(shown).not.toMatch(/sha256:/);
   expect(shown).not.toMatch(/steps\./);
@@ -270,17 +263,17 @@ test("a question is shown as text too", () => {
 
 describe("author again", () => {
   test("is offered when no run is in progress, and not while one is", () => {
-    const { unmount } = open(source({ latest: run("running") }), undefined, undefined, async () => source());
+    const { unmount } = open(source({ latest: run("running") }), undefined, async () => source());
     expect(screen.queryByRole("button", { name: "Author again" })).toBeNull();
     unmount();
-    open(source({ latest: run("failed") }), undefined, undefined, async () => source());
+    open(source({ latest: run("failed") }), undefined, async () => source());
     expect(screen.getByRole("button", { name: "Author again" })).toBeEnabled();
   });
 
   test("when the server starts no run because nothing changed, it says so", async () => {
     const view = source({ active: active(), latest: run("saved", { finished_at_ms: 5 }) });
     const again = vi.fn(async () => view);
-    open(view, undefined, undefined, again);
+    open(view, undefined, again);
     await userEvent.click(screen.getByRole("button", { name: "Author again" }));
     expect(again).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Nothing has changed since this playbook was written, so no new run was started.")).toBeVisible();
@@ -288,12 +281,12 @@ describe("author again", () => {
 
   test("a started run says nothing more, and a refusal is shown in plain words", async () => {
     const view = source({ latest: run("failed") });
-    const { unmount } = open(view, undefined, undefined, async () => source({ latest: run("running") }));
+    const { unmount } = open(view, undefined, async () => source({ latest: run("running") }));
     await userEvent.click(screen.getByRole("button", { name: "Author again" }));
     await vi.waitFor(() => expect(screen.getByRole("button", { name: "Author again" })).toBeEnabled());
     expect(screen.queryByText(/no new run was started/)).toBeNull();
     unmount();
-    open(view, undefined, undefined, async () => { throw new ApiError("http", "AQ responded 503", { status: 503, serverMessage: "playbooks unavailable: engine database timeout" }); });
+    open(view, undefined, async () => { throw new ApiError("http", "AQ responded 503", { status: 503, serverMessage: "playbooks unavailable: engine database timeout" }); });
     await userEvent.click(screen.getByRole("button", { name: "Author again" }));
     expect(await screen.findByText(/Playbooks are not running on this server right now\./)).toBeVisible();
     expect(screen.queryByText(/engine database/)).toBeNull();

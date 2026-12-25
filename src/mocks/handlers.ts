@@ -15,7 +15,7 @@ import { decisionHandlers } from "./decisions";
 import { swarmDemoGraphHandlers, swarmHandlers } from "./swarm";
 import { swarmSettingsHandlers } from "./swarmSettings";
 import { providerSettingsHandlers } from "./providerSettings";
-import { routingDocumentHandlers } from "./routingDocument";
+import { routingPolicyHandlers } from "./routingPolicy";
 import { internalWorkHandlers } from "./internalWork";
 import { roleSettingsHandlers } from "./roleSettings";
 import { withDecisionFixtures } from "./decisionFixtures";
@@ -125,7 +125,7 @@ export function handlersFor(name: string | null | undefined, { fixtures = false 
     ...(provider_records && fixtures && name === "provider-records" ? providerRecordsHandlers() : []),
     ...swarmHandlers(s.reads, name),
     ...providerSettingsHandlers(),
-    ...(fixtures ? [...routingDocumentHandlers(name), ...roleSettingsHandlers(), ...internalWorkHandlers(), ...swarmSettingsHandlers(name)] : []),
+    ...(fixtures ? [...routingPolicyHandlers(name), ...roleSettingsHandlers(), ...internalWorkHandlers(), ...swarmSettingsHandlers(name)] : []),
     ...swarmActionHandlers(),
     ...enrollmentHandlers(),
     ...(fixtures ? [...createScopedPlaybookHandlers(), ...playbookHandlers(playbookMode(name)), ...playbookActionHandlers()] : []),
