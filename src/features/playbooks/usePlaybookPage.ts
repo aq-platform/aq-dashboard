@@ -55,7 +55,7 @@ function runPagesRemaining(last: ReturnType<typeof adaptRuns>, pages: ReturnType
 
 function usePlaybookReads({ queryContext, scope, project }: { queryContext: QueryContext; scope: Scope; project: string | null }, showRuns: boolean, requests: boolean) {
   const runs = useInfiniteQuery({ queryKey: scopedKey(queryContext, scope, "playbook-runs", {}), initialPageParam: null as string | null,
-    queryFn: async ({ pageParam, signal }) => adaptRuns(await apiGet<unknown>(url("/runs", project, pageParam), signal), project, pageParam),
+    queryFn: async ({ pageParam, signal }) => adaptRuns(await apiGet<unknown>(url("/runs", project, pageParam), signal), project),
     getNextPageParam: runPagesRemaining, staleTime: 5000, enabled: showRuns, refetchOnWindowFocus: false });
   const admissions = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-admissions", {}), queryFn: async ({ signal }) => adaptAdmissions(await apiGet<unknown>(url("/admissions", project), signal), project), enabled: requests });
   return { runs, admissions };

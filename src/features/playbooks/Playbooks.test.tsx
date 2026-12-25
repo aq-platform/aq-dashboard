@@ -47,6 +47,17 @@ test("next run page uses exact cursor and keeps bounded rows", async () => {
   renderApp("/playbooks?view=runs"); await screen.findByRole("list", { name: "Playbook runs" }); await userEvent.click(screen.getByRole("button", { name: "Load more runs" }));
   await waitFor(() => expect(within(screen.getByRole("list", { name: "Playbook runs" })).getAllByRole("listitem")).toHaveLength(26));
 });
+test("newest-first pages send the opaque cursor back unchanged and keep the server's order", async () => {
+  enabled(); const cursor = `${PLAYBOOK_TIME - 5000}:run-0000000000000002`, sent: (string | null)[] = [];
+  server.use(http.get("/api/playbooks/inspection/runs", ({ request }) => {
+    const after = new URL(request.url).searchParams.get("after"); sent.push(after);
+    return HttpResponse.json(after ? playbookPage([runRecord("run-0000000000000001")]) : playbookPage([runRecord("run-0000000000000003"), runRecord("run-0000000000000002")], cursor));
+  }));
+  renderApp("/playbooks?view=runs"); await userEvent.click(await screen.findByRole("button", { name: "Load more runs" }));
+  const list = screen.getByRole("list", { name: "Playbook runs" });
+  await waitFor(() => expect(within(list).getAllByRole("link").map(a => a.getAttribute("href")!.slice(-1))).toEqual(["3", "2", "1"]));
+  expect(sent).toEqual([null, cursor]);
+});
 test("admissions show pending without inventing an engine run", async () => {
   responses(); server.use(http.get("/api/playbooks/inspection/admissions", () => HttpResponse.json({ ...playbookPage([{ request_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", status: "pending", created_at_ms: 1, run_id: null, activation_revision: null, catalog_revision: null }]), revision: null })));
   renderApp("/playbooks?view=runs"); await screen.findByRole("list", { name: "Playbook runs" }); await userEvent.click(screen.getByRole("link", { name: "Start requests" }));

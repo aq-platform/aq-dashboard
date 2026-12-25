@@ -33,10 +33,10 @@ function page<T>(v: unknown, project: string | null, convert: (x: unknown) => T)
   const h = header(v, project); ensure(isRecord(v)); const items = array(v.items, convert, PLAYBOOK_PAGE_SIZE); const next = nullable(v.next_cursor); ensure(!next || next.length <= 256);
   return { ...h, revision: optionalDecimal(v.revision), items, next };
 }
-export function adaptRuns(v: unknown, project: string | null, after: string | null = null): Page<Run> {
-  const p = page(v, project, run); let previous = after;
-  for (const r of p.items) { ensure(!previous || r.id > previous); previous = r.id; }
-  ensure(!p.next || p.next === previous); return p;
+function uniqueRuns(rows: Run[]) { ensure(new Set(rows.map(r => r.id)).size === rows.length); return rows; }
+/** Runs keep the server's order; `next` is opaque and goes back unchanged as `after`. */
+export function adaptRuns(v: unknown, project: string | null): Page<Run> {
+  const p = page(v, project, run); uniqueRuns(p.items); return p;
 }
 export function adaptAdmissions(v: unknown, project: string | null, after: string | null = null): Page<Admission> {
   const p = page(v, project, admission); let previous = after;
@@ -55,9 +55,9 @@ export function adaptRunDetail(v: unknown, project: string | null, id: string, a
   return { ...h, run: r, effects, receipts };
 }
 export function mergeRunPages(pages: Page<Run>[]) {
-  ensure(pages.length <= 4); const rows: Run[] = []; let previous = "";
-  for (const p of pages) { if (pages[0]) sameNamespace(pages[0].namespace, p.namespace); for (const r of p.items) { ensure(r.id > previous); previous = r.id; rows.push(r); } }
-  return rows;
+  ensure(pages.length <= 4);
+  for (const p of pages) sameNamespace(pages[0]!.namespace, p.namespace);
+  return uniqueRuns(pages.flatMap(p => p.items));
 }
 export function statusLabel(status: string) { return ({ admitted: "Admitted", running: "Running", waiting: "Waiting", finishing: "Finishing", cancelling: "Cancelling", blocked: "Needs attention", completed: "Completed", failed: "Failed", cancelled: "Cancelled" } as Record<string, string>)[status] ?? "Unsupported state"; }
 /** A run that returned `failed` ended with status `completed`; it is shown as failed. */
