@@ -1,7 +1,7 @@
 import { shownStatus, type Receipt, type Run } from "../../api/adapters/playbooks";
 import { humanize, timelineSteps } from "./RunTimeline";
 
-const run = (step: string, status: string): Run => ({ id: "run-1", artifact: "sha256:a", entry: "main", step, status, outcome: null, reason: null, root: "run-1", parent: null, children: [], dependencies: {}, pendingKind: null, admittedAt: 0 });
+const run = (step: string, status: string): Run => ({ id: "run-1", artifact: "sha256:a", definition: null, entry: "main", step, status, outcome: null, reason: null, root: "run-1", parent: null, children: [], dependencies: {}, pendingKind: null, admittedAt: 0 });
 let seq = 0;
 const receipt = (step: string, outcome: string | null, kind = "command_result"): Receipt => ({ sequence: String(++seq), step, at: seq, kind, operation: null, outcome, child: null });
 const brief = (r: Receipt[], x: Run) => timelineSteps(r, x).map(s => `${s.label}:${s.state}:${s.status}${s.current ? "*" : ""}`);
