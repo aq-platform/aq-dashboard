@@ -9,7 +9,8 @@ export function shortDigest(digest: string) {
 }
 
 export function shortRunId(id: string) {
-  if (/^sha256:[0-9a-f]{64}$/.test(id)) return `sha256:${shortDigest(id)}…`;
+  const digest = /^(event-)?sha256:[0-9a-f]{64}$/.exec(id);
+  if (digest) return `${digest[1] ? "event" : "sha256"}:${shortDigest(id)}…`;
   return id.replace(/^(.*-)0+(?=\d+$)/, "$1");
 }
 
