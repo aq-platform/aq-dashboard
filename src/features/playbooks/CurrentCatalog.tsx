@@ -8,9 +8,10 @@ import { adaptCatalog, CATALOG_CAPABILITY, mergeCatalogPages, sameCatalog, type 
 import { scopedKey } from "../../api/queryKeys";
 import { useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
+import { useProjects } from "../../app/useProjects";
 import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
 import { ActionButton, DetailList, Panel } from "../../components/layout/Workspace";
-import { Digest, TechnicalIdentity, shortDigest } from "./identity";
+import { Digest, TechnicalIdentity, bindingName, shortDigest } from "./identity";
 import { Age, useObservedNow } from "./Age";
 import { ActivationActions } from "./ActivationActions";
 import { boundArtifacts } from "./definitionVersions";
@@ -109,10 +110,12 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
   }
   const initial = primary(groups.values().next().value ?? []);
   const first = !compact && !selected && initial?.kind === "definition" ? initial : null;
+  const projects = useProjects().data?.view;
+  const itemName = (item: CatalogItem) => item.kind === "definition" ? humanize(item.name) : bindingName(item.binding, projects);
   function versionButton(item: CatalogItem, label?: string) {
     return <button ref={element => { if (element) buttons.current.set(item.key, element); else buttons.current.delete(item.key); }} className={styles.definitionLink}
       data-selected={item.key === (selected ?? first?.key)} aria-pressed={item.key === (selected ?? first?.key)} onClick={() => select(item.key)}>
-      <strong>{item.kind === "definition" ? humanize(item.name) : item.binding}</strong>
+      <strong title={item.kind === "definition" ? item.name : item.binding}>{itemName(item)}</strong>
       <span>{label ?? (item.kind === "definition" ? `${item.entries.length} ${item.entries.length === 1 ? "entry point" : "entry points"}` : `Binding revision ${item.revision}`)} · <small className={styles.pin} title={item.artifact}>{shortDigest(item.artifact)}</small></span>
     </button>;
   }
@@ -131,7 +134,7 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
         const current = primary(group);
         const others = group.filter(item => item !== current);
         const definition = group[0]!;
-        const name = definition.kind === "definition" ? humanize(definition.name) : definition.binding;
+        const name = itemName(definition);
         return <li key={key}>
           {current && versionButton(current, "Currently bound")}
           <details className={styles.versions} open={others.some(item => selected === item.key) || undefined}>
@@ -154,14 +157,14 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
       : detail.error instanceof ExactCatalogConflict ? <Panel title="Selection changed"><p>The catalog changed while this selection loaded. Choose an item from the current list.</p><ActionButton onClick={refresh}>Refresh selection</ActionButton></Panel>
       : !detail.data || detail.isError ? <Panel title={`${title} inspection`}><QueryStatus status={detail.isError ? "error" : "pending"} error={detail.error} label={`this current ${singular}`} onRetry={refresh} /></Panel>
       : !row ? <Panel title={`${singular === "definition" ? "Definition" : "Activation"} not represented`}><p>This item is not represented in the observed current namespace.</p></Panel>
-      : row.kind === "definition" ? <DefinitionWorkspace item={row} namespace={stamp!.namespace} heading={heading} /> : <ActivationDetails item={row} project={stamp!.namespace.projectId} heading={heading} selectDefinition={() => setParams(old => { const next = new URLSearchParams(old); next.set("view", "library"); next.delete("activation"); next.set("definition", row.artifact); return next; })} />}
+      : row.kind === "definition" ? <DefinitionWorkspace item={row} namespace={stamp!.namespace} heading={heading} /> : <ActivationDetails item={row} name={itemName(row)} project={stamp!.namespace.projectId} heading={heading} selectDefinition={() => setParams(old => { const next = new URLSearchParams(old); next.set("view", "library"); next.delete("activation"); next.set("definition", row.artifact); return next; })} />}
   </div>;
 }
-function ActivationDetails({ item, project, heading, selectDefinition }: { item: CatalogActivation; project: string; heading: React.RefObject<HTMLHeadingElement | null>; selectDefinition(): void }) {
+function ActivationDetails({ item, name, project, heading, selectDefinition }: { item: CatalogActivation; name: string; project: string; heading: React.RefObject<HTMLHeadingElement | null>; selectDefinition(): void }) {
   return <section className={styles.inspector} aria-label={`Activation ${item.binding}`}>
-    <div className={styles.runHeading}><h2 className={styles.definitionHeading} ref={heading} tabIndex={-1}>{item.binding}</h2></div>
+    <div className={styles.runHeading}><h2 className={styles.definitionHeading} ref={heading} tabIndex={-1}>{name}</h2></div>
     <Panel title="Active version"><DetailList className={styles.definitionFacts}><dt>Artifact</dt><dd><Digest value={item.artifact} /></dd><dt>Binding revision</dt><dd>{item.revision}</dd></DetailList><ActionButton onClick={selectDefinition}>View workflow</ActionButton>
-      <TechnicalIdentity><dt>Artifact</dt><dd className={styles.pin}>{item.artifact}</dd></TechnicalIdentity></Panel>
+      <TechnicalIdentity><dt>Artifact</dt><dd className={styles.pin}>{item.artifact}</dd><dt>Binding</dt><dd className={styles.pin}>{item.binding}</dd></TechnicalIdentity></Panel>
     <ActivationActions item={item} project={project} />
     <Panel title="Stored controls"><DetailList className={styles.definitionFacts}><dt>New calls</dt><dd>{item.controls.calls ? "Enabled" : "Disabled"}</dd><dt>Event starts</dt><dd>{item.controls.events ? "Enabled" : "Disabled"}</dd><dt>Execution</dt><dd>{item.controls.execution ? "Enabled" : "Disabled"}</dd><dt>Artifact execution denied</dt><dd>{item.executionDenied ? "Yes" : "No"}</dd></DetailList><p className={styles.meta}>These controls do not establish current grant validity or readiness.</p></Panel>
   </section>;

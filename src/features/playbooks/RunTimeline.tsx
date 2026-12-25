@@ -1,7 +1,7 @@
 import { nextTab } from "../../components/nextTab";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
-import { statusLabel, type Receipt, type Run } from "../../api/adapters/playbooks";
+import { shownStatus, statusLabel, type Receipt, type Run } from "../../api/adapters/playbooks";
 import { formatAge } from "../../components/time/relative";
 import { useServerNow } from "../../components/time/useServerNow";
 import { Panel, Toolbar, ActionButton } from "../../components/layout/Workspace";
@@ -32,8 +32,8 @@ const CURRENT_STATES = new Map<string, StepState>([
   ["completed", "completed"], ["failed", "failed"], ["cancelled", "failed"], ["waiting", "waiting"], ["blocked", "waiting"],
 ]);
 function currentStep(run: Run): TimelineStep {
-  const state = CURRENT_STATES.get(run.status) ?? "active";
-  return { step: run.step, label: humanize(run.step), state, status: statusLabel(run.status), current: true };
+  const status = shownStatus(run), state = CURRENT_STATES.get(status) ?? "active";
+  return { step: run.step, label: humanize(run.step), state, status: statusLabel(status), current: true };
 }
 
 /**

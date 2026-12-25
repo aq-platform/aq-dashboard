@@ -87,3 +87,13 @@ test.each([["/decisions/not-a-uuid", "Decision"], ["/decisions/not-a-uuid?kind=q
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(reads).toEqual([]); server.events.removeAllListeners();
 });
+test("a refused playbook decision source leaves a quiet notice beside the loaded reviews, not an error", async () => {
+  setup();
+  const capabilities = [...bootstrap.data.capabilities.filter(c => c.name !== "decisions.read"), ...["decisions.read", "playbooks.decisions"].map(name => ({ name, version: "1", enabled: true }))];
+  server.use(http.get("/api/v1/bootstrap", () => HttpResponse.json({ ...bootstrap, data: { ...bootstrap.data, capabilities } })),
+    http.get("/api/playbooks/decisions", () => HttpResponse.json({ code: "playbook_scope_refused", disposition: "refused", retryable: false }, { status: 404 })));
+  renderApp("/decisions");
+  expect(await screen.findByText("Playbook decisions are unavailable, so this list may be incomplete.")).toHaveAttribute("role", "status");
+  expect(await screen.findByRole("list", { name: "Review inbox" })).toBeInTheDocument();
+  expect(screen.queryByText("This item does not exist or is not available to you.")).toBeNull();
+});

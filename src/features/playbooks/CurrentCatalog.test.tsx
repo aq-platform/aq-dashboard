@@ -1,3 +1,4 @@
+import { bindingName } from "./identity";
 import { readRetry } from "../../api/retry";
 import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -254,4 +255,9 @@ test("a busy catalog recovers on the same scoped request without refreshing", as
   await screen.findByRole("list", { name: "Current playbook definitions" });
   expect(reads).toHaveLength(3);
   expect(new Set(reads).size).toBe(1);
+});
+test("a project's deployment is named by its project and short digest; other bindings keep their name", () => {
+  const id = "247ad3c0-d889-5a0c-9f00-7c5e72b157af", binding = `project.${id}.797bec${"0".repeat(58)}`;
+  expect(bindingName(binding, [{ id, label: "aq-worker" }])).toBe("aq-worker · 797bec");
+  expect([bindingName(binding), bindingName("catalog-contract-binding", [{ id, label: "aq-worker" }])]).toEqual([binding, "catalog-contract-binding"]);
 });

@@ -1,3 +1,4 @@
+import heldLive from "../../test/fixtures/live-held-task-work.json";
 import task from "../../../contracts/live/human-graph/examples/task.json";
 import comments from "../../../contracts/live/human-graph/examples/comments.json";
 import workExample from "../../../contracts/live/human-graph/examples/work.json";
@@ -83,7 +84,7 @@ test("work read: the server's held example (aq-server #99) keeps the state and A
   expect(pausedWork.reasons[0]).toEqual({ code: "task_held", hold_reason: "paused", ends_on: "the task is resumed (task.resume)", message: "The task is paused." });
   // A hold code this bundle doesn't know still shows AQ's message.
   expect(adaptTaskWork(withReasons([{ ...reason, code: "attempt_parked" }]), project, id).data.reasons[0]!.code).toBe("attempt_parked");
-  for (const bad of [null, [{ ...reason, message: "" }], [{ ...reason, message: "m".repeat(513) }], [{ ...reason, attempt_id: "x" }], [{ ...reason, code: 3 }], Array(9).fill(reason)])
+  for (const bad of [null, [{ ...reason, message: "" }], [{ ...reason, attempt_id: "x" }], [{ ...reason, code: 3 }], Array(9).fill(reason)])
     expect(() => adaptTaskWork(withReasons(bad), project, id)).toThrow();
 });
 
@@ -119,6 +120,21 @@ test("work read: the server's recovery waits, owner retry with an attempt and up
   const eight = [reason, retry, ...recovery.map(r => r.raw), { code: "delivery_settlement_pending", attempt_id: reason.attempt_id, result_id: uuid(80), blocker_owner: "aq_delivery", wake_condition: "delivery_reconciliation", next_check_at_ms: null, message: "Delivery is settling." }, { code: "swarm_concurrency_limit_reached", provider: "claude", intelligence_class: "standard-high", message: "The swarm is at its concurrency limit." }];
   expect(eight).toHaveLength(8);
   expect(adaptTaskWork(withReasons(eight), project, id).data.reasons.map(r => r.code)).toEqual(eight.map(r => r.code));
+});
+
+test("work read: the live held tasks of 2026-12-25 adapt: long delivery evidence, and an attempt named without its status", () => {
+  expect(heldLive).toHaveLength(8);
+  for (const raw of heldLive) {
+    const w = adaptTaskWork(raw, raw.project.id, raw.data.task_id).data;
+    expect(w.state).toBe("held");
+    expect(w.reasons.map(r => [r.code, r.message, r.attempt_id])).toEqual(raw.data.readiness.reasons.map(r => [r.code, r.message, r.attempt_id]));
+  }
+  const first = heldLive[0]!, { readiness } = first.data;
+  const source = readiness.reasons.find(r => r.code === "stopped_source_not_found")!;
+  const read = (reason: unknown) => adaptTaskWork({ ...first, data: { ...first.data, readiness: { ...readiness, reasons: [reason] } } }, first.project.id, first.data.task_id).data.reasons[0];
+  expect(read(source)).not.toHaveProperty("status");
+  expect(read({ ...source, code: "owner_retry_evidence_wait_expired", attempt_id: null, hold_reason: null })?.code).toBe("owner_retry_evidence_wait_expired");
+  for (const bad of [{ ...source, attempt_id: "x" }, { ...source, status: "" }, { ...source, status: null }, { ...source, hold_reason: null }, { ...source, message: 5 }]) expect(() => read(bad), JSON.stringify(bad)).toThrow();
 });
 
 test("work read: routing is optional; the server's routed and waiting shapes adapt, malformed ones fail (spec 0011 §8)", () => {

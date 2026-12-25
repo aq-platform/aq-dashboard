@@ -72,7 +72,7 @@ function RosterRow({ row, selected, added, open, close }: { row: Row; selected: 
   const action = added ? { verb: "Remove", direction: "from", symbol: "−", toggle: () => close(row.key) }
     : { verb: "Add", direction: "to", symbol: "+", toggle: () => open(row) };
   return <div className={styles.row} data-selected={selected || undefined}>
-    <button className={styles.rowMain} onClick={() => open(row)}><strong>{row.project}</strong><span>{row.status} · {row.worker}</span><small>{row.model || "Model unavailable"}</small></button>
+    <button className={styles.rowMain} onClick={() => open(row)}><strong title={row.project}>{row.project}</strong><span>{row.status} · {row.worker}</span><small>{row.model || "Model unavailable"}</small></button>
     <button aria-label={`${action.verb} ${row.project} ${action.direction} workspace`} onClick={action.toggle}>{action.symbol}</button>
   </div>;
 }

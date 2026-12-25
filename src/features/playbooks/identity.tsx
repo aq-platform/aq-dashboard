@@ -8,6 +8,13 @@ export function shortDigest(digest: string) {
   return hex.slice(0, 6) || digest;
 }
 
+/** `project.<project ID>.<digest>` → `aq-server · 797bec`; any other binding, or a project not in the list, keeps its full name. */
+export function bindingName(binding: string, projects: readonly { id: string; label: string }[] = []) {
+  const [, id, digest] = /^project\.([0-9a-f-]{36})\.([0-9a-f]{64})$/.exec(binding) ?? [];
+  const project = projects.find(p => p.id === id);
+  return project && digest ? `${project.label} · ${shortDigest(digest)}` : binding;
+}
+
 export function shortRunId(id: string) {
   const digest = /^(event-)?sha256:[0-9a-f]{64}$/.exec(id);
   if (digest) return `${digest[1] ? "event" : "sha256"}:${shortDigest(id)}…`;
