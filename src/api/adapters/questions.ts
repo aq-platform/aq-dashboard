@@ -95,7 +95,8 @@ function options(value: unknown): QuestionOption[] | null {
 function selection(v: Record<string, unknown>, choices: QuestionOption[] | null): string | null {
   const selected = v.selected_option_id;
   if (v.state === "pending" || !choices) { ensure(selected == null); return null; }
-  // An answered choice question records exactly one of its own choices.
+  // A choice question answered in words (a supervisor's reply, say) records no choice; a recorded choice is one of its own.
+  if (selected == null) return null;
   ensure(typeof selected === "string" && choices.some(o => o.id === selected));
   return selected;
 }

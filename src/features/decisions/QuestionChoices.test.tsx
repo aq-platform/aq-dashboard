@@ -93,7 +93,7 @@ test("the proposed read adapts choices in order, the recorded choice and the res
   expect(bad({ options: [{ ...CHOICE.options[0], workspace_approval: "all" }, CHOICE.options[1]] })).toThrow();
   expect(bad({ selected_option_id: "restore_branch" })).toThrow();
   expect(() => adaptQuestion(detail({ ...proposed.answered_detail.item, selected_option_id: "unknown" }), ID)).toThrow();
-  expect(() => adaptQuestion(detail({ ...proposed.answered_detail.item, selected_option_id: null }), ID)).toThrow();
+  expect(adaptQuestion(detail({ ...proposed.answered_detail.item, selected_option_id: null }), ID).item).toMatchObject({ state: "answered", selectedOptionId: null });
   expect(() => adaptQuestions(proposed.open_linked, true, undefined, { resultId: LINK.result_id, revision: "f".repeat(64) })).toThrow();
 
   const frozen = freezeQuestionChoice(q, "publish_new_branch");
