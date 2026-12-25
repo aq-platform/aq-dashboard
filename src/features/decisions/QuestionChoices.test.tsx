@@ -86,6 +86,11 @@ test("the proposed read adapts choices in order, the recorded choice and the res
   expect(bad({ options: [CHOICE.options[0]] })).toThrow();
   expect(bad({ options: [CHOICE.options[0], CHOICE.options[0]] })).toThrow();
   expect(bad({ options: [CHOICE.options[0], { option_id: "Bad id", label: "x" }] })).toThrow();
+  // A workspace approval scope on an option is accepted; any other extra key is still refused.
+  const scoped = { ...CHOICE.options[0], workspace_approval: { access: "read" } };
+  expect(adaptQuestions(page([{ ...proposed.open_linked.items[0], options: [scoped, CHOICE.options[1]] }]), true).items[0]!.options![0]).toEqual({ id: CHOICE.options[0]!.option_id, label: CHOICE.options[0]!.label });
+  expect(bad({ options: [{ ...CHOICE.options[0], secret: "x" }, CHOICE.options[1]] })).toThrow();
+  expect(bad({ options: [{ ...CHOICE.options[0], workspace_approval: "all" }, CHOICE.options[1]] })).toThrow();
   expect(bad({ selected_option_id: "restore_branch" })).toThrow();
   expect(() => adaptQuestion(detail({ ...proposed.answered_detail.item, selected_option_id: "unknown" }), ID)).toThrow();
   expect(() => adaptQuestion(detail({ ...proposed.answered_detail.item, selected_option_id: null }), ID)).toThrow();
