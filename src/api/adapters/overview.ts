@@ -1,6 +1,7 @@
 import type { Overview, SourceObservation } from '../wire/overview';
 import type { EntityRef, Total } from '../wire/proposed';
 import { ContractError, isRecord, nullable, optional } from './contract';
+import { plainText } from './plainText';
 import { reference, timestamp } from './reference';
 import { adaptTotal, type TotalView } from './inspection';
 const KINDS = ['decision','question','blocked','failed','uncertain_operation','worker_offline','internal_work'] as const;
@@ -76,7 +77,7 @@ function attention(item: Overview['attention'][number]): AttentionView {
    explanation: typeof raw.explanation === 'string' ? raw.explanation : null };
  }
  return { id: text(item.id), dismissible: item.dismissible === true, kind, title: text(item.title), project: item.project == null ? null : project(item.project),
-  reason: text(item.reason), impact: text(item.impact), since: timestamp(item.since), subject: reference(item.subject), action };
+  reason: plainText(text(item.reason)), impact: text(item.impact), since: timestamp(item.since), subject: reference(item.subject), action };
 }
 
 function movement(row: Overview['in_motion'][number]) {
