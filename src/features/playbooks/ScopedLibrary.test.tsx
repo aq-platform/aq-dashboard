@@ -32,28 +32,28 @@ test("scoped tree nests children, exposes all statuses and supports arrow naviga
   await userEvent.keyboard("{ArrowLeft}"); expect(recovery).toHaveFocus();
   await userEvent.keyboard("{ArrowLeft}"); expect(recovery).toHaveAttribute("aria-expanded", "false");
   await userEvent.keyboard("{ArrowRight}{ArrowRight}{Enter}");
-  expect(await screen.findByRole("button", { name: "return Child result" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Finish Start Child result" })).toBeInTheDocument();
 });
 
 test("selecting a child reads its own graph by ID; Back restores the parent", async () => {
   const reads: string[] = [];
   server.events.on("request:start", ({ request }) => { const url = new URL(request.url); if (url.pathname.endsWith("/graph")) reads.push(url.pathname + url.search); });
   const { router } = renderApp("/playbooks?playbook=recovery");
-  await screen.findByRole("button", { name: "join First join" });
+  await screen.findByRole("button", { name: "Join Start First join" });
   await userEvent.click(screen.getByText("Review child", { selector: "strong" }));
-  expect(await screen.findByRole("button", { name: "return Child result" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "join First join" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Finish Start Child result" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Join Start First join" })).not.toBeInTheDocument();
   expect(router.state.location.search).toBe("?playbook=review");
   expect(reads).toContain("/api/playbooks/library/review/graph");
   expect(reads.every(path => !path.includes("compile="))).toBe(true);
   await act(() => router.navigate(-1));
-  expect(await screen.findByRole("button", { name: "join First join" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Join Start First join" })).toBeInTheDocument();
   expect(router.state.location.search).toBe("?playbook=recovery");
 });
 
 test("direct child URL loads the child; header has five linked lists and tabs", async () => {
   renderApp("/playbooks?playbook=review");
-  await screen.findByRole("button", { name: "return Child result" });
+  await screen.findByRole("button", { name: "Finish Start Child result" });
   for (const label of ["Calls", "Reacts to", "Takes", "Ends with", "Called by"]) {
     const term = screen.getByText(label, { selector: "dt" });
     expect(within(term.nextElementSibling as HTMLElement).getAllByRole("link").length).toBeGreaterThan(0);
@@ -81,14 +81,14 @@ test("project scope orders its group before Server and excludes other projects",
 
 test("every join stays selectable inside a labelled chain", async () => {
   renderApp("/playbooks?playbook=recovery");
-  const first = await screen.findByRole("button", { name: "join First join" });
+  const first = await screen.findByRole("button", { name: "Join Start First join" });
   expect(document.querySelector(".react-flow__node-step .card[data-kind=join]")).toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Workflow chains" })).toHaveTextContent("Recovery attempts");
   expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Fit view" })).toBeInTheDocument();
   fireEvent.click(first);
   expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("join-one");
-  fireEvent.click(screen.getByRole("button", { name: "join Second join" }));
+  fireEvent.click(screen.getByRole("button", { name: "Join Second join" }));
   expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("join-two");
 });
 
@@ -126,7 +126,7 @@ test("compile feedback compares both child differences and opens the selected wo
   await userEvent.click(second!.getByRole("link", { name: "Review child · child-only" }));
   expect(router.state.location.search).toBe("?playbook=review&step=child-only");
   expect(await screen.findByRole("tab", { name: "Workflow" })).toHaveAttribute("aria-selected", "true");
-  const step = await screen.findByRole("button", { name: "return Child result", pressed: true });
+  const step = await screen.findByRole("button", { name: "Finish Start Child result", pressed: true });
   expect(step).toHaveFocus();
   expect(screen.getByRole("complementary", { name: "Step details" })).toHaveTextContent("child-only");
   await act(() => router.navigate(-1));
@@ -183,8 +183,8 @@ test("versions shows all attempts, reads the saved description and graph, and co
     expect(older.getByText(/Fixture agent/)).toBeInTheDocument();
     await userEvent.click(older.getByRole("button", { name: /View version/ }));
     expect(await older.findByText("Review the recovery result before returning the receipt.")).toBeInTheDocument();
-    expect(await older.findByRole("button", { name: "return Return original receipt" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "join First join" })).not.toBeInTheDocument();
+    expect(await older.findByRole("button", { name: "Finish Start Return original receipt" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Join Start First join" })).not.toBeInTheDocument();
     const restore = older.getByRole("button", { name: "Restore this version" });
     await userEvent.click(restore);
     expect(confirmation).toHaveBeenCalledTimes(1);
@@ -194,7 +194,7 @@ test("versions shows all attempts, reads the saved description and graph, and co
     expect(confirmation).toHaveBeenCalledTimes(2);
     expect(posts).toEqual(["/api/playbooks/library/recovery/compiles/recovery-original/restore"]);
     await userEvent.click(screen.getByRole("tab", { name: "Workflow" }));
-    expect(await screen.findByRole("button", { name: "return Return original receipt" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Finish Start Return original receipt" })).toBeInTheDocument();
   } finally {
     confirmation.mockRestore();
   }
@@ -240,7 +240,7 @@ test("manual starts require an explicit project and pin the active source revisi
 
 test("a source line opens the description and focuses the corresponding passage", async () => {
   renderApp("/playbooks?playbook=recovery");
-  fireEvent.click(await screen.findByRole("button", { name: "join First join" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Join Start First join" }));
   await userEvent.click(screen.getByRole("link", { name: "Line 3" }));
   expect(await screen.findByText("Fixture description for Recovery.")).toHaveFocus();
   expect(screen.getByRole("tab", { name: "Description" })).toHaveAttribute("aria-selected", "true");
@@ -296,7 +296,7 @@ test("default library keeps the tree and current graph together", async () => {
   expect(within(tree).getByRole("treeitem", { name: "Server" })).toBeVisible();
   expect(within(tree).getByRole("treeitem", { name: "p1" })).toBeVisible();
   await userEvent.click(within(tree).getByText("Review child", { selector: "strong" }));
-  const node = await screen.findByRole("button", { name: "return Child result" });
+  const node = await screen.findByRole("button", { name: "Finish Start Child result" });
   expect(router.state.location.search).toBe("?playbook=review");
   expect(node).toHaveClass("react-flow__node-step");
   expect(node.querySelector('.card[data-kind="return"] strong')).toHaveTextContent("Child result");

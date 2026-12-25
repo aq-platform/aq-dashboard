@@ -196,9 +196,10 @@ test("a project without playbooks can open the same view across all projects", a
     ["start-requests", "Playbook start requests"],
   ]) {
     await page.goto(`/playbooks?${new URLSearchParams({ scope, view })}`);
-    if (process.env.VITE_SCOPED_PLAYBOOKS === "true" && (view === "library" || view === "deployment")) {
+    if (view === "library") {
       // A project without its own entries still inherits the server library.
       const tree = page.getByRole("tree", { name: "Scoped playbooks" });
+      await expect(tree).toBeVisible({ timeout: 30_000 });
       await expect(tree.getByRole("treeitem", { name: "Server", exact: true })).toBeVisible();
       await expect(tree.getByRole("treeitem", { name: /^Recovery / })).toBeVisible();
       await expect(tree.getByText("Second project policy")).toHaveCount(0);

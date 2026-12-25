@@ -96,6 +96,18 @@ describe("scoped step inspector", () => {
     expect(screen.getByText("null")).toBeVisible();
     expect(screen.getByText("No stored value.")).toBeVisible();
   });
+  it("names every graph button with its visible kind, start badge and title", () => {
+    render(<ScopedWorkflow graph={graph} />);
+    const names = ["Command Start Publish", "Decision Inspect decide", "Wait Inspect wait", "Call playbook Inspect call", "Join Inspect join", "Loop Inspect for_each", "Finish Inspect return"];
+    for (const [index, name] of names.entries()) {
+      const node = screen.getByRole("button", { name });
+      expect(node).toHaveClass("react-flow__node-step");
+      expect(node).toHaveTextContent(name);
+      expect(node.querySelector("strong")).toHaveTextContent(graph.steps[index]!.title);
+      expect(node.querySelector(".kind")).toHaveTextContent(["Command", "Decision", "Wait", "Call playbook", "Join", "Loop", "Finish"][index]!);
+      expect(node.querySelector(".start") !== null).toBe(index === 0);
+    }
+  });
   it("selects a value and highlights precisely its writer and readers in the graph", () => {
     const adapted = adaptScopedGraph(graph, graph.artifact).graph!;
     const { container } = render(<GraphCanvas graph={adapted} start="invoke" vertical={false} />);
@@ -108,7 +120,7 @@ describe("scoped step inspector", () => {
   });
   it("connects the scoped library graph to the inspector and value selection", () => {
     const { container } = render(<ScopedWorkflow graph={graph} />);
-    fireEvent.click(screen.getByRole("button", { name: "call Inspect call" }));
+    fireEvent.click(screen.getByRole("button", { name: "Call playbook Inspect call" }));
     const inspector = screen.getByRole("complementary", { name: "Step details" });
     expect(missingDetailKeys(graph.steps.find(step => step.kind === "call")!.detail, inspector)).toEqual([]);
     expect(inspector.querySelector("details")).toBeNull();
@@ -119,7 +131,7 @@ describe("scoped step inspector", () => {
     expect(container.querySelectorAll('[data-value-related="true"]')).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Close step details" }));
     expect(screen.queryByRole("complementary", { name: "Step details" })).toBeNull();
-    expect(screen.getByRole("button", { name: "call Inspect call" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Call playbook Inspect call" })).toHaveFocus();
   });
   it("includes all writers, reader paths and shapes in the values table", () => {
     const onSelect = vi.fn();

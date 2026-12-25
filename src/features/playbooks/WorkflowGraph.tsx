@@ -45,7 +45,7 @@ function StepCard({ data: { step, isStart, vertical, valueRelated } }: NodeProps
   const { label, icon: Icon } = kinds[step.kind];
   return <div className={styles.card} data-kind={step.kind} data-start={isStart} data-value-related={valueRelated}>
     <Handle className={styles.port} type="target" position={vertical ? Position.Top : Position.Left} />
-    <span className={styles.kind}><Icon size={14} aria-hidden />{label}{isStart && <span className={styles.start}><Play size={11} aria-hidden />Start</span>}</span>
+    <span className={styles.kind}><Icon size={14} aria-hidden />{label}{isStart && <>{" "}<span className={styles.start}><Play size={11} aria-hidden />Start</span></>}</span>{" "}
     <strong title={step.id}>{step.scoped?.title ?? humanize(step.id)}</strong>
     <Handle className={styles.port} type="source" position={vertical ? Position.Bottom : Position.Right} />
   </div>;
@@ -112,7 +112,7 @@ function layout(graph: DefinitionGraph, start: string, vertical: boolean) {
     return {
       id, type: "step", position: { x: x - width / 2, y: y - height / 2 }, width, height,
       ariaRole: "button",
-      ariaLabel: step.scoped ? `${step.kind} ${step.scoped.title}` : undefined,
+      ariaLabel: step.scoped ? `${kinds[step.kind].label} ${isStart ? "Start " : ""}${step.scoped.title}` : undefined,
       data: { step, isStart, vertical },
     };
   });
