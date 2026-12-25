@@ -1,10 +1,10 @@
 # Scoped playbook Library
 
-Build with `VITE_SCOPED_PLAYBOOKS=true pnpm build` against an AQ server built with the `scoped_playbooks` feature. The flag is off by default. Run history remains the second view.
+The Library opens the scoped tree in ordinary and scoped builds, against an AQ server providing `/api/playbooks/library/`. `VITE_SCOPED_PLAYBOOKS=true` still selects the scoped settings and artifact-inspection contracts. Run history remains the second view. See [the restoration investigation](playbook-library-restoration.md) for the build-gate history and regression evidence.
 
 The Library reads `/api/playbooks/library/`, `/{id}` and `/{id}/graph`. A project list request carries `project_id`. The tree groups project and server nodes separately. The `playbook` query parameter selects a playbook by ID, including children. The selected node reads its active workflow. The Versions tab can read a retained graph with `?compile=<id>`.
 
-The tree supports arrow keys, Home, End, Enter and Space. The selected playbook shows its calls, events, inputs, outcomes and callers. Workflow draws a selectable button for every compiled step. Follow a call to a child or return to the caller through the trail or browser history. Source links open the Description tab and focus the matching passage when the text is unchanged. A child shares the parent's read-only description.
+The tree supports arrow keys, Home, End, Enter and Space. The selected playbook shows its calls, events, inputs, outcomes and callers. Workflow uses the shared React Flow node cards, pan/zoom controls and step inspector for every compiled step. Follow a call to a child or return to the caller through the trail or browser history. Source links open the Description tab and focus the matching passage when the text is unchanged. A child shares the parent's read-only description.
 
 Compile and Versions show the actor who started each compile and the editor when recorded. Delete refusals link to [Playbooks in Settings](scoped-playbook-settings.md) for each affected assignment.
 

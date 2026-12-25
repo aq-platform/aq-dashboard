@@ -1,9 +1,8 @@
-import { scopedPlaybooks } from "./scopedContracts";
 import { ScopedLibrary } from "./ScopedLibrary";
 import { usePlaybookPage, url, MAX_PAGES, RUN_STATES, RANGES, DEFAULT_STATE, DEFAULT_RANGE, type Page } from "./usePlaybookPage";
 import { TABS } from "./usePlaybookNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
 import { scopedKey } from "../../api/queryKeys";
@@ -58,7 +57,7 @@ function PlaybookToolbar({ page }: { page: Page }) {
     <div className={styles.tabs} role="tablist" aria-label="Playbook views" onKeyDown={tabKey}>
       {TABS.map(([id, label]) => <button key={id} id={`playbooks-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={tab === id ? `playbooks-panel-${id}` : undefined} tabIndex={tab === id ? 0 : -1} ref={element => { if (element) tabRefs.current.set(id, element); else tabRefs.current.delete(id); }} onClick={() => selectTab(id)}>{label}</button>)}
     </div>
-    {tab === "library" && !scopedPlaybooks && catalogEnabled && !deployment && <Link className={styles.toolbarLink} to={{ pathname: "/playbooks", search: viewSearch("deployment") }}>
+    {tab === "library" && catalogEnabled && !deployment && <Link className={styles.toolbarLink} to={{ pathname: "/playbooks", search: viewSearch("deployment") }}>
       <Icon icon={Settings2} size={16} />Deployments
     </Link>}
     {showRuns && <RunFilters page={page} />}
@@ -126,7 +125,11 @@ function StartRequests({ page }: { page: Page }) {
 }
 
 function PageContent({ page }: { page: Page }) {
-  if (page.tab === "library") return scopedPlaybooks ? <ScopedLibrary /> : <LibraryPanel page={page} />;
+  const [search] = useSearchParams();
+  // Keep immutable artifact and deployment links usable, while the library
+  // always opens the scoped tree regardless of the settings build flag.
+  const catalog = page.deployment || search.has("definition") || ["definitions", "loaded"].includes(search.get("view") ?? "");
+  if (page.tab === "library") return catalog ? <LibraryPanel page={page} /> : <ScopedLibrary />;
   if (page.scopeUnavailable) return <PlaybookScopeUnavailable title={page.showRuns ? "Recent runs" : "Start requests"} />;
   return page.showRuns ? <RunWorkspace page={page} /> : <StartRequests page={page} />;
 }

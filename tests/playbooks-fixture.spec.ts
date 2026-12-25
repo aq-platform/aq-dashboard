@@ -65,7 +65,7 @@ for (const vp of VIEWPORTS) {
       page.on("request", request => {
         if (new URL(request.url()).pathname.startsWith("/api/playbooks/inspection/runs")) runReads.push(request.url());
       });
-      await page.goto("/playbooks");
+      await page.goto("/playbooks?view=definitions");
       const library = page.getByRole("list", { name: "Current playbook definitions" });
       const recovery = library.getByRole("button", { name: /^Worker recovery/ });
       const diagram = page.getByRole("region", { name: "Workflow diagram" });
@@ -121,7 +121,7 @@ for (const vp of VIEWPORTS) {
     test("the step inspector explains the selected routing step in context", async ({ page }, testInfo) => {
       test.skip(process.env.VITE_SCOPED_PLAYBOOKS === "true", "Legacy catalog only. The scoped library is covered in scoped-playbooks.spec.ts.");
       test.setTimeout(45_000);
-      await page.goto("/playbooks?scenario=playbook-step-inspection");
+      await page.goto("/playbooks?view=definitions&scenario=playbook-step-inspection");
       const library = page.getByRole("list", { name: "Current playbook definitions" });
       await expect(page.getByText("Fixture: project coding policy")).toBeVisible({ timeout: 20_000 });
       if (vp.width < 1200) await library.getByRole("button", { name: /^Task routing/ }).click();
@@ -196,9 +196,10 @@ test("a project without playbooks can open the same view across all projects", a
     ["start-requests", "Playbook start requests"],
   ]) {
     await page.goto(`/playbooks?${new URLSearchParams({ scope, view })}`);
-    if (process.env.VITE_SCOPED_PLAYBOOKS === "true" && (view === "library" || view === "deployment")) {
+    if (view === "library") {
       // A project without its own entries still inherits the server library.
       const tree = page.getByRole("tree", { name: "Scoped playbooks" });
+      await expect(tree).toBeVisible({ timeout: 30_000 });
       await expect(tree.getByRole("treeitem", { name: "Server", exact: true })).toBeVisible();
       await expect(tree.getByRole("treeitem", { name: /^Recovery / })).toBeVisible();
       await expect(tree.getByText("Second project policy")).toHaveCount(0);
