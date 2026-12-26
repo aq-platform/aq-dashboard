@@ -3,23 +3,26 @@ import { apiGet, apiSendVoid } from "../../api/client";
 import { queryKey, scopedKey } from "../../api/queryKeys";
 import { useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
-import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
+import { PlaybookReadStatus } from "./PlaybookReadStatus";
 import { scopedPlaybooksBase as base, type CompileAnswer } from "./scopedContracts";
+import { usePlaybookReadRetry } from "./playbookReads";
 
 const resource = "scoped-playbooks";
 
 export function useScopedRead<T>(path: string, enabled = true) {
   const [scope] = useScope();
+  const retry = usePlaybookReadRetry();
   const { queryContext } = useSession();
   return useQuery({
+    ...retry,
     queryKey: scopedKey(queryContext, scope, resource, { path }),
     queryFn: ({ signal }) => apiGet<T>(`${base}${path}`, signal),
     enabled,
   });
 }
 
-export function ScopedReadState({ query, label }: { query: { isError: boolean; error: Error | null; refetch(): Promise<unknown> }; label: string }) {
-  return <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label={label} onRetry={() => void query.refetch()} />;
+export function ScopedReadState({ query, label }: { query: { isError: boolean; failureReason?: Error | null; error: Error | null; refetch(): Promise<unknown> }; label: string }) {
+  return <PlaybookReadStatus failureReason={query.failureReason} status={query.isError ? "error" : "pending"} error={query.error} label={label} onRetry={() => void query.refetch()} />;
 }
 
 type CompileAction = { kind: "compile"; revision: number }

@@ -1,6 +1,7 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { ContractError } from "../../api/adapters/contract";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { ContractError, isRecord } from "../../api/adapters/contract";
 import { ApiError } from "../../api/client";
+import { readRetryDelay } from "../../api/retry";
 
 /**
  * The app's shared read-retry policy (owned by the query client defaults), except that a
@@ -23,4 +24,31 @@ export function retryableReadFailure(error: unknown): boolean {
   if (error instanceof ContractError) return false;
   if (error instanceof ApiError) return error.kind !== "contract" && ![401, 403, 404].includes(error.status ?? 0);
   return true;
+}
+
+export const CAPACITY_BUSY = "Playbook capacity is busy, retrying automatically…";
+
+export function isPlaybookCapacityBusy(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 429) return false;
+  const body = error.body;
+  return error.envelope?.code === "playbook_capacity_exhausted"
+    || (isRecord(body) && (body.code === "playbook_capacity_exhausted" || body.error === "playbook_capacity_exhausted"));
+}
+
+/** Keep capacity refusals in a waiting state until they clear or the view unmounts. */
+export function usePlaybookReadRetry(missingImmediately = false) {
+  const client = useQueryClient();
+  const defaults = client.getDefaultOptions().queries;
+  const shared = defaults?.retry;
+  const retry = (count: number, error: Error) => typeof shared === "function" ? shared(count, error)
+    : typeof shared === "number" ? count < shared : shared ?? count < 3;
+  return {
+    retry: (count: number, error: Error) => isPlaybookCapacityBusy(error) || (missingImmediately ? retryUnlessMissing(client)(count, error) : retry(count, error)),
+    retryDelay: (count: number, error: Error) => isPlaybookCapacityBusy(error) ? readRetryDelay(count, error)
+      : typeof defaults?.retryDelay === "function" ? defaults.retryDelay(count, error) : defaults?.retryDelay ?? Math.min(1000 * 2 ** count, 30_000),
+  };
+}
+
+export function capacityBusy(query: { failureReason?: unknown; error: unknown }): boolean {
+  return isPlaybookCapacityBusy(query.failureReason ?? query.error);
 }

@@ -3,7 +3,7 @@ import { usePlaybookPage, url, RUN_STATES, RANGES, DEFAULT_STATE, DEFAULT_RANGE,
 import { TABS } from "./usePlaybookNavigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "../../api/client";
 import { scopedKey } from "../../api/queryKeys";
 import { ArrowLeft, ArrowRight, Calendar, ChevronRight, FileText, RefreshCw, Settings2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { adaptRunDetail, shownStatus, statusLabel, timestamp, type Run, type Adm
 import { useSession } from "../../app/session";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { scopeSearch, useScope } from "../../app/scope";
-import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
+import { PlaybookReadStatus } from "./PlaybookReadStatus";
 import { Panel, Toolbar, ActionButton, DetailList } from "../../components/layout/Workspace";
 import { useProjects } from "../../app/useProjects";
 import { CurrentCatalog } from "./CurrentCatalog";
@@ -25,12 +25,12 @@ import { Digest, shortRunId, TechnicalIdentity, useRunName } from "./identity";
 import { CancelRun } from "./RunActions";
 import { StartRun } from "./StartRun";
 import { WorkflowGraph } from "./WorkflowGraph";
-import { retryableReadFailure, retryUnlessMissing } from "./playbookReads";
+import { capacityBusy, retryableReadFailure, usePlaybookReadRetry } from "./playbookReads";
 import styles from "./Playbooks.module.css";
 
 /** Shown while the shared read policy retries a failed playbook read (for example a busy inspection read). */
-function Retrying({ query }: { query: { failureCount: number; isFetching: boolean } }) {
-  return query.failureCount > 0 && query.isFetching ? <p className={styles.meta}>The last attempt failed. Retrying automatically…</p> : null;
+function Retrying({ query }: { query: { failureCount: number; isFetching: boolean; failureReason?: Error | null } }) {
+  return !capacityBusy({ error: null, ...query }) && query.failureCount > 0 && query.isFetching ? <p className={styles.meta}>The last attempt failed. Retrying automatically…</p> : null;
 }
 function RunFilters({ page: { filter, range, setRunFilter } }: { page: Page }) {
   return <div className={styles.filters}>
@@ -91,9 +91,9 @@ function EmptyRuns({ loaded, visible }: { loaded: number; visible: number }) {
 
 function RunRoster({ page }: { page: Page }) {
   const { runId, runs, rows, invalid, shown, filtering, listSearch, rosterFailed, retryRuns, runsNow, viewSearch } = page;
-  return <Panel title="Recent runs" className={styles.roster} actions={<div className={styles.rosterActions}>{runs.data && filtering && <span className={styles.meta}>Filtering loaded runs</span>}<StartRun /></div>}>
+  return <Panel title="Recent runs" className={styles.roster} actions={<div className={styles.rosterActions}>{runs.data && filtering && <span className={styles.meta}>Filtering loaded runs</span>}<StartRun capacityBusy={capacityBusy(runs)} /></div>}>
     <Link className={styles.sectionLink} to={{ pathname: "/playbooks", search: viewSearch("start-requests") }}>Start requests<Icon icon={ArrowRight} size={16} /></Link>
-    {!runs.data || runs.isError || invalid ? <><QueryStatus status={rosterFailed ? "error" : "pending"} error={invalid ?? runs.error} label="playbook runs" onRetry={retryRuns} /><Retrying query={runs} /></> : <>
+    {!runs.data || runs.isError || invalid || capacityBusy(runs) ? <><PlaybookReadStatus failureReason={runs.failureReason} status={rosterFailed ? "error" : "pending"} error={invalid ?? runs.error} label="playbook runs" onRetry={retryRuns} /><Retrying query={runs} /></> : <>
       <EmptyRuns loaded={rows.length} visible={shown.length} />
       <RunRows runs={shown} runId={runId} listSearch={listSearch} runsNow={runsNow} />
       <RunPagination runs={runs} runsNow={runsNow} />
@@ -115,7 +115,7 @@ function StartRequests({ page }: { page: Page }) {
   return <>
     <Link className={styles.sectionLink} to={{ pathname: "/playbooks", search: viewSearch("runs") }}><Icon icon={ArrowLeft} size={16} />Back to run history</Link>
     <Panel title="Start requests" description="See whether a request to start a playbook created a run.">
-      {!admissions.data || admissions.isError ? <><QueryStatus status={admissions.isError ? "error" : "pending"} error={admissions.error} label="playbook start requests" onRetry={() => void admissions.refetch()} /><Retrying query={admissions} /></> : <>
+      {!admissions.data || admissions.isError || capacityBusy(admissions) ? <><PlaybookReadStatus failureReason={admissions.failureReason} status={admissions.isError ? "error" : "pending"} error={admissions.error} label="playbook start requests" onRetry={() => void admissions.refetch()} /><Retrying query={admissions} /></> : <>
         <AdmissionRows items={admissions.data.items} admissionsNow={admissionsNow} listSearch={listSearch} />
         {admissions.data.next && <p>Showing the first 25 recorded requests.</p>}
       </>}
@@ -181,18 +181,18 @@ function RunIdentity({ run: r }: { run: Run }) {
   </TechnicalIdentity>;
 }
 
-function InspectionReadStatus({ query, retryWithRuns }: { query: { isError: boolean; failureCount: number; isFetching: boolean; error: Error | null; refetch(): Promise<unknown> }; retryWithRuns: boolean }) {
+function InspectionReadStatus({ query, retryWithRuns }: { query: { isError: boolean; failureCount: number; isFetching: boolean; failureReason?: Error | null; error: Error | null; refetch(): Promise<unknown> }; retryWithRuns: boolean }) {
   return <Panel title="Run inspection">
-    {query.isError && retryWithRuns && retryableReadFailure(query.error)
+    {!capacityBusy(query) && query.isError && retryWithRuns && retryableReadFailure(query.error)
       ? <p role="alert">Couldn't load this playbook run either. Try again under Recent runs retries both.</p>
-      : <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="this playbook run" onRetry={() => void query.refetch()} />}
+      : <PlaybookReadStatus failureReason={query.failureReason} status={query.isError ? "error" : "pending"} error={query.error} label="this playbook run" onRetry={() => void query.refetch()} />}
     <Retrying query={query} />
   </Panel>;
 }
 
 function useRunDetail(id: string, after: string | null, project: string | null) {
-  const { queryContext } = useSession(); const [scope] = useScope(); const client = useQueryClient();
-  return useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-run", { id, after }), queryFn: async ({ signal }) => adaptRunDetail(await apiGet<unknown>(url(`/runs/${encodeURIComponent(id)}`, project, after), signal), project, id, after), retry: retryUnlessMissing(client) });
+  const { queryContext } = useSession(); const [scope] = useScope(); const retry = usePlaybookReadRetry(true);
+  return useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-run", { id, after }), queryFn: async ({ signal }) => adaptRunDetail(await apiGet<unknown>(url(`/runs/${encodeURIComponent(id)}`, project, after), signal), project, id, after), ...retry });
 }
 
 function useInspectorHeading(id: string, loaded: boolean) {
@@ -211,7 +211,7 @@ function RunInspector({ id, project, loaded, retryWithRuns }: { id: string; proj
   const [tab, setTab] = useState<InspectorTab>("execution");
   const receivedAt = useMemo(() => performance.now(), [query.dataUpdatedAt]);
   const now = useObservedNow(query.data?.observedAt, query.dataUpdatedAt);
-  if (!query.data || query.isError) return <InspectionReadStatus query={query} retryWithRuns={retryWithRuns} />;
+  if (!query.data || query.isError || capacityBusy(query)) return <InspectionReadStatus query={query} retryWithRuns={retryWithRuns} />;
   const { run: r, effects, receipts, namespace } = query.data;
   const projectLabel = projects.data?.view.find(p => p.id === namespace.projectId)?.label;
   return <section className={styles.inspector} aria-label={`Run ${r.id}`}>

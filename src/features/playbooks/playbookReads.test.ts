@@ -15,3 +15,12 @@ test("only read failures QueryStatus can retry are shared with the roster retry"
   expect(retryableReadFailure(busy)).toBe(true); expect(retryableReadFailure(missing)).toBe(false);
   expect(retryableReadFailure(new ContractError("bad"))).toBe(false); expect(retryableReadFailure(new ApiError("http", "denied", { status: 403 }))).toBe(false);
 });
+
+test("capacity state requires both 429 and the playbook capacity code", async () => {
+  const { isPlaybookCapacityBusy } = await import("./playbookReads");
+  for (const body of [{ error: "playbook_capacity_exhausted" }, { code: "playbook_capacity_exhausted" }]) {
+    expect(isPlaybookCapacityBusy(new ApiError("http", "busy", { status: 429, body }))).toBe(true);
+    expect(isPlaybookCapacityBusy(new ApiError("http", "other", { status: 503, body }))).toBe(false);
+  }
+  expect(isPlaybookCapacityBusy(busy)).toBe(false);
+});

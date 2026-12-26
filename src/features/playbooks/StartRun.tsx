@@ -1,3 +1,5 @@
+import { useIsFetching } from "@tanstack/react-query";
+import { scopedKey } from "../../api/queryKeys";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import type { CatalogActivation, CatalogDefinition } from "../../api/adapters/playbookCatalog";
 import type { ScopedPlaybook } from "./scopedContracts";
@@ -10,18 +12,24 @@ import { useRefreshRuns } from "./RunActions";
 import { useCatalogPage } from "./useCatalogPage";
 import { shortDigest } from "./identity";
 import styles from "./Playbooks.module.css";
+import { CAPACITY_BUSY, isPlaybookCapacityBusy } from "./playbookReads";
 
 const TYPES: [InputType, string][] = [["text", "Text"], ["number", "Number"], ["boolean", "True or false"]];
 
 /** Starts a run on a current binding; inputs are typed rows, never a raw JSON editor. */
-export function StartRun() {
-  const { bootstrap } = useSession(); const refresh = useRefreshRuns();
+export function StartRun({ capacityBusy = false }: { capacityBusy?: boolean }) {
+  const { bootstrap, queryContext } = useSession(); const refresh = useRefreshRuns();
+  const [scope] = useScope();
+  const detailBusy = useIsFetching({
+    queryKey: scopedKey(queryContext, scope, "playbook-run", {}).slice(0, -1),
+    predicate: query => isPlaybookCapacityBusy(query.state.fetchFailureReason),
+  }) > 0;
   const offered = bootstrap.capability("dashboard.actions").enabled && bootstrap.capability(playbookCapability("playbook.run.start")).enabled;
   const activations = useCatalogPage("activations", offered), definitions = useCatalogPage("definitions", offered);
   const bindings = (activations.page?.items ?? []).filter((i): i is CatalogActivation => i.kind === "activation");
   const [binding, setBinding] = useState(""), [entry, setEntry] = useState(""), [rows, setRows] = useState<InputRow[]>([]);
   const { chosen, entries, entryValue } = runSelection(bindings, definitions.page, binding, entry);
-  const blocked = activations.unavailable ?? (bindings.length === 0 ? "No activations are represented in this namespace" : undefined);
+  const blocked = capacityBusy || detailBusy || activations.capacityBusy || definitions.capacityBusy ? CAPACITY_BUSY : activations.unavailable ?? (bindings.length === 0 ? "No activations are represented in this namespace" : undefined);
   const project = activations.page?.namespace.projectId ?? "";
   return <PlaybookAction kind="playbook.run.start" project={project} subject={runSubject(chosen)} blocked={offered ? blocked : undefined} className={styles.startRun} instance="start"
     intro={<p>Starts a new run pinned to the binding's current definition.</p>}
