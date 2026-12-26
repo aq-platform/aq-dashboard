@@ -297,3 +297,22 @@ test("an unrelated 429 keeps the deployment error state", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load current playbook activations.");
   expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull();
 });
+
+test.each(["definitions", "activations"] as const)("read_capacity refusal on %s waits for Retry-After and shows busy, not could not be loaded", async kind => {
+  capability(); const item = kind === "definitions" ? catalogDefinition() : catalogActivation(); let reads = 0;
+  server.use(http.get(`/api/playbooks/inspection/catalog/${kind}`, () => ++reads === 1
+    ? HttpResponse.json({ code: "playbook_capacity_exhausted", disposition: "refused", retryable: true, reason: "read_capacity", message: "Busy" }, { status: 429, headers: { "Retry-After": "10" } })
+    : HttpResponse.json(kind === "definitions" ? definitionCatalog([item as ReturnType<typeof catalogDefinition>]) : activationCatalog([item as ReturnType<typeof catalogActivation>]))));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(`/playbooks?view=${kind}`);
+    await vi.waitFor(() => expect(screen.getByText("Playbook read capacity is busy, retrying automatically…")).toBeInTheDocument());
+    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000)); expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(screen.queryByText("Playbook read capacity is busy, retrying automatically…")).toBeNull());
+    expect(reads).toBe(2);
+    expect(screen.getByRole("list", { name: `Current playbook ${kind}` })).toBeInTheDocument();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
+});

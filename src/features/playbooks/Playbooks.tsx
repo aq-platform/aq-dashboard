@@ -24,6 +24,7 @@ import { humanize, InspectorTabs, RecentEvidence, RunTimeline, type InspectorTab
 import { Digest, shortRunId, TechnicalIdentity, useRunName } from "./identity";
 import { CancelRun } from "./RunActions";
 import { StartRun } from "./StartRun";
+import { DriverCapacity } from "./DriverCapacity";
 import { WorkflowGraph } from "./WorkflowGraph";
 import { capacityBusy, retryableReadFailure, usePlaybookReadRetry } from "./playbookReads";
 import styles from "./Playbooks.module.css";
@@ -91,7 +92,7 @@ function EmptyRuns({ loaded, visible }: { loaded: number; visible: number }) {
 
 function RunRoster({ page }: { page: Page }) {
   const { runId, runs, rows, invalid, shown, filtering, listSearch, rosterFailed, retryRuns, runsNow, viewSearch } = page;
-  return <Panel title="Recent runs" className={styles.roster} actions={<div className={styles.rosterActions}>{runs.data && filtering && <span className={styles.meta}>Filtering loaded runs</span>}<StartRun capacityBusy={capacityBusy(runs)} /></div>}>
+  return <Panel title="Recent runs" className={styles.roster} actions={<div className={styles.rosterActions}>{runs.data && filtering && <span className={styles.meta}>Filtering loaded runs</span>}<StartRun /></div>}>
     <Link className={styles.sectionLink} to={{ pathname: "/playbooks", search: viewSearch("start-requests") }}>Start requests<Icon icon={ArrowRight} size={16} /></Link>
     {!runs.data || runs.isError || invalid || capacityBusy(runs) ? <><PlaybookReadStatus failureReason={runs.failureReason} status={rosterFailed ? "error" : "pending"} error={invalid ?? runs.error} label="playbook runs" onRetry={retryRuns} /><Retrying query={runs} /></> : <>
       <EmptyRuns loaded={rows.length} visible={shown.length} />
@@ -141,6 +142,7 @@ export function Playbooks() {
     <div id={`playbooks-panel-${page.tab}`} role="tabpanel" aria-labelledby={`playbooks-tab-${page.tab}`} className={styles.viewPanel}>
       <PageContent page={page} />
     </div>
+    <DriverCapacity fallbackObservedAt={page.runs.data?.pages[0]?.observedAt} />
   </div>;
 }
 

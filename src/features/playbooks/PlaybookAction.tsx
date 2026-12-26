@@ -46,12 +46,12 @@ function Action({ kind, project, subject, blocked, intro, confirm, fields, build
   const receipt = useActionReceipt({
     conflict: () => "The expected version has changed.", rejected: "The server refused this action. Review the playbook and permissions.",
   }, onConfirmed);
-  const { intent, setError, unsettled, resetReceipt } = receipt;
+  const { intent, setError, unsettled, capacityWait, resetReceipt, forgetReceipt } = receipt;
   const { capability, reason, disabled } = useActionAvailability(playbookCapability(kind), receipt, blocked);
   const label = playbookLabels[kind];
   const validation = useDraftValidation({ draft, build, confirm, confirmed, intent, setError });
   function reset() { validation.current = false; resetReceipt(); setConfirmed(false); }
-  function launch() { if (!unsettled) { reset(); onStart?.(); } setOpen(true); }
+  function launch() { if (!unsettled && !capacityWait) { reset(); onStart?.(); } setOpen(true); }
   function prepare() {
     const { payload, reason } = build();
     requireConfirmation(confirm, confirmed);
@@ -60,13 +60,15 @@ function Action({ kind, project, subject, blocked, intro, confirm, fields, build
     return value;
   }
   function invalid(failure: unknown) { validation.current = true; setError(formError(failure)); }
+  const runBusyRejected = receipt.operation?.disposition === "rejected" && receipt.operation.reason === "run_capacity";
   return <ActionDialog receipt={receipt} open={open} close={() => setOpen(false)} launch={launch}
     title={label} button={label} reason={reason} intro={intro} showIntro={!!intro} disabled={disabled}
     className={`${actionStyles.action} ${className ?? ""}`} submit={e => void receipt.submit(e, disabled, prepare, invalid)}
     fields={locked => <>{fields?.(locked)}{confirm && <label className={actionStyles.confirm}><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />{confirm}</label>}</>}>
       <ActionReceiptPanel state={receipt} versions text={{ confirmed: confirmedText, pending: pendingText,
-        conflict: "Conflict — your draft is preserved.", rejected: "Rejected — the server did not permit this action. Review the playbook and permissions." }}
-        recovery={{ enabled: capability.enabled, reload: () => void receipt.reload(onReload, reset), reloadLabel: "Reload current versions" }} />
+        conflict: "Conflict — your draft is preserved.",
+        rejected: runBusyRejected ? "Run capacity is busy — nothing changed. Try again." : "Rejected — the server did not permit this action. Review the playbook and permissions." }}
+        recovery={{ enabled: capability.enabled, reload: () => void receipt.reload(onReload, reset), reloadLabel: "Reload current versions", tryAgain: runBusyRejected ? forgetReceipt : undefined }} />
   </ActionDialog>;
 }
 

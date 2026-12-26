@@ -27,12 +27,38 @@ export function retryableReadFailure(error: unknown): boolean {
 }
 
 export const CAPACITY_BUSY = "Playbook capacity is busy, retrying automatically…";
+export const READ_CAPACITY_BUSY = "Playbook read capacity is busy, retrying automatically…";
+export const RUN_CAPACITY_BUSY = "Run capacity is busy, retrying automatically…";
+export const CONTROL_CAPACITY_BUSY = "Control capacity is busy, retrying automatically…";
+
+export type PlaybookCapacityReason = "run_capacity" | "read_capacity" | "control_capacity";
+
+export function playbookCapacityReason(error: unknown): PlaybookCapacityReason | "unknown" | null {
+  if (!(error instanceof ApiError) || error.status !== 429) return null;
+  const body = error.body;
+  const isCapacity = error.envelope?.code === "playbook_capacity_exhausted"
+    || (isRecord(body) && (body.code === "playbook_capacity_exhausted" || body.error === "playbook_capacity_exhausted"));
+  if (!isCapacity) return null;
+  const reason = isRecord(body) && typeof body.reason === "string" ? body.reason : undefined;
+  if (reason === "run_capacity" || reason === "read_capacity" || reason === "control_capacity") return reason;
+  return "unknown";
+}
 
 export function isPlaybookCapacityBusy(error: unknown): boolean {
-  if (!(error instanceof ApiError) || error.status !== 429) return false;
-  const body = error.body;
-  return error.envelope?.code === "playbook_capacity_exhausted"
-    || (isRecord(body) && (body.code === "playbook_capacity_exhausted" || body.error === "playbook_capacity_exhausted"));
+  return playbookCapacityReason(error) !== null;
+}
+
+export function capacityBusyMessage(error: unknown): string {
+  switch (playbookCapacityReason(error)) {
+    case "run_capacity":
+      return RUN_CAPACITY_BUSY;
+    case "read_capacity":
+      return READ_CAPACITY_BUSY;
+    case "control_capacity":
+      return CONTROL_CAPACITY_BUSY;
+    default:
+      return CAPACITY_BUSY;
+  }
 }
 
 /** Keep capacity refusals in a waiting state until they clear or the view unmounts. */

@@ -1,5 +1,5 @@
 import { apiPath } from "../../api/mount";
-import { ApiError, isErrorEnvelope } from "../../api/client";
+import { ApiError, isErrorEnvelope, retryAfterMs } from "../../api/client";
 import { ContractError, isRecord } from "../../api/adapters/contract";
 import { type GraphEnvelope, type GraphNode } from "../../api/adapters/humanGraph";
 
@@ -59,9 +59,14 @@ function requestSignal(signal: AbortSignal | undefined) {
 }
 
 function httpFailure(response: Response, raw: unknown, lookup: boolean) {
+  const after = retryAfterMs(response);
+  const serverMessage = isRecord(raw) && typeof raw.message === "string" && raw.message.length <= 2000 ? raw.message : undefined;
   return new ApiError("http", "Action response unavailable", {
     status: response.status, effectUnknown: !lookup && (response.ok || response.status >= 500),
     ...(isErrorEnvelope(raw) ? { envelope: raw } : {}),
+    ...(serverMessage !== undefined && { serverMessage }),
+    ...(isRecord(raw) && { body: raw }),
+    ...(after !== undefined && { retryAfterMs: after }),
   });
 }
 

@@ -14,7 +14,9 @@ import { scopedKey } from "../../api/queryKeys";
 import { useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
 import { ActionButton, Panel } from "../../components/layout/Workspace";
-import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
+import { PlaybookReadStatus } from "./PlaybookReadStatus";
+import { readRetryDelay } from "../../api/retry";
+import { capacityBusy, isPlaybookCapacityBusy } from "./playbookReads";
 import { useMediaQuery } from "../../components/useMediaQuery";
 import { humanize } from "./RunTimeline";
 import { PlaybookDescription } from "./PlaybookDescription";
@@ -295,10 +297,10 @@ export function GraphWorkspace({ graph, initialEntry, initialStep, historical = 
   </Panel>;
 }
 
-function GraphStatus({ enabled, query }: { enabled: boolean; query: { isError: boolean; isPending: boolean; error: Error | null; refetch(): Promise<unknown> } }) {
+function GraphStatus({ enabled, query }: { enabled: boolean; query: { isError: boolean; isPending: boolean; failureReason?: Error | null; error: Error | null; refetch(): Promise<unknown> } }) {
   return !enabled ? <p>Compiled graphs are unavailable on this AQ server.</p>
-      : query.isError || query.isPending ?
-        <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="the compiled workflow" onRetry={() => void query.refetch()} />
+      : query.isError || query.isPending || capacityBusy(query) ?
+        <PlaybookReadStatus failureReason={query.failureReason} status={query.isError ? "error" : "pending"} error={query.error} label="the compiled workflow" onRetry={() => void query.refetch()} />
         : <p>No compiled graph was recorded for this version.</p>;
 }
 
@@ -310,7 +312,8 @@ function useDefinitionGraph(artifact: string, namespace: Namespace) {
     enabled: capability.enabled,
     queryKey: scopedKey(queryContext, scope, "playbook-definition-graph", { artifact, namespace }),
     staleTime: query => query.state.data?.graph ? 60_000 : 0,
-    retry: false,
+    retry: (_count, error) => isPlaybookCapacityBusy(error),
+    retryDelay: readRetryDelay,
     queryFn: async ({ signal }) => {
       const filter = scope.kind === "project" ? `?${new URLSearchParams({ project_id: scope.project_id })}` : "";
       const raw = await apiGet<unknown>(`/api/playbooks/inspection/definitions/${encodeURIComponent(artifact)}/graph${filter}`, signal);

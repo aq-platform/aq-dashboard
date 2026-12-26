@@ -195,3 +195,93 @@ test("capacity retries without Retry-After and a subsequent non-capacity error k
     expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull();
   } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
 });
+
+test.each(["roster", "detail", "admissions"])("%s read_capacity refusal waits for Retry-After and shows busy, not could not be loaded", async target => {
+  responses();
+  let reads = 0;
+  const path = target === "roster" ? "/api/playbooks/inspection/runs" : target === "detail" ? "/api/playbooks/inspection/runs/:id" : "/api/playbooks/inspection/admissions";
+  server.use(http.get(path, () => ++reads === 1
+    ? HttpResponse.json({ code: "playbook_capacity_exhausted", disposition: "refused", retryable: true, reason: "read_capacity", message: "Read capacity is busy." }, { status: 429, headers: { "Retry-After": "10" } })
+    : HttpResponse.json(target === "detail" ? runDetail("run-0000000000000001") : target === "admissions" ? { ...playbookPage([]), revision: null } : playbookPage([]))));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(target === "detail" ? "/playbooks/runs/run-0000000000000001" : target === "admissions" ? "/playbooks?view=start-requests" : "/playbooks?view=runs");
+    await vi.waitFor(() => expect(screen.getByText("Playbook read capacity is busy, retrying automatically…")).toBeInTheDocument());
+    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(screen.queryByText("Playbook read capacity is busy, retrying automatically…")).toBeNull());
+    expect(reads).toBe(2);
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
+});
+
+test("driver capacity panel shows exhausted and idle /api/playbooks/status .capacity safely", async () => {
+  responses();
+  const reason = "<img src=x onerror=alert(1)> the driver gate, held by a manual admission";
+  let mode: "exhausted" | "idle" = "exhausted";
+  server.use(http.get("/api/playbooks/status", () => HttpResponse.json(mode === "exhausted"
+    ? {
+      server_time_ms: PLAYBOOK_TIME,
+      capacity: {
+        last_quantum_exhausted: true,
+        exhausted_quanta: 3,
+        last_exhausted_at_ms: PLAYBOOK_TIME - 60_000,
+        last_exhausted_reason: reason,
+      },
+    }
+    : {
+      server_time_ms: PLAYBOOK_TIME,
+      capacity: { last_quantum_exhausted: false, exhausted_quanta: 0, last_exhausted_at_ms: null, last_exhausted_reason: null },
+    })));
+  renderApp("/playbooks?view=runs");
+  const panel = await screen.findByRole("region", { name: "Driver capacity" });
+  expect(await within(panel).findByText("Exhausted")).toBeInTheDocument();
+  expect(within(panel).getByText("3")).toBeInTheDocument();
+  expect(within(panel).getByText("1m ago")).toHaveAttribute("dateTime", new Date(PLAYBOOK_TIME - 60_000).toISOString());
+  expect(within(panel).getByText(reason)).toBeInTheDocument();
+  expect(document.querySelector('img[src="x"]')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+
+  mode = "idle";
+  await userEvent.click(within(panel).getByRole("button", { name: "Refresh driver capacity" }));
+  expect(await within(panel).findByText("Available")).toBeInTheDocument();
+  expect(within(panel).getByText("0")).toBeInTheDocument();
+  expect(within(panel).getByText("Never")).toBeInTheDocument();
+  expect(within(panel).getByText("None")).toBeInTheDocument();
+});
+
+test("driver capacity panel formats relative time without server_time_ms on /api/playbooks/status", async () => {
+  responses();
+  server.use(http.get("/api/playbooks/status", () => HttpResponse.json({
+    capacity: {
+      last_quantum_exhausted: true,
+      exhausted_quanta: 1,
+      last_exhausted_at_ms: PLAYBOOK_TIME - 120_000,
+      last_exhausted_reason: "the driver gate, held by a manual admission",
+    },
+  })));
+  renderApp("/playbooks?view=runs");
+  const panel = await screen.findByRole("region", { name: "Driver capacity" });
+  expect(await within(panel).findByText("2m ago")).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+});
+
+test("driver capacity panel retries 429 read_capacity after Retry-After", async () => {
+  responses();
+  let reads = 0;
+  server.use(http.get("/api/playbooks/status", () => ++reads === 1
+    ? HttpResponse.json({ code: "playbook_capacity_exhausted", disposition: "refused", retryable: true, reason: "read_capacity", message: "Busy" }, { status: 429, headers: { "Retry-After": "10" } })
+    : HttpResponse.json({ server_time_ms: PLAYBOOK_TIME, capacity: { last_quantum_exhausted: false, exhausted_quanta: 0, last_exhausted_at_ms: null, last_exhausted_reason: null } })));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp("/playbooks?view=runs");
+    await vi.waitFor(() => expect(within(screen.getByRole("region", { name: "Driver capacity" })).getByText("Playbook read capacity is busy, retrying automatically…")).toBeInTheDocument());
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(within(screen.getByRole("region", { name: "Driver capacity" })).getByText("Available")).toBeInTheDocument());
+    expect(reads).toBe(2);
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
+});
