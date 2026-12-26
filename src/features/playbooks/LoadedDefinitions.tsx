@@ -6,7 +6,9 @@ import { adaptLoadedDefinitions, LOADED_DEFINITIONS_CAPABILITY, type LoadedDefin
 import { scopedKey } from "../../api/queryKeys";
 import { useScope } from "../../app/scope";
 import { useSession } from "../../app/session";
-import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
+import { PlaybookReadStatus } from "./PlaybookReadStatus";
+import { readRetryDelay } from "../../api/retry";
+import { capacityBusy, isPlaybookCapacityBusy } from "./playbookReads";
 import { ActionButton, Panel } from "../../components/layout/Workspace";
 import { useMediaQuery } from "../../components/useMediaQuery";
 import { DefinitionWorkspace } from "./DefinitionWorkspace";
@@ -40,7 +42,7 @@ function useLoadedLibrary() {
   const { bootstrap, queryContext } = useSession(); const [scope] = useScope();
   const capability = bootstrap.capability(LOADED_DEFINITIONS_CAPABILITY);
   const project = scope.kind === "project" ? scope.project_id : null;
-  const query = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-loaded-definitions", {}), enabled: capability.enabled, retry: false, refetchOnWindowFocus: false,
+  const query = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-loaded-definitions", {}), enabled: capability.enabled, retry: (_count, error) => isPlaybookCapacityBusy(error), retryDelay: readRetryDelay, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => adaptLoadedDefinitions(await apiGet<unknown>(`/api/playbooks/inspection/loaded-definitions${project ? `?project_id=${encodeURIComponent(project)}` : ""}`, signal), project) });
   return { query, capability, project };
 }
@@ -74,7 +76,7 @@ export function LoadedDefinitions() {
   const { back, selected, select, buttons, heading, displayed } = useLibrarySelection(query.data?.items);
   if (!capability.enabled) return <Panel title="Playbook library">{back}<p role="status">{capability.reason}</p></Panel>;
   if (playbookScopeUnavailable(project, query.error)) return <PlaybookScopeUnavailable title="Playbook library" />;
-  if (!query.data || query.isError) return <Panel title="Playbook library">{back}<QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="loaded playbook definitions" onRetry={() => void query.refetch()} /></Panel>;
+  if (!query.data || query.isError || capacityBusy(query)) return <Panel title="Playbook library">{back}<PlaybookReadStatus failureReason={query.failureReason} status={query.isError ? "error" : "pending"} error={query.error} label="loaded playbook definitions" onRetry={() => void query.refetch()} /></Panel>;
   return <div className={`${styles.workspace} ${styles.libraryWorkspace}`} data-focused={Boolean(selected)}>
     {back}
     <Panel title="Playbooks loaded at startup" description={query.data.namespace.name} className={styles.roster}>

@@ -284,6 +284,14 @@ test("scoped library reads recover from capacity limits and stop on denial", asy
   expect(reads).toBe(3);
 });
 
+test("scoped description shows read capacity busy while retrying 429 read_capacity", async () => {
+  server.use(http.get("/api/playbooks/library/:id/description", () =>
+    HttpResponse.json({ code: "playbook_capacity_exhausted", reason: "read_capacity", message: "too many reads" }, { status: 429, headers: { "Retry-After": "1" } }),
+  ));
+  renderApp("/playbooks?playbook=recovery&playbookTab=description");
+  expect(await screen.findByText("Playbook read capacity is busy, retrying automatically…")).toBeVisible();
+});
+
 let restoreGraphDom: () => void;
 beforeAll(() => { restoreGraphDom = stubReactFlowDom(); });
 afterAll(() => restoreGraphDom());

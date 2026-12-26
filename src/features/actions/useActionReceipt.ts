@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
-import { ContractError } from "../../api/adapters/contract";
+import { ContractError, isRecord } from "../../api/adapters/contract";
+import { retryDelayMs } from "../../api/retry";
 import { useSession } from "../../app/session";
 import { actionRequest, type ActionOperation, type FrozenAction } from "./actionClient";
 
-type Receipt = {
-  operation: ActionOperation | null; retired: boolean; unknown: boolean; accessLost: boolean; error: string | null;
+export type CapacityWait = {
+  code: string | null;
+  reason: string | null;
+  retryAfterMs: number | undefined;
+  message: string | null;
+  attempt: number;
 };
-const EMPTY: Receipt = { operation: null, retired: false, unknown: false, accessLost: false, error: null };
+
+type Receipt = {
+  operation: ActionOperation | null; retired: boolean; unknown: boolean; accessLost: boolean; capacityWait: CapacityWait | null; error: string | null;
+};
+const EMPTY: Receipt = { operation: null, retired: false, unknown: false, accessLost: false, capacityWait: null, error: null };
 type Messages = { conflict(): string; rejected: string; machineNode?: string };
 type Reports = Pick<ReturnType<typeof useSession>, "reportAccessDenied" | "reportIncompatible">;
 
@@ -48,7 +57,15 @@ export function verifyActionIdentity(previous: ActionOperation | null, next: Act
   if (previous.request_digest !== next.request_digest) throw new ContractError("Operation identity changed");
 }
 
+function isRetryableCapacityRefusal(failure: unknown): failure is ApiError {
+  if (!(failure instanceof ApiError) || failure.status !== 429) return false;
+  if (failure.envelope?.retryable === false) return false;
+  if (isRecord(failure.body) && failure.body.retryable === false) return false;
+  return true;
+}
+
 function isUnsettled(receipt: Receipt) {
+  if (receipt.capacityWait && !receipt.operation) return false;
   const disposition = receipt.operation?.disposition ?? "unknown";
   return receipt.retired || receipt.unknown || ["pending", "unknown"].includes(disposition);
 }
@@ -65,7 +82,7 @@ export function useActionReceipt(messages: Messages, onConfirmed?: () => void) {
   const lock = useRef(false), current = useRef(true), controller = useRef<AbortController | null>(null);
   const firstLookup = useRef<string | null>(null);
   const merge = (patch: Partial<Receipt>) => setReceipt(previous => ({ ...previous, ...patch }));
-  const { operation, error, retired, accessLost } = receipt;
+  const { operation, error, retired, accessLost, capacityWait } = receipt;
   const unsettled = !!intent && isUnsettled(receipt);
 
   useEffect(() => {
@@ -75,9 +92,27 @@ export function useActionReceipt(messages: Messages, onConfirmed?: () => void) {
 
   function failed(failure: unknown, value: FrozenAction, lookup: boolean) {
     const patch = responseFailure(failure, reports);
-    if (patch) return merge(patch);
-    if (lookup || !(failure instanceof ApiError)) return merge({ unknown: true, error: null });
-    merge(submissionFailure(value, failure, messages));
+    if (patch) return merge({ ...patch, capacityWait: null });
+    if (!lookup && isRetryableCapacityRefusal(failure)) {
+      const body = isRecord(failure.body) ? failure.body : undefined;
+      const code = failure.envelope?.code ?? (typeof body?.code === "string" ? body.code : typeof body?.error === "string" ? body.error : null);
+      const reason = typeof body?.reason === "string" ? body.reason : null;
+      setReceipt(previous => ({
+        ...previous,
+        unknown: false,
+        error: null,
+        capacityWait: {
+          code,
+          reason,
+          retryAfterMs: failure.retryAfterMs,
+          message: failure.serverMessage ?? null,
+          attempt: (previous.capacityWait?.attempt ?? 0) + 1,
+        },
+      }));
+      return;
+    }
+    if (lookup || !(failure instanceof ApiError)) return merge({ unknown: true, capacityWait: null, error: null });
+    merge({ ...submissionFailure(value, failure, messages), capacityWait: null });
   }
 
   function finish(abort: AbortController) {
@@ -95,7 +130,7 @@ export function useActionReceipt(messages: Messages, onConfirmed?: () => void) {
       const next = await actionRequest(value, lookup, abort.signal);
       if (!current.current) return;
       verifyActionIdentity(operation, next);
-      merge({ operation: next, unknown: false, error: null });
+      merge({ operation: next, unknown: false, capacityWait: null, error: null });
       if (next.disposition === "confirmed") onConfirmed?.();
     } catch (failure) {
       if (current.current) failed(failure, value, lookup);
@@ -110,13 +145,23 @@ export function useActionReceipt(messages: Messages, onConfirmed?: () => void) {
     return () => clearTimeout(timer);
   }, [intent, unsettled, busy, accessLost, retired]);
 
+  useEffect(() => {
+    if (!intent || !capacityWait || busy || accessLost || retired) return;
+    const delay = retryDelayMs(capacityWait.attempt - 1, new ApiError("http", "busy", {
+      status: 429,
+      ...(capacityWait.retryAfterMs !== undefined && { retryAfterMs: capacityWait.retryAfterMs }),
+    }));
+    const timer = setTimeout(() => void run(intent, false), delay);
+    return () => clearTimeout(timer);
+  }, [intent, capacityWait, busy, accessLost, retired]);
+
   async function submit(event: FormEvent, disabled: boolean, prepare: () => FrozenAction, invalid: (failure: unknown) => void) {
     event.preventDefault();
     if (disabled || lock.current) return;
     if (intent) return;
     let value: FrozenAction;
     try { value = prepare(); } catch (failure) { invalid(failure); return; }
-    setIntent(value); merge({ error: null });
+    setIntent(value); merge({ capacityWait: null, error: null });
     await run(value);
   }
 
@@ -128,10 +173,10 @@ export function useActionReceipt(messages: Messages, onConfirmed?: () => void) {
     finally { lock.current = false; if (current.current) setBusy(false); }
   }
 
-  function resetReceipt() { setIntent(null); merge({ operation: null, retired: false, unknown: false, error: null }); }
-  function forgetReceipt() { setIntent(null); merge({ operation: null, error: null }); }
+  function resetReceipt() { setIntent(null); merge({ operation: null, retired: false, unknown: false, capacityWait: null, error: null }); }
+  function forgetReceipt() { setIntent(null); merge({ operation: null, capacityWait: null, error: null }); }
   return {
     intent, operation, status: receiptStatus(receipt), error, setError: (error: string | null) => merge({ error }),
-    retired, accessLost, busy, unsettled, run, submit, reload, resetReceipt, forgetReceipt,
+    retired, accessLost, busy, unsettled, capacityWait, run, submit, reload, resetReceipt, forgetReceipt,
   };
 }

@@ -18,7 +18,8 @@ import { DefinitionWorkspace } from "./DefinitionWorkspace";
 import { PlaybookScopeUnavailable, playbookScopeUnavailable } from "./PlaybookScope";
 import { humanize } from "./RunTimeline";
 import { useMediaQuery } from "../../components/useMediaQuery";
-import { capacityBusy, usePlaybookReadRetry } from "./playbookReads";
+import { readRetryDelay } from "../../api/retry";
+import { capacityBusy, isPlaybookCapacityBusy, usePlaybookReadRetry } from "./playbookReads";
 import styles from "./Playbooks.module.css";
 
 class ExactCatalogConflict extends ApiError {
@@ -103,6 +104,8 @@ export function CurrentCatalog({ kind }: { kind: CatalogKind }) {
       ...catalogIdentity(stamp) }),
     enabled: readable && [...groups.values()].some(group => group.length > 1),
     queryFn: ({signal}) => boundArtifacts(project, stamp!, signal), gcTime: 0,
+    retry: (_count, error) => isPlaybookCapacityBusy(error),
+    retryDelay: readRetryDelay,
   });
   function primary(group: CatalogItem[]) {
     if (group.length === 1) return group[0];

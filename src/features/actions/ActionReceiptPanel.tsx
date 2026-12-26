@@ -1,6 +1,6 @@
 import { ActionButton } from "../../components/layout/Workspace";
 import type { FrozenAction, ActionOperation } from "./actionClient";
-import type { useActionReceipt } from "./useActionReceipt";
+import type { CapacityWait, useActionReceipt } from "./useActionReceipt";
 import styles from "./RecordActions.module.css";
 
 type ReceiptState = ReturnType<typeof useActionReceipt>;
@@ -8,6 +8,21 @@ type Feedback = {
   confirmed: string; conflict: string; rejected: string; pending: string;
 };
 type Recovery = { enabled: boolean; reload(): void; reloadLabel: string; tryAgain?: () => void };
+
+function capacityStatusText(wait: CapacityWait): string {
+  switch (wait.reason) {
+    case "run_capacity":
+      return "Run capacity is busy, retrying automatically…";
+    case "control_capacity":
+      return "Control capacity is busy, retrying automatically…";
+    case "read_capacity":
+      return "Playbook read capacity is busy, retrying automatically…";
+    default:
+      return wait.code === "playbook_capacity_exhausted"
+        ? "Playbook capacity is busy, retrying automatically…"
+        : "Capacity is busy, retrying automatically…";
+  }
+}
 
 function statusText(status: ReceiptState["status"], text: Feedback) {
   if (status === "retired") return "Receipt details expired — the outcome is unavailable. Keep the original operation reference; do not submit it as a new operation.";
@@ -42,6 +57,12 @@ function RecoveryButtons({ state, intent, recovery }: { state: ReceiptState; int
 
 export function ActionReceiptPanel({ state, text, recovery, versions }: { state: ReceiptState; text: Feedback; recovery: Recovery; versions?: boolean }) {
   if (!state.intent) return null;
+  if (state.capacityWait && !state.operation) {
+    return <section className={styles.operation} aria-label="Action status">
+      <p role="status">{capacityStatusText(state.capacityWait)}</p>
+      <Reference intent={state.intent} operation={null} versions={versions} />
+    </section>;
+  }
   return <section className={styles.operation} aria-label="Action status">
     <p role="status">{statusText(state.status, text)}</p>
     {versions && <VersionList versions={state.operation?.current_versions} />}
