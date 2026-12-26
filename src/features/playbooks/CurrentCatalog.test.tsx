@@ -93,7 +93,6 @@ test("a valid catalog-change conflict hides old rows and refreshes from a fresh 
   await userEvent.click(screen.getByRole("button", { name: "Try again" })); await screen.findByRole("list", { name: "Current playbook definitions" }); expect(firstReads).toBe(2);
 });
 
-
 test.each([401, 403])("held %s headers clear prior catalog even with bootstrap503 and no historical fallback", async status => {
   definitions(); let historical = 0, cancelled = false;
   server.use(http.get("/api/playbooks/inspection/loaded-definitions", () => { historical++; return HttpResponse.json(loadedDefinitions()); }));
@@ -270,4 +269,31 @@ test("a deployment is named by its playbook in the library and its project", () 
   expect(bindingName(shipped, projects, playbooks)).toBe("delivery.publish · aq-worker");
   expect(bindingName(created, projects, playbooks)).toBe("Nightly · aq-worker");
   expect(bindingName(shipped, [], playbooks)).toBe("delivery.publish");
+});
+
+test.each([false, true])("deployment capacity wait recovers automatically (exact selection: %s)", async exact => {
+  capability(); const activation = catalogActivation(); let reads = 0;
+  server.use(http.get("/api/playbooks/inspection/catalog/activations", ({ request }) => {
+    const isExact = new URL(request.url).searchParams.has("exact");
+    if (isExact === exact && ++reads === 1) return HttpResponse.json({ error: "playbook_capacity_exhausted" }, { status: 429, headers: { "Retry-After": "10" } });
+    return HttpResponse.json(activationCatalog([activation]));
+  }));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(`/playbooks?view=activations${exact ? `&activation=${activation.key}` : ""}`);
+    await vi.waitFor(() => expect(screen.getByText("Playbook capacity is busy, retrying automatically…")).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000)); expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull());
+    expect(reads).toBe(2);
+    expect(screen.getByRole("list", { name: "Current playbook activations" })).toBeInTheDocument();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
+});
+
+test("an unrelated 429 keeps the deployment error state", async () => {
+  capability(); server.use(http.get("/api/playbooks/inspection/catalog/activations", () => HttpResponse.json({ error: "other_limit" }, { status: 429 })));
+  renderApp("/playbooks?view=activations");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load current playbook activations.");
+  expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull();
 });

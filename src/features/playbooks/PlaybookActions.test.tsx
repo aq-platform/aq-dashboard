@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -185,4 +185,26 @@ test("roll back is not offered at binding revision 1 and says why (ISSUE-008)", 
   const rollback = within(detail).getByRole("button", { name: "Roll back activation" });
   expect(rollback).toBeDisabled(); expect(rollback).toHaveAttribute("title", "No earlier activation is recorded for this binding (binding revision 1)");
   expect(within(detail).getByText("No earlier activation is recorded for this binding (binding revision 1)")).toBeInTheDocument();
+});
+
+test.each(["activations", "definitions", "detail", "roster"])("Start run explains %s capacity waits and enables after automatic recovery", async busyKind => {
+  caps(); runs(); catalogs(); let reads = 0;
+  const path = busyKind === "detail" ? "/api/playbooks/inspection/runs/:id" : busyKind === "roster" ? "/api/playbooks/inspection/runs" : `/api/playbooks/inspection/catalog/${busyKind}`;
+  server.use(http.get(path, () => ++reads <= 4
+    ? HttpResponse.json({ error: "playbook_capacity_exhausted" }, { status: 429, headers: { "Retry-After": "10" } })
+    : HttpResponse.json(busyKind === "detail" ? runDetail("run-0000000000000001") : busyKind === "roster" ? playbookPage([]) : busyKind === "activations" ? activationCatalog([catalogActivation(ACT)]) : definitionCatalog([catalogDefinition(DEF_A)]))));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429 && !vi.isFakeTimers()) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(busyKind === "detail" ? "/playbooks/runs/run-0000000000000001" : "/playbooks?view=runs");
+    await vi.waitFor(() => expect(screen.getAllByText("Playbook capacity is busy, retrying automatically…").length).toBeGreaterThan(0));
+    expect(screen.getByRole("button", { name: "Start run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start run" })).toHaveAccessibleDescription("Playbook capacity is busy, retrying automatically…");
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await vi.waitFor(() => expect(reads).toBe(attempt + 1));
+    }
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Start run" })).toBeEnabled());
+    expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
 });

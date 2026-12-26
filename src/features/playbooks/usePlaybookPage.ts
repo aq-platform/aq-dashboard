@@ -11,6 +11,7 @@ import { scopeSearch, useScope } from "../../app/scope";
 import { CATALOG_CAPABILITY } from "../../api/adapters/playbookCatalog";
 import { playbookScopeUnavailable } from "./PlaybookScope";
 import { useObservedNow } from "./Age";
+import { usePlaybookReadRetry } from "./playbookReads";
 
 const BASE = "/api/playbooks/inspection";
 export function url(path: string, project: string | null, after?: string | null) {
@@ -48,10 +49,11 @@ function filteredRuns(rows: Run[], selection: RunSelection) {
 }
 
 function usePlaybookReads({ queryContext, scope, project }: { queryContext: QueryContext; scope: Scope; project: string | null }, showRuns: boolean, requests: boolean) {
-  const runs = useInfiniteQuery({ queryKey: scopedKey(queryContext, scope, "playbook-runs", {}), initialPageParam: null as string | null,
+  const retry = usePlaybookReadRetry();
+  const runs = useInfiniteQuery({ ...retry, queryKey: scopedKey(queryContext, scope, "playbook-runs", {}), initialPageParam: null as string | null,
     queryFn: async ({ pageParam, signal }) => adaptRuns(await apiGet<unknown>(url("/runs", project, pageParam), signal), project),
     getNextPageParam: last => last.next ?? undefined, staleTime: 5000, enabled: showRuns, refetchOnWindowFocus: false });
-  const admissions = useQuery({ queryKey: scopedKey(queryContext, scope, "playbook-admissions", {}), queryFn: async ({ signal }) => adaptAdmissions(await apiGet<unknown>(url("/admissions", project), signal), project), enabled: requests });
+  const admissions = useQuery({ ...retry, queryKey: scopedKey(queryContext, scope, "playbook-admissions", {}), queryFn: async ({ signal }) => adaptAdmissions(await apiGet<unknown>(url("/admissions", project), signal), project), enabled: requests });
   return { runs, admissions };
 }
 

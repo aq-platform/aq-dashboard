@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -156,4 +156,42 @@ test("older runs stay reachable past the fourth page", async () => {
     await waitFor(() => expect(within(list).getAllByRole("link")).toHaveLength(count));
   }
   expect(screen.queryByRole("button", { name: "Load more runs" })).toBeNull();
+});
+
+test.each(["roster", "detail", "admissions"])("%s capacity refusal waits for Retry-After and recovers automatically", async target => {
+  responses();
+  let reads = 0;
+  const path = target === "roster" ? "/api/playbooks/inspection/runs" : target === "detail" ? "/api/playbooks/inspection/runs/:id" : "/api/playbooks/inspection/admissions";
+  server.use(http.get(path, () => ++reads === 1
+    ? HttpResponse.json({ request_id: "busy-read", code: "playbook_capacity_exhausted", message: "Busy", retryable: true }, { status: 429, headers: { "Retry-After": "10" } })
+    : HttpResponse.json(target === "detail" ? runDetail("run-0000000000000001") : target === "admissions" ? { ...playbookPage([]), revision: null } : playbookPage([]))));
+  // Install fake timers only when the refusal is produced; bootstrap stays on real timers.
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(target === "detail" ? "/playbooks/runs/run-0000000000000001" : target === "admissions" ? "/playbooks?view=start-requests" : "/playbooks?view=runs");
+    await vi.waitFor(() => expect(screen.getByText("Playbook capacity is busy, retrying automatically…")).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull());
+    expect(reads).toBe(2);
+    expect(target === "detail" ? screen.getByRole("region", { name: "Run run-0000000000000001" }) : screen.getByText(target === "admissions" ? "No start requests recorded." : "No runs recorded in this configured namespace.")).toBeInTheDocument();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
+});
+
+test("capacity retries without Retry-After and a subsequent non-capacity error keeps its error state", async () => {
+  responses(); let reads = 0;
+  server.use(http.get("/api/playbooks/inspection/runs", () => ++reads === 1
+    ? HttpResponse.json({ error: "playbook_capacity_exhausted" }, { status: 429 })
+    : HttpResponse.json({}, { status: 503 })));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp("/playbooks?view=runs");
+    await vi.waitFor(() => expect(screen.getByText("Playbook capacity is busy, retrying automatically…")).toBeInTheDocument());
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await vi.waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load playbook runs."));
+    expect(reads).toBe(2);
+    expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
 });
