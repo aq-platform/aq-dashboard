@@ -55,10 +55,13 @@ for (const vp of VIEWPORTS) {
 test("read_capacity retries after Retry-After without disabling Start run", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
-    let runReads = 0;
+    // Keep the refusal observable even when startup takes longer than Retry-After.
+    // Recovery still happens through the scheduled retry, once the test releases capacity.
+    let readCapacityBusy = true;
+    window.addEventListener("release-read-capacity", () => { readCapacityBusy = false; });
     const wrap = (inner: typeof fetch): typeof fetch => async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
-      if (url.pathname === "/api/playbooks/inspection/runs" && ++runReads === 1) {
+      if (url.pathname === "/api/playbooks/inspection/runs" && readCapacityBusy) {
         return new Response(JSON.stringify({
           code: "playbook_capacity_exhausted",
           disposition: "refused",
@@ -77,7 +80,10 @@ test("read_capacity retries after Retry-After without disabling Start run", asyn
   await expect(roster.getByText("Playbook read capacity is busy, retrying automatically…")).toBeVisible({ timeout: 15_000 });
   await expect(roster.getByText(/could not be loaded/i)).toHaveCount(0);
   await expect(roster.getByRole("button", { name: "Start run" })).toBeEnabled({ timeout: 15_000 });
+  await expect(roster.getByText("Playbook read capacity is busy, retrying automatically…")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-read-capacity")));
   await expect(roster.getByRole("list", { name: "Playbook runs" })).toBeVisible({ timeout: 15_000 });
+  await expect(roster.getByText("Playbook read capacity is busy, retrying automatically…")).toHaveCount(0);
 });
 
 test("run_capacity refusal on Start run keeps runs loaded and retries after Retry-After", async ({ page }) => {
