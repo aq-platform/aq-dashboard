@@ -1,0 +1,53 @@
+{
+  "receipt": {
+    "operation_id": "9e876b43-3a9e-4277-9a00-73a1a8c77525",
+    "machine": "fetch-proof",
+    "cli": "opencode",
+    "version": "1.19.6",
+    "bundle_digest": "378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff",
+    "requested_by": "0cd5439a-2984-43d2-a43c-cef01903951d",
+    "requested_at_ms": 1798450934067
+  },
+  "swarm": {
+    "timestamp": "2026-12-28T09:42:32.400Z",
+    "server_time": "2026-12-28T09:42:32.389Z",
+    "machine": "fetch-proof",
+    "nodes": [
+      "e844c1a0-d0ac-4918-8672-c8efd3b61274"
+    ],
+    "progress": {
+      "cli": "opencode",
+      "version": "1.19.6",
+      "state": "pending",
+      "bundle_digest": null,
+      "phase": "awaiting_report",
+      "started_at": "2026-12-28T09:42:14.067Z",
+      "updated_at": "2026-12-28T09:42:31.394Z",
+      "last_error": null,
+      "fresh": true
+    },
+    "after_time": "2026-12-28T09:42:32.558Z",
+    "after": {
+      "cli": "opencode",
+      "version": "1.19.6",
+      "state": "pending",
+      "bundle_digest": null,
+      "phase": "awaiting_report",
+      "started_at": "2026-12-28T09:42:14.067Z",
+      "updated_at": "2026-12-28T09:42:31.394Z",
+      "last_error": null,
+      "fresh": true
+    }
+  },
+  "installed": {
+    "cli": "opencode",
+    "version": "1.19.6",
+    "state": "installed",
+    "bundle_digest": "378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff",
+    "phase": "installed",
+    "started_at": "2026-12-28T09:42:14.067Z",
+    "updated_at": "2026-12-28T09:43:23.242Z",
+    "last_error": null,
+    "fresh": true
+  }
+}
