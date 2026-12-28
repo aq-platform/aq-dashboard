@@ -37,6 +37,7 @@
 .body { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-panel); padding: var(--space-3) var(--space-4); margin: 0; line-height: 1.55; }
 /* Rendered Markdown: normal flow text; code and tables keep their whitespace and scroll inside the bubble. */
 .markdown { white-space: normal; min-inline-size: 0; }
+.body.markdown p { white-space: normal; }
 .markdown > :first-child { margin-block-start: 0; }
 .markdown > :last-child { margin-block-end: 0; }
 .markdown :is(p, ul, ol, blockquote, pre, hr, h3, h4, h5, h6) { margin-block: 0 var(--space-2); }
@@ -57,6 +58,12 @@
 .tableScroll :is(th, td) { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); text-align: start; vertical-align: top; overflow-wrap: normal; }
 .tableScroll th { background: rgb(127 127 127 / .12); }
 .message[data-own=true] .body { background: var(--color-accent); color: #111426; border-color: var(--color-accent); }
+.message[data-own=true] .body a, .pending .body a { color: inherit; }
+.message[data-own=true] .markdown blockquote, .pending .markdown blockquote { color: inherit; opacity: .88; border-inline-start-color: currentColor; }
+.message[data-own=true] .markdown :is(pre, hr), .message[data-own=true] .tableScroll :is(th, td), .pending .markdown :is(pre, hr), .pending .tableScroll :is(th, td) { border-color: rgb(17 20 38 / .28); }
+.message[data-own=true] .markdown code, .pending .markdown code { background: rgb(17 20 38 / .14); }
+.message[data-own=true] .markdown pre, .message[data-own=true] .tableScroll th, .pending .markdown pre, .pending .tableScroll th { background: rgb(17 20 38 / .09); }
+.message[data-own=true] .markdown pre code, .pending .markdown pre code { background: none; }
 .metadata { margin-block: var(--space-2) 0; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .message[data-own=true] .metadata { text-align: end; }
 .composer { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-panel); min-inline-size: 0; }
@@ -112,7 +119,7 @@
 .history { border: 0; border-radius: 0; padding-inline: 0; }
 .messages { gap: var(--space-5); }
 .metadata { font-size: var(--font-size-xs); }
-.pending { max-inline-size: min(88%, 76ch); margin-inline-start: auto; }
+.pending { max-inline-size: min(88%, 76ch); min-inline-size: 0; margin-inline-start: auto; }
 .pending .body { background: var(--color-accent); color: var(--color-accent-contrast); }
 .pending > p:last-child { font-size: var(--font-size-xs); color: var(--color-text-secondary); text-align: end; }
 .workspace[data-presentation=dock] { flex: 1; block-size: auto; min-block-size: 0; gap: var(--space-2); }

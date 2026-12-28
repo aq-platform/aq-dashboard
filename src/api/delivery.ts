@@ -3,23 +3,15 @@ import { apiGet, ApiError } from "./client";
 import { ContractError, isRecord } from "./adapters/contract";
 
 /**
- * Delivery settings: the owner's delivery Markdown document and the delivery limits. Both are served on routes of
- * their own, shaped like the routing document (`routingDocument.ts`):
- *
- * - `/api/settings/delivery-document`: `GET` answers `{markdown, revision}`; `PUT {markdown, expected_revision, operation_id}` saves.
- * - `/api/settings/delivery-limits`: `GET` answers `{limits, revision}`; `PUT {limits, expected_revision, operation_id}` saves.
+ * The delivery limits (`/api/settings/delivery-limits`): `GET` answers `{limits, revision}`;
+ * `PUT {limits, expected_revision, operation_id}` saves. The delivery text is the `delivery` playbook's description in the
+ * playbook library, not a Setting.
  *
  * A save is fenced by the revision it read (409 when the settings moved on). The same operation sent again answers as
  * the first time and saves nothing, so the outcome of a save whose answer was lost is read by sending it again.
- * A server built without delivery answers 404 on both routes (`isDeliveryUnavailable`).
+ * A server built without delivery answers 404 (`isDeliveryUnavailable`).
  */
-export const DELIVERY_DOCUMENT_PATH = "/api/settings/delivery-document";
 export const DELIVERY_LIMITS_PATH = "/api/settings/delivery-limits";
-/** The most text a read may carry: the transport bound on these routes (the same as the routing document). */
-export const DELIVERY_DOCUMENT_READ_BYTES = 8 * 1024 * 1024;
-
-export type DeliveryDocument = { markdown: string; revision: string };
-export type SaveDeliveryDocument = { markdown: string; expected_revision: string; operation_id: string };
 
 export const DELIVERY_LIMIT_KEYS = ["main_sync_interval_ms", "main_freshness_ms", "decision_repeat_ms", "longest_check_wait_ms", "git_transfer_timeout_ms", "max_push_bytes"] as const;
 export type DeliveryLimitKey = typeof DELIVERY_LIMIT_KEYS[number];
@@ -28,20 +20,10 @@ export type DeliveryLimits = Record<DeliveryLimitKey, number> & { [other: string
 export type DeliveryLimitsRead = { limits: DeliveryLimits; revision: string };
 export type SaveDeliveryLimits = { limits: DeliveryLimits; expected_revision: string; operation_id: string };
 
-/** The server has no delivery (its build has the feature off): it answers 404 on these routes. */
+/** The server has no delivery (its build has the feature off): it answers 404 on this route. */
 export const isDeliveryUnavailable = (error: unknown): boolean => error instanceof ApiError && error.status === 404;
 
 function ensure(condition: unknown, what: string): asserts condition { if (!condition) throw new ContractError(`Invalid ${what} response`); }
-
-export async function readDeliveryDocument(signal?: AbortSignal): Promise<DeliveryDocument> {
-  const value = await apiGet<unknown>(DELIVERY_DOCUMENT_PATH, signal);
-  ensure(isRecord(value) && settingsRevision(value.revision) && typeof value.markdown === "string" && value.markdown.length <= DELIVERY_DOCUMENT_READ_BYTES, "delivery document");
-  return { markdown: value.markdown, revision: value.revision };
-}
-const documentSaves = settingsSaves(DELIVERY_DOCUMENT_PATH, (request: SaveDeliveryDocument) => ({ ...request }), receipt => savedRevision(receipt, "delivery document"));
-/** Saves the document and answers the new revision. */
-export const saveDeliveryDocument = (request: SaveDeliveryDocument): Promise<string> => documentSaves.save(request);
-export const inspectDeliveryDocumentSave = (operationId: string): Promise<string> => documentSaves.inspect(operationId);
 
 export function adaptDeliveryLimits(value: unknown): DeliveryLimitsRead {
   ensure(isRecord(value) && settingsRevision(value.revision) && isRecord(value.limits), "delivery limits");

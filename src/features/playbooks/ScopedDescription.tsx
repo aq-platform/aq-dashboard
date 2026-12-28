@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { Link, useBlocker } from "react-router";
 import { apiSend, isHttpClientError } from "../../api/client";
 import { ActionButton, Toolbar } from "../../components/layout/Workspace";
-import { QueryStatus } from "../../components/QueryStatus/QueryStatus";
+import { PlaybookReadStatus } from "./PlaybookReadStatus";
+import { capacityBusy } from "./playbookReads";
 import { useUnsavedWarning } from "../settings/unsavedSettingsWarning";
 import { PlaybookDescription } from "./PlaybookDescription";
 import { scopedPlaybooksBase as base, type ScopedPlaybook, type ScopedStep } from "./scopedContracts";
@@ -58,7 +59,7 @@ export function ScopedDescription({ playbook, parentLink, source }: { playbook: 
   }
   return <div className={styles.editor}>
     {parentLink && <p>This child uses its <Link to={parentLink}>parent’s description</Link> (read-only).</p>}
-    {!current || query.isError ? <QueryStatus status={query.isError ? "error" : "pending"} error={query.error} label="description" onRetry={() => void query.refetch()} /> : <>
+    {!current || query.isError || capacityBusy(query) ? <PlaybookReadStatus failureReason={query.failureReason} status={query.isError ? "error" : "pending"} error={query.error} label="description" onRetry={() => void query.refetch()} /> : <>
       {edit ? <><label htmlFor="playbook-markdown">Description Markdown</label><textarea id="playbook-markdown" value={edit.markdown} disabled={pending} onChange={event => setEdit({ ...edit, markdown: event.target.value })} />
         <Toolbar><ActionButton disabled={pending || conflict || !dirty} onClick={() => void save()}>Save</ActionButton><ActionButton disabled={pending} onClick={() => { setEdit(null); setConflict(false); setError(null); }}>Cancel edit</ActionButton></Toolbar></> : <>
         <PlaybookDescription markdown={current.markdown} source={source} />

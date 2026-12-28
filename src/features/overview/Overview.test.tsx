@@ -184,6 +184,32 @@ test('SO-07: summary and counts never claim fewer items than the attention list 
  expect(within(region).getByRole('link',{name:/view all/i})).toHaveTextContent('View all 3+');
 });
 
+test('a zero from an incomplete source is unknown, never "0 running" or "No work is running"',async()=>{
+ const zero={value:0,accuracy:'estimated'};
+ await liveOverview(data=>({...data,counts:{...(data.counts as object),running:zero,recovering:zero},in_motion:(data.in_motion as object[]).map(row=>({...row,running:zero}))}));
+ renderApp('/overview');
+ const counts=await screen.findByRole('list',{name:'Work counts'});
+ for(const key of ['running','recovering'])expect(counts.querySelector(`[data-count='${key}'] strong`)).toHaveTextContent('—');
+ expect(screen.getByTestId('overview-summary')).toHaveTextContent('Project movement is not reported.');
+ expect(screen.getByTestId('overview-summary')).not.toHaveTextContent('No work is running');
+});
+
+test('unconfirmed operations never mark the overview incomplete; an empty outcomes list follows the results source',async()=>{
+ const source=(name:string,state:string)=>({source:name,project:null,observation:null,coverage:{state,...(state==='complete'?{}:{reason:'bounded'})},total:{value:0,accuracy:'exact'}});
+ const serve=(...sources:unknown[])=>liveOverview(data=>({...data,recent_outcomes:[],sources}));
+ await serve(source('reviews','complete'),source('results','complete'),source('operations','partial'));
+ const {queryClient}=renderApp('/overview');
+ expect(await screen.findByText('No recent outcomes')).toBeVisible();
+ expect(screen.queryByText(/Some overview information is unavailable or incomplete/)).toBeNull();
+ await serve(source('reviews','partial'),source('results','complete'));
+ await queryClient.invalidateQueries({predicate:q=>q.queryKey.includes('overview')});
+ expect(await screen.findByText(/Some overview information is unavailable or incomplete/)).toBeVisible();
+ expect(screen.getByText('No recent outcomes')).toBeVisible();
+ await serve(source('results','unknown'));
+ await queryClient.invalidateQueries({predicate:q=>q.queryKey.includes('overview')});
+ expect(await screen.findByText('Outcomes may be incomplete')).toBeVisible();
+});
+
 test('SO-07: work is moving only when a project reports running work',async()=>{
  const {attentionSentence,motionSentence,reconcileNeedsYou}=await import('./Overview');
  const row=(value:number|null)=>({project:{id:'p',label:'P'},running:{value,accuracy:value===null?'unknown' as const:'exact' as const},nextConstraint:null,lastProgressAt:null});

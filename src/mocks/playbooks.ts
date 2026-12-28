@@ -75,6 +75,10 @@ export function playbookHandlers(mode: PlaybookMode) {
    return refuse(mode,url)??reply(url);
  }
  return [
+   http.get("/api/playbooks/status", () => refuse(mode, new URL("http://localhost/api/playbooks/status")) ?? HttpResponse.json({
+     server_time_ms: NOW,
+     capacity: { last_quantum_exhausted: false, exhausted_quanta: 0, last_exhausted_at_ms: null, last_exhausted_reason: null },
+   })),
    http.get(`${base}/runs`, ({request})=>read(request,url=>runPage(mode,url))),
    http.get(`${base}/runs/:id`,({request,params})=>read(request,url=>runDetail(mode,String(params.id),url))),
    http.get(`${base}/admissions`,({request})=>read(request,()=>HttpResponse.json(inspectionPage(mode==="empty"?[]:ADMISSIONS)))),

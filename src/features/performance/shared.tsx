@@ -33,9 +33,6 @@ export function ReadPanel<T>({ query, label, children }: {
   }
   return <>
     <RetainedNotice query={query} />
-    {query.data.coverage.state !== "complete" && <p className={styles.notice}>
-      Report coverage is incomplete.
-    </p>}
     {children(query.data)}
   </>;
 }

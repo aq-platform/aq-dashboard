@@ -39,3 +39,10 @@ test("forwards a capacity wait from headers without waiting for the error body",
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
   await expect(read()).rejects.toMatchObject({ status: 429, retryAfterMs: 2000 });
 });
+
+test("retains the specific capacity refusal and retry hint for playbook views", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "playbook_capacity_exhausted" }), {
+    status: 429, headers: { "Content-Type": "application/json", "Retry-After": "7" },
+  })));
+  await expect(read()).rejects.toMatchObject({ status: 429, body: { error: "playbook_capacity_exhausted" }, retryAfterMs: 7000 });
+});

@@ -108,7 +108,8 @@ test("saving provider edits clears reload and navigation warnings", async ({ pag
 
 test("one Save includes both Intelligence and provider edits", async ({ page }) => {
   await page.goto("/settings?tab=intelligence");
-  await page.getByRole("region", { name: "Routing policy" }).getByLabel("Markdown").fill("# Routing\n\nUse Standard for ordinary implementation tasks.");
+  await page.getByRole("button", { name: "Edit Fixture standard, low" }).click();
+  await page.getByRole("region", { name: "Edit Fixture standard, low" }).getByLabel("Reasoning of candidate 1").selectOption("medium");
   await page.getByRole("tab", { name: "Providers", exact: true }).click();
   await page.getByRole("button", { name: "Remove Codex", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
@@ -118,7 +119,7 @@ test("one Save includes both Intelligence and provider edits", async ({ page }) 
   await page.reload();
   await expect(page.getByRole("button", { name: "Remove Codex", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "Intelligence", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Routing policy" }).getByLabel("Markdown")).toHaveValue("# Routing\n\nUse Standard for ordinary implementation tasks.");
+  await expect(page.getByRole("row", { name: "Fixture standard, low" })).toContainText("fixture-provider · fixture-model · medium · opencode");
 });
 
 test("Google is addable before setup", async ({ page }) => {

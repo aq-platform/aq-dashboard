@@ -3,7 +3,7 @@ import {
   ArrowRight, CircleCheck, CircleDashed, CircleDot, CircleHelp, CirclePause, CirclePlay, CircleSlash, CircleX, Clock,
   Cog, GitFork, LoaderCircle, TriangleAlert, UserRound, type LucideIcon,
 } from "lucide-react";
-import { statusLabel, type Effect, type Page, type Run } from "../../api/adapters/playbooks";
+import { shownStatus, statusLabel, type Effect, type Page, type Run } from "../../api/adapters/playbooks";
 import { Icon } from "../../components/icons";
 import { Panel } from "../../components/layout/Workspace";
 import { humanize } from "./RunTimeline";
@@ -67,7 +67,7 @@ export function WaitingOn({ run, effects }: { run: Run; effects: Page<Effect> })
   </Panel>;
 }
 
-export function ChildWorkflows({ run, loaded, search }: { run: Run; loaded: readonly Run[]; search: string }) {
+export function ChildWorkflows({ run, loaded, search, runName }: { run: Run; loaded: readonly Run[]; search: string; runName(run: Run): string }) {
   const byId = new Map(loaded.map(r => [r.id, r]));
   return <Panel title={<span className={styles.panelTitle}><Icon icon={GitFork} size={20} />Child workflows</span>} className={styles.relationPanel}>
     {run.children.length > 0 && <ul className={styles.relationRows} aria-label="Child runs">{run.children.map(id => {
@@ -77,9 +77,9 @@ export function ChildWorkflows({ run, loaded, search }: { run: Run; loaded: read
         <div className={styles.relationText}><span><RunLink id={id} search={search} /> <span className={styles.meta}>· status not loaded</span></span></div>
       </li>;
       return <li key={id} className={styles.relationRow}>
-        <StatusGlyph status={child.status} />
-        <div className={styles.relationText}><strong title={child.entry}>{humanize(child.entry)}</strong><span className={styles.meta}>Owned child{child.outcome ? ` · outcome ${child.outcome}` : ""}</span></div>
-        <div className={styles.relationEnd}><span className={styles.relationStatus} data-state={child.status}>{statusLabel(child.status)}</span><RunLink id={id} search={search} /></div>
+        <StatusGlyph status={shownStatus(child)} />
+        <div className={styles.relationText}><strong title={child.definition ?? child.entry}>{runName(child)}</strong><span className={styles.meta}>Owned child{child.outcome ? ` · outcome ${child.outcome}` : ""}</span></div>
+        <div className={styles.relationEnd}><span className={styles.relationStatus} data-state={shownStatus(child)}>{statusLabel(shownStatus(child))}</span><RunLink id={id} search={search} /></div>
       </li>;
     })}</ul>}
     {run.children.length === 0 && <p className={styles.meta}>No child workflows recorded.</p>}

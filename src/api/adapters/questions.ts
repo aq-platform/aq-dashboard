@@ -1,4 +1,5 @@
 import { canonicalUuid, timestampMs, ContractError, isRecord } from "./contract";
+import { plainText } from "./plainText";
 
 /**
  * F5 agent questions as the decision inbox reads them. The read shape is the live
@@ -80,7 +81,10 @@ function options(value: unknown): QuestionOption[] | null {
   if (value == null) return null;
   ensure(Array.isArray(value) && value.length >= 2 && value.length <= MAX_OPTIONS);
   const list = value.map(o => {
-    ensure(isRecord(o) && Object.keys(o).length === 2 && typeof o.option_id === "string" && OPTION_ID.test(o.option_id));
+    // An option that approves workspace access carries its scope; the label already says what it grants.
+    const scoped = isRecord(o) && Object.hasOwn(o, "workspace_approval");
+    ensure(isRecord(o) && Object.keys(o).length === (scoped ? 3 : 2) && typeof o.option_id === "string" && OPTION_ID.test(o.option_id));
+    ensure(!scoped || isRecord(o.workspace_approval));
     ensure(prose(o.label, MAX_OPTION_LABEL_BYTES));
     return { id: o.option_id, label: o.label };
   });
@@ -92,7 +96,8 @@ function options(value: unknown): QuestionOption[] | null {
 function selection(v: Record<string, unknown>, choices: QuestionOption[] | null): string | null {
   const selected = v.selected_option_id;
   if (v.state === "pending" || !choices) { ensure(selected == null); return null; }
-  // An answered choice question records exactly one of its own choices.
+  // A choice question answered in words (a supervisor's reply, say) records no choice; a recorded choice is one of its own.
+  if (selected == null) return null;
   ensure(typeof selected === "string" && choices.some(o => o.id === selected));
   return selected;
 }
@@ -117,7 +122,7 @@ function question(v: unknown): QuestionSummary {
     decisionId: v.decision_id, revision: v.decision_revision, state: v.state, projectId: v.project_id, workspaceId: v.workspace_id, taskId: v.task_id, supervisor,
     taskTitle: taskTitle(v.task_title),
     dismissible: supervisor && v.state === "pending" && v.checkpoint == null && v.result == null,
-    question: v.question, askedAt: v.asked_at_ms, expires: v.expires_at_ms,
+    question: plainText(v.question), askedAt: v.asked_at_ms, expires: v.expires_at_ms,
     ...answerFields(v),
     ...choiceFields(v),
   };

@@ -8,7 +8,7 @@ export function Holds({ data }: { data: HoldsWire }) {
     <p className={styles.note}>Observed {time(data.observed_at_ms)}</p>
     {data.state === "partial" && <p className={styles.notice}>Hold data incomplete. {data.reason && labelOf(data.reason)}</p>}
     <dl className={styles.metrics}>
-      <div><dt>Held tasks</dt><dd>{count(data.count)}</dd></div>
+      <div><dt>Held for a supervisor or owner</dt><dd>{count(data.count)}</dd></div>
       <div><dt>Oldest hold</dt><dd>{data.count === 0 ? "—" : duration(data.oldest_age_ms)}</dd></div>
       <div><dt>Missed scheduled checks</dt><dd>{count(data.missed_checks)}</dd></div>
     </dl>

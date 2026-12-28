@@ -16,7 +16,6 @@ import { SelectionDefaults } from "./SelectionDefaults";
 import { InternalWorkSettings } from "./InternalWorkSettings";
 import { DeliverySettings } from "./DeliverySettings";
 import { RoutingPolicyEditor } from "./RoutingPolicyEditor";
-import { RoutingDocumentDraftProvider } from "./RoutingDocumentDraft";
 import { ProfileSnapshotNote } from "./ProfileDocuments";
 import { Notifications } from "../notifications/Notifications";
 import { IntelligenceDraftProvider, useIntelligenceDrafts } from "./IntelligenceDrafts";
@@ -63,7 +62,7 @@ const tabContents: Record<Tab, ReactElement> = {
   roles: <><Roles /><ProfileSnapshotNote scope="roles" /></>,
   intelligence: <><h2 className={styles.sectionTitle}>Intelligence</h2>
           <IntelligenceLevels /><SelectionDefaults /><ProfileSnapshotNote scope="intelligence" />
-          <div className={styles.sections}><InternalWorkSettings />{!scoped_playbooks && <RoutingDocumentDraftProvider><RoutingPolicyEditor /></RoutingDocumentDraftProvider>}</div></>,
+          <div className={styles.sections}><InternalWorkSettings />{!scoped_playbooks && <RoutingPolicyEditor />}</div></>,
   execution: <><ExecutionProfiles /><ProfileSnapshotNote scope="execution" /></>,
   delivery: <DeliverySettings />,
   playbooks: <ScopedPlaybookSettings />,

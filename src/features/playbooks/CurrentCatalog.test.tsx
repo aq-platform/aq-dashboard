@@ -1,3 +1,4 @@
+import { bindingName, playbookDigests } from "./identity";
 import { readRetry } from "../../api/retry";
 import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
@@ -18,7 +19,7 @@ function definitions(graph = false) { capability(true, graph); server.use(http.g
 test("direct current Definitions reads neither runs, admissions nor historical startup metadata", async () => {
   definitions(); let unrelated = 0;
   server.use(http.get("/api/playbooks/inspection/runs", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/admissions", () => { unrelated++; return HttpResponse.json({}); }), http.get("/api/playbooks/inspection/loaded-definitions", () => { unrelated++; return HttpResponse.json({}); }));
-  renderApp("/playbooks");
+  renderApp("/playbooks?view=definitions");
   // Bootstrap/session activation and page mount precede the first catalog read.
   // Observe each stage before starting the list's normal assertion deadline.
   await screen.findByRole("navigation", { name: "Primary" });
@@ -33,7 +34,7 @@ test.each(["all", "project"])("workflow reads use the selected %s scope, never a
     filters.push(new URL(request.url).searchParams.get("project_id"));
     return HttpResponse.json({ api_version: "playbooks-definition-graph-1", namespace, artifact: items[0]!.key, graph: null });
   }));
-  renderApp(scope === "project" ? `/playbooks?scope=project:${namespace.project_id}` : "/playbooks");
+  renderApp(scope === "project" ? `/playbooks?view=definitions&scope=project:${namespace.project_id}` : "/playbooks?view=definitions");
   const list = await screen.findByRole("list", { name: "Current playbook definitions" });
   await userEvent.click(within(list).getByRole("button", { name: /^Contract fixture/ }));
   await waitFor(() => expect(filters.length).toBeGreaterThan(0));
@@ -91,7 +92,6 @@ test("a valid catalog-change conflict hides old rows and refreshes from a fresh 
   await userEvent.click(screen.getByRole("button", { name: "Load more playbooks" })); await screen.findByRole("alert"); expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Try again" })); await screen.findByRole("list", { name: "Current playbook definitions" }); expect(firstReads).toBe(2);
 });
-
 
 test.each([401, 403])("held %s headers clear prior catalog even with bootstrap503 and no historical fallback", async status => {
   definitions(); let historical = 0, cancelled = false;
@@ -160,13 +160,13 @@ test("a second exact 409 stops automatic reloads and offers Try again", async ()
     const revision = String(4 + lists);
     return HttpResponse.json({ ...definitionCatalog([first]), metadata_revision: revision, state_revision: revision });
   }));
-  renderApp(`/playbooks?view=definitions&definition=${encodeURIComponent(first.key)}`);
+  const { router } = renderApp(`/playbooks?view=definitions&definition=${encodeURIComponent(first.key)}`);
   const error = await screen.findByRole("alert");
   expect(error).toHaveTextContent("Couldn't load current playbook definitions.");
   expect(within(error).getByRole("button", { name: "Try again" })).toBeVisible();
   expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
-  // Clearing selection through the tab must not resurrect a known stale roster.
-  await userEvent.click(screen.getByRole("tab", { name: "Library" }));
+  // Clearing an artifact selection stays within the explicit catalog route.
+  await act(() => router.navigate("/playbooks?view=definitions"));
   expect(screen.queryByRole("list", { name: "Current playbook definitions" })).toBeNull();
   expect(lists).toBe(2);
   expect(exactRevisions).toEqual(["5", "6"]);
@@ -230,7 +230,7 @@ test("one playbook groups retained digests under the version chosen by its bindi
       return HttpResponse.json({...activationCatalog([binding]), metadata_revision:snapshot.metadata_revision, incarnation:snapshot.incarnation});
     }),
   );
-  const {router} = renderApp("/playbooks?view=library");
+  const {router} = renderApp("/playbooks?view=definitions");
   const roster = await screen.findByRole("list",{name:"Current playbook definitions"});
   expect(within(roster).getAllByRole("listitem")).toHaveLength(1);
   const active = await within(roster).findByRole("button",{name:/Currently bound/});
@@ -254,4 +254,65 @@ test("a busy catalog recovers on the same scoped request without refreshing", as
   await screen.findByRole("list", { name: "Current playbook definitions" });
   expect(reads).toHaveLength(3);
   expect(new Set(reads).size).toBe(1);
+});
+test("a project's deployment is named by its project and short digest; other bindings keep their name", () => {
+  const id = "247ad3c0-d889-5a0c-9f00-7c5e72b157af", binding = `project.${id}.797bec${"0".repeat(58)}`;
+  expect(bindingName(binding, [{ id, label: "aq-worker" }])).toBe("aq-worker · 797bec");
+  expect([bindingName(binding), bindingName("catalog-contract-binding", [{ id, label: "aq-worker" }])]).toEqual([binding, "catalog-contract-binding"]);
+});
+test("a deployment is named by its playbook in the library and its project", () => {
+  const id = "247ad3c0-d889-5a0c-9f00-7c5e72b157af", projects = [{ id, label: "aq-worker" }];
+  // The digest the live server gave the shipped `delivery.publish`, then sha256 of a library-created playbook's id.
+  const shipped = `project.${id}.587214c50081ba5dafc851085ea0bf1228a2e8ae01d008a2de5b7443f88c13d0`;
+  const created = `project.${id}.c5ab7fa274ee923d60220ed800b77e3940f7a9be4e190242e1189ef7668f5a95`;
+  const playbooks = playbookDigests([{ id: "delivery.publish", name: "delivery.publish" }, { id: "1f0c7a52-3b1e-4a55-9a0e-6d0b1c2d3e4f", name: "Nightly" }]);
+  expect(bindingName(shipped, projects, playbooks)).toBe("delivery.publish · aq-worker");
+  expect(bindingName(created, projects, playbooks)).toBe("Nightly · aq-worker");
+  expect(bindingName(shipped, [], playbooks)).toBe("delivery.publish");
+});
+
+test.each([false, true])("deployment capacity wait recovers automatically (exact selection: %s)", async exact => {
+  capability(); const activation = catalogActivation(); let reads = 0;
+  server.use(http.get("/api/playbooks/inspection/catalog/activations", ({ request }) => {
+    const isExact = new URL(request.url).searchParams.has("exact");
+    if (isExact === exact && ++reads === 1) return HttpResponse.json({ error: "playbook_capacity_exhausted" }, { status: 429, headers: { "Retry-After": "10" } });
+    return HttpResponse.json(activationCatalog([activation]));
+  }));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(`/playbooks?view=activations${exact ? `&activation=${activation.key}` : ""}`);
+    await vi.waitFor(() => expect(screen.getByText("Playbook capacity is busy, retrying automatically…")).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000)); expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull());
+    expect(reads).toBe(2);
+    expect(screen.getByRole("list", { name: "Current playbook activations" })).toBeInTheDocument();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
+});
+
+test("an unrelated 429 keeps the deployment error state", async () => {
+  capability(); server.use(http.get("/api/playbooks/inspection/catalog/activations", () => HttpResponse.json({ error: "other_limit" }, { status: 429 })));
+  renderApp("/playbooks?view=activations");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load current playbook activations.");
+  expect(screen.queryByText("Playbook capacity is busy, retrying automatically…")).toBeNull();
+});
+
+test.each(["definitions", "activations"] as const)("read_capacity refusal on %s waits for Retry-After and shows busy, not could not be loaded", async kind => {
+  capability(); const item = kind === "definitions" ? catalogDefinition() : catalogActivation(); let reads = 0;
+  server.use(http.get(`/api/playbooks/inspection/catalog/${kind}`, () => ++reads === 1
+    ? HttpResponse.json({ code: "playbook_capacity_exhausted", disposition: "refused", retryable: true, reason: "read_capacity", message: "Busy" }, { status: 429, headers: { "Retry-After": "10" } })
+    : HttpResponse.json(kind === "definitions" ? definitionCatalog([item as ReturnType<typeof catalogDefinition>]) : activationCatalog([item as ReturnType<typeof catalogActivation>]))));
+  server.events.on("response:mocked", ({ response }) => { if (response.status === 429) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  try {
+    renderApp(`/playbooks?view=${kind}`);
+    await vi.waitFor(() => expect(screen.getByText("Playbook read capacity is busy, retrying automatically…")).toBeInTheDocument());
+    expect(screen.queryByText(/could not be loaded/i)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(9000)); expect(reads).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await vi.waitFor(() => expect(screen.queryByText("Playbook read capacity is busy, retrying automatically…")).toBeNull());
+    expect(reads).toBe(2);
+    expect(screen.getByRole("list", { name: `Current playbook ${kind}` })).toBeInTheDocument();
+  } finally { server.events.removeAllListeners("response:mocked"); vi.useRealTimers(); }
 });

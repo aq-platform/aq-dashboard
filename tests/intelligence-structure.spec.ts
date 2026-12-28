@@ -19,7 +19,7 @@ for (const width of [1440, 390, 320]) {
     await expect(page.getByRole("region", { name: "Selection defaults" }).getByLabel("Attempts per task")).toHaveValue("2");
     await expect(page.getByRole("region", { name: "Internal work" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
-    await expect(page.getByText(/An agent turns each saved version into a playbook/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Routing policy" }).getByRole("link", { name: "Edit it in the playbook library" })).toBeVisible();
     await expect(page.getByRole("switch", { name: "Route tasks with this playbook" })).toBeDisabled();
     await expect(page.getByText(/^Active snapshot [0-9a-f]{12} · revision 1$/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
@@ -114,27 +114,14 @@ test("an invalid role shows the server's problems beside the editor, and a refer
   await expect(page.getByRole("row", { name: "Fixture sandbox" })).toBeVisible();
 });
 
-test("routing markdown persists across reload", async ({ page }) => {
-  await page.goto("/settings");
-  await page.getByRole("tab", { name: "Intelligence", exact: true }).click();
-  const policy = page.getByRole("region", { name: "Routing policy" });
-  await policy.getByLabel("Markdown").fill("# Saved routing\n\nUse Standard for ordinary work.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status", { name: "Intelligence save status", exact: true })).toHaveText("Saved.");
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  await page.reload();
-  await page.getByRole("tab", { name: "Intelligence", exact: true }).click();
-  await expect(page.getByLabel("Markdown")).toHaveValue("# Saved routing\n\nUse Standard for ordinary work.");
-});
-
-test("a saved document is written into a playbook, shows what it does, and routing can be turned on", async ({ page }) => {
+test("an authored playbook shows what it does, and routing can be turned on", async ({ page }) => {
   await page.goto("/settings?tab=intelligence");
   const policy = page.getByRole("region", { name: "Routing policy" });
   const toggle = policy.getByRole("switch", { name: "Route tasks with this playbook" });
   // The first read waits for the mock network and every Settings panel to load.
   await expect(toggle).toBeDisabled({ timeout: 15_000 });
-  await policy.getByLabel("Markdown").fill("# Routing\n\nBug fixes are Standard, high effort.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(policy.getByLabel("Markdown")).toHaveCount(0);
+  await policy.getByRole("button", { name: "Author again" }).click();
   await expect(policy.getByText("Writing the playbook…")).toBeVisible();
   const cases = policy.getByRole("region", { name: "What the playbook does" });
   await expect(cases).toContainText("Fixture: a bug fix that failed once", { timeout: 10_000 });
@@ -146,13 +133,12 @@ test("a saved document is written into a playbook, shows what it does, and routi
   await expect(page.getByRole("switch", { name: "Route tasks with this playbook" })).toBeChecked();
 });
 
-test("a question from the agent is shown beside the document with each sentence's line", async ({ page }) => {
+test("a question from the agent is shown with each sentence's line", async ({ page }) => {
   await page.goto("/settings?tab=intelligence&scenario=playbook-question");
   const policy = page.getByRole("region", { name: "Routing policy" });
   const asking = policy.getByRole("region", { name: "The playbook needs an answer" });
   await expect(asking).toContainText("Which one wins?", { timeout: 15_000 });
   await expect(asking.getByRole("listitem").first()).toContainText("Line 3");
-  await expect(policy.getByLabel("Markdown")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
 });
 
@@ -194,26 +180,24 @@ test("rolling back asks first, names what comes back, and then the previous play
   await expect(policy.getByRole("button", { name: /Roll back/ })).toHaveCount(0);
 });
 
-test("one Save includes a level edit and the routing Markdown", async ({ page }) => {
+test("the page's Save saves a level edit", async ({ page }) => {
   await page.goto("/settings?tab=intelligence");
   await page.getByRole("button", { name: "Edit Fixture standard, low" }).click();
   const editor = page.getByRole("region", { name: "Edit Fixture standard, low" });
   await editor.getByLabel("Reasoning of candidate 1").selectOption("medium");
-  const policy = page.getByRole("region", { name: "Routing policy" });
-  await policy.getByLabel("Markdown").fill("# Routing\n\nChoose a level.");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status", { name: "Intelligence save status", exact: true })).toHaveText("Saved.");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await page.reload();
   await expect(page.getByRole("row", { name: "Fixture standard, low" })).toContainText("fixture-provider · fixture-model · medium · opencode");
-  await expect(page.getByRole("region", { name: "Routing policy" }).getByLabel("Markdown")).toHaveValue("# Routing\n\nChoose a level.");
 });
 
 test("leaving Settings warns, staying and switching tabs retain drafts", async ({ page }) => {
   await page.goto("/settings?tab=intelligence");
-  const policy = page.getByRole("region", { name: "Routing policy" });
-  await policy.getByLabel("Markdown").fill("# Unsaved routing");
+  await page.getByRole("button", { name: "Edit Fixture standard, low" }).click();
+  const reasoning = page.getByRole("region", { name: "Edit Fixture standard, low" }).getByLabel("Reasoning of candidate 1");
+  await reasoning.selectOption("medium");
   await page.getByRole("tab", { name: "Display", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Overview", exact: true }).click();
@@ -221,7 +205,7 @@ test("leaving Settings warns, staying and switching tabs retain drafts", async (
   await expect(warning).toBeVisible();
   await warning.getByRole("button", { name: "Stay in Settings" }).click();
   await page.getByRole("tab", { name: "Intelligence", exact: true }).click();
-  await expect(policy.getByLabel("Markdown")).toHaveValue("# Unsaved routing");
+  await expect(reasoning).toHaveValue("medium");
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(warning).toBeVisible();
   await warning.getByRole("button", { name: "Leave without saving" }).click();
@@ -230,7 +214,9 @@ test("leaving Settings warns, staying and switching tabs retain drafts", async (
 
 test("reloading warns until Intelligence changes are saved", async ({ page }) => {
   await page.goto("/settings?tab=intelligence");
-  await page.getByLabel("Markdown").fill("# Unsaved source");
+  await page.getByRole("button", { name: "Edit Fixture standard, low" }).click();
+  const reasoning = page.getByRole("region", { name: "Edit Fixture standard, low" }).getByLabel("Reasoning of candidate 1");
+  await reasoning.selectOption("medium");
   const dialog = page.waitForEvent("dialog");
   // A cancelled reload has no navigation to satisfy Playwright's load wait.
   const reload = page.reload({ timeout: 2000 }).catch(() => null);
@@ -238,7 +224,7 @@ test("reloading warns until Intelligence changes are saved", async ({ page }) =>
   expect(warning.type()).toBe("beforeunload");
   await warning.dismiss();
   await reload;
-  await expect(page.getByLabel("Markdown")).toHaveValue("# Unsaved source");
+  await expect(reasoning).toHaveValue("medium");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status", { name: "Intelligence save status", exact: true })).toHaveText("Saved.");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
@@ -246,7 +232,7 @@ test("reloading warns until Intelligence changes are saved", async ({ page }) =>
   page.on("dialog", async current => { dialogs.push(current.type()); await current.dismiss(); });
   await page.reload();
   expect(dialogs).toEqual([]);
-  await expect(page.getByLabel("Markdown")).toHaveValue("# Unsaved source");
+  await expect(page.getByRole("row", { name: "Fixture standard, low" })).toContainText("fixture-provider · fixture-model · medium · opencode");
 });
 
 test("internal work default and a purpose override persist across reload", async ({ page }) => {

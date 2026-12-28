@@ -1,7 +1,7 @@
 import { apiPath } from "./mount";
 import { parseUnsignedJson } from "./unsignedJson";
 import { collectResponseBytes } from "./responseBytes";
-import { ApiError, retryAfterMs } from "./client";
+import { ApiError, httpError, retryAfterMs } from "./client";
 import { catalogUrl, type CatalogKind, type CatalogRequest } from "./adapters/playbookCatalog";
 const MAX_BYTES = 262144;
 function untilAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -54,6 +54,15 @@ export async function playbookCatalogJson(kind: CatalogKind, project: string | n
   try {
     joined.throwIfAborted();
     response = await requestCatalog(catalogUrl(kind, project, request), joined);
+    // Only capacity refusals need their code. Keep authorization refusals classified
+    // at headers, and retain the finite deadline/byte bound for this error body.
+    if (response.status === 429 && response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/json" && response.body) {
+      reader = response.body.getReader();
+      let payload: unknown;
+      try { payload = await readCatalog(reader, joined); }
+      catch { signal.throwIfAborted(); }
+      throw httpError(response, payload);
+    }
     reader = catalogReader(response);
     return await readCatalog(reader, joined);
   } finally {

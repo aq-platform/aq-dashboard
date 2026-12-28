@@ -54,8 +54,9 @@ export function holdEvidence(work: TaskWork) {
   const reasons = recorded
     ? work.reasons.filter(reason => reason.code !== "attempt_stopped_not_released" || reason.attempt_id !== holder)
     : work.reasons;
+  // A reason can name an earlier attempt; only `execution` is a claim that still holds the task.
   const attemptHeld = !work.reasons.length || work.reasons.some(reason => reason.attempt_id);
-  return { holder, recorded, reasons, explainClaim: work.state === "held" && !recorded && attemptHeld };
+  return { holder, recorded, reasons, explainClaim: work.state === "held" && !!work.execution && !recorded && attemptHeld };
 }
 
 export function badgeText(work: TaskWork | undefined, lifecycle: string | null, ended: string | null) {

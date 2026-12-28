@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
+import { isMissingResource } from "../../api/client";
 import type { DecisionSummary } from "../../api/adapters/decisions";
 import type { HostDecision } from "../../api/adapters/hostDecisions";
 import type { QuestionSummary } from "../../api/adapters/questions";
@@ -91,6 +92,8 @@ function QuestionList({ asked, questions, links, dismissed }: { dismissed: boole
 
 function HostReadStatus({ host, onRefresh }: Pick<Props, "host" | "onRefresh">) {
   if (!host || host.rows) return null;
+  // Not every installation serves this source to every account: say the list is partial, not that something failed.
+  if (isMissingResource(host.error)) return <p role="status" className={styles.notice}>Playbook decisions are unavailable, so this list may be incomplete.</p>;
   return <div className={styles.status}>
     <QueryStatus status={host.error ? "error" : "pending"} error={host.error} label="playbook decisions" onRetry={onRefresh} retryLabel="playbook decisions" />
   </div>;

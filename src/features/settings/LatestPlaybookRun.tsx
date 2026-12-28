@@ -24,13 +24,13 @@ export function elapsed(ms: number) {
 const lines = (line: number, end: number | null) => end !== null && end !== line ? `Lines ${line}–${end}` : `Line ${line}`;
 
 /** The agent's question, with each sentence of the document it is about and its line number. Everything here is the agent's text, shown as text. */
-export function PlaybookQuestion({ question }: { question: AuthoringQuestion }) {
+function PlaybookQuestion({ question }: { question: AuthoringQuestion }) {
   const id = useId();
   return <section className={styles.question} aria-labelledby={id}>
     <h4 id={id}>The playbook needs an answer</h4>
     <p className={styles.text}>{question.question}</p>
     {question.sentences.length > 0 && <>
-      <p className={styles.meta}>These sentences in the document are what it is asking about. Change them, then save.</p>
+      <p className={styles.meta}>These sentences in the playbook's text are what it is asking about. Change them in the playbook library, then compile.</p>
       <ol className={styles.sentences} aria-label="Sentences in question">
         {question.sentences.map((sentence, index) => <li key={index}><span className={styles.line}>{lines(sentence.line, sentence.end_line)}</span><span className={styles.text}>{sentence.text}</span></li>)}
       </ol>
@@ -57,9 +57,9 @@ function FailedRun({ latest, still }: { latest: LatestRun; still: string }) {
     </div>;
 }
 
-function RunQuestion({ latest, still, showQuestion }: { latest: LatestRun; still: string; showQuestion: boolean }) {
+function RunQuestion({ latest, still }: { latest: LatestRun; still: string }) {
   return <div className={styles.notice}>
-      {!latest.question ? <p><strong>The playbook needs an answer.</strong></p> : showQuestion && <PlaybookQuestion question={latest.question} />}
+      {latest.question ? <PlaybookQuestion question={latest.question} /> : <p><strong>The playbook needs an answer.</strong></p>}
       <p className={styles.meta}>{still}</p>
     </div>;
 }
@@ -71,14 +71,14 @@ function RunningRun({ hasActive, duration }: { hasActive: boolean; duration: num
     </div>;
 }
 
-export function Latest({ latest, hasActive, showQuestion }: { latest: LatestRun; hasActive: boolean; showQuestion: boolean }) {
+export function Latest({ latest, hasActive }: { latest: LatestRun; hasActive: boolean }) {
   const now = useNow(latest.status === "running");
   // The server says how long the run has taken by its own clock; this page only adds the time since it read that.
   const read = useMemo(() => Date.now(), [latest.run, latest.elapsed_ms]);
   const still = hasActive ? "The previous playbook is still in effect." : "No playbook is in effect yet.";
   switch (latest.status) {
     case "running": return <RunningRun hasActive={hasActive} duration={latest.elapsed_ms + Math.max(0, now - read)} />;
-    case "question": return <RunQuestion latest={latest} showQuestion={showQuestion} still={still} />;
+    case "question": return <RunQuestion latest={latest} still={still} />;
     case "unable": return <UnableRun latest={latest} still={still} />;
     case "refused":
     case "failed": return <FailedRun latest={latest} still={still} />;

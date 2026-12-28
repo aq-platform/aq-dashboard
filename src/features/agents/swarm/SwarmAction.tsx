@@ -35,11 +35,11 @@ function Action({ label: liveLabel, capability: capabilityName, freeze: liveFree
     rejected: "The server refused this action. Review the current state and permissions.",
     machineNode: "This node belongs to a service machine; revoke the machine.",
   }, refetch);
-  const { intent, setError, unsettled, resetReceipt, forgetReceipt } = receipt;
+  const { intent, setError, unsettled, capacityWait, resetReceipt, forgetReceipt } = receipt;
   const { label, intro, confirm, pendingText, confirmedText, freeze } = open || intent ? snapshot : live;
   const { capability, reason, disabled } = useActionAvailability(capabilityName, receipt, blocked);
   function reset() { resetReceipt(); setConfirmed(false); }
-  function launch() { if (!unsettled) { reset(); setSnapshot(live); } setOpen(true); }
+  function launch() { if (!unsettled && !capacityWait) { reset(); setSnapshot(live); } setOpen(true); }
   function prepare() {
     if (!confirmed) throw new Error("Confirm this action before submitting.");
     return freeze();

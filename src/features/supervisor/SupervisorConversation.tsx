@@ -15,6 +15,7 @@ import { ActionButton } from "../../components/layout/Workspace";
 import { ArrowDown, History, Info, LoaderCircle, MessagesSquare, SendHorizontal } from "lucide-react";
 import { Icon } from "../../components/icons";
 import { SupervisorHistoryReceipt } from "./SupervisorWorkCards";
+import { SupervisorMarkdown } from "./SupervisorMarkdown";
 import { SupervisorMessageBody } from "./SupervisorMessageBody";
 import { AttachmentPicker, MessageAttachments, PendingAttachments } from "./SupervisorAttachments";
 import { useSupervisorAttachments } from "./useSupervisorAttachments";
@@ -231,7 +232,7 @@ export function SupervisorConversation({
       <ol className={styles.messages} aria-label="Supervisor messages">
         {messages.map(message => <ConversationMessage key={message.message_id} message={message} principalId={queryContext.principalId} />)}
       </ol>
-      {frozen && !messages.some(item => item.message_id === frozen.message) && <div className={styles.pending} data-message-id={frozen.message} tabIndex={-1}><p className={styles.body}>{JSON.parse(frozen.bytes).body}</p><MessageAttachments attachments={sentFiles}/><p role="status">{pendingMessageStatus(sending, receipt, settled)}</p></div>}
+      {frozen && !messages.some(item => item.message_id === frozen.message) && <div className={styles.pending} data-message-id={frozen.message} tabIndex={-1}><SupervisorMarkdown source={JSON.parse(frozen.bytes).body} /><MessageAttachments attachments={sentFiles}/><p role="status">{pendingMessageStatus(sending, receipt, settled)}</p></div>}
       {/* The marker stays in the reading flow, pinned to the history's bottom edge (§5). */}
       {newAvailable && <ActionButton className={styles.newMarker} onClick={showLatest}>New messages<Icon icon={ArrowDown} size={16} /></ActionButton>}
     </div>

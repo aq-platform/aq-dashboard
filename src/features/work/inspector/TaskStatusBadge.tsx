@@ -12,7 +12,7 @@ import { StatusIcon } from "../StatusIcon";
 import type { TaskWork } from "../taskWork";
 import { taskHoldStatus } from "./taskHoldStatus";
 import { badgeText, blockerName, statusReason } from "./taskStatusLabels";
-import { humanize } from "./common";
+import { LongText, humanize } from "./common";
 import styles from "./Inspector.module.css";
 import holdStyles from "./TaskStatusBadge.module.css";
 
@@ -91,7 +91,7 @@ function HoldDetails({ hold, work, now, search, close }: { hold: Hold; work: Tas
     <dl className={holdStyles.facts}>
       <dt>What happened</dt><dd>{hold.explanation && <p>{hold.explanation}</p>}
         {last && last.label !== "Progress unconfirmed" && <p>Last reported status · {last.label}</p>}
-        {description}
+        <LongText text={description} />
       </dd>
       <dt>{hold.recovery ? "Recovery owner" : "Next actor"}</dt>
       <dd>{(hold.recovery ? hold.recoveryOwner : status.actor) ?? "Unavailable"}</dd>
@@ -113,7 +113,7 @@ function HoldDetails({ hold, work, now, search, close }: { hold: Hold; work: Tas
     <HoldLinks hold={hold} work={work} search={search} close={close} />
     {secondary.length > 0 && <section className={holdStyles.secondary} aria-label="Other reported reasons">
       <h3>Other reported reasons</h3>
-      <ul>{secondary.map((reason, index) => <li key={`${reason.code}:${index}`}>{reason.message}</li>)}</ul>
+      <ul>{secondary.map((reason, index) => <li key={`${reason.code}:${index}`}><LongText text={reason.message} /></li>)}</ul>
     </section>}
   </>;
 }

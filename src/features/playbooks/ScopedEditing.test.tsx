@@ -1,3 +1,4 @@
+import { stubReactFlowDom } from "../../test/reactFlow";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -122,3 +123,7 @@ test("dirty text warns on tab changes, child selection, Back and reload; Stay re
   await waitFor(() => expect(app.router.state.location.pathname).toBe("/settings"));
   expect(writes).toHaveLength(0);
 });
+
+let restoreGraphDom: () => void;
+beforeAll(() => { restoreGraphDom = stubReactFlowDom(); });
+afterAll(() => restoreGraphDom());

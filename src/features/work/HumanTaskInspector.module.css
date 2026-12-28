@@ -46,15 +46,14 @@
   .titleRow h2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
 }
 /* One line per header row on pointer layouts (owner request 2026-11-06): the crumb ellipsizes beside Expand, the
-   title clamps beside its actions (which never drop below it), and status · ID · link · labels share one line, the
-   labels clipping (all of them in the list's title) instead of wrapping. */
+   title clamps beside its actions, which drop below it only where it would get under 16rem; and status · ID · link ·
+   labels share one line, the labels clipping (all of them in the list's title) instead of wrapping. */
 @media (min-width:768px) {
-  .headTop,.titleRow,.identity { flex-wrap:nowrap; }
+  .headTop,.identity { flex-wrap:nowrap; }
   .crumbs { flex-wrap:nowrap; white-space:nowrap; overflow:hidden; }
   .crumbs > * { flex:0 1 auto; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; }
   .crumbs > svg { flex:none; }
-  .titleRow h2 { flex:1 1 auto; }
-  .titleRow .actions,.identity > :not(.labels) { flex:none; }
+  .identity > :not(.labels) { flex:none; }
   .labels { flex:1 1 auto; flex-wrap:nowrap; min-inline-size:0; overflow:hidden; mask-image:linear-gradient(to right, #000 85%, transparent); }
   .labels li { flex:none; white-space:nowrap; }
 }

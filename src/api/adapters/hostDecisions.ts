@@ -1,5 +1,6 @@
 import { ContractError, isRecord, timestampMs } from "./contract";
 import { validGraphId } from "./humanGraph";
+import { plainText } from "./plainText";
 
 export const HOST_DECISIONS = "playbooks.decisions";
 export const HOST_DECISIONS_ROOT = "/api/playbooks/decisions";
@@ -74,7 +75,7 @@ function adaptHostDecision(value: unknown): HostDecision {
   return {
     handle: value.handle, projectId: namespace.project_id, workspaceId: namespace.workspace_id,
     namespace: namespace.name, subject,
-    question: value.question, choices, responders, expiresAt: value.expires_at_ms,
+    question: plainText(value.question), choices, responders, expiresAt: value.expires_at_ms,
   };
 }
 

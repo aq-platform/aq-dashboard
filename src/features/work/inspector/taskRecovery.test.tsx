@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import type { ComponentProps } from "react";
 import { adaptTaskWork } from "../taskReadiness";
 import { StatusBadge } from "./TaskStatusBadge";
+import { LongText } from "./common";
 import { taskHoldStatus } from "./taskHoldStatus";
 import { checkpointReceipt, checkpointTime, decisionId, nextCheck, recoveryFixtures } from "./taskRecovery.fixtures";
 
@@ -118,4 +119,14 @@ test("older or malformed receipts keep the observation and omit unknown recovery
   for (const label of ["Blocked since", "Last progress", "Last evidence check"]) {
     expect(facts.queryByText(label)).not.toBeInTheDocument();
   }
+});
+
+test("a long message is clamped with its full text one click away; a short one has no control", () => {
+  const { rerender } = render(<LongText text={"m".repeat(513)} />);
+  const message = screen.getByText("m".repeat(513));
+  expect(message).toHaveAttribute("data-clamped", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  expect(message).not.toHaveAttribute("data-clamped");
+  rerender(<LongText text="short" />);
+  expect(screen.queryByRole("button")).toBeNull();
 });

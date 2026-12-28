@@ -2,7 +2,7 @@ import { ContractError, isRecord } from "./contract";
 export const PLAYBOOK_INSPECTION_VERSION = "playbooks-inspection-1";
 export const PLAYBOOK_PAGE_SIZE = 25;
 export type Namespace = { id: string; generation: string; name: string; projectId: string };
-export type Run = { id: string; artifact: string; entry: string; step: string; status: string; outcome: string | null; reason: string | null; root: string; parent: string | null; children: string[]; dependencies: Record<string, string>; pendingKind: string | null; admittedAt: number };
+export type Run = { id: string; artifact: string; definition: string | null; entry: string; step: string; status: string; outcome: string | null; reason: string | null; root: string; parent: string | null; children: string[]; dependencies: Record<string, string>; pendingKind: string | null; admittedAt: number };
 export type Effect = { id: string; step: string; command: string; status: string; deadlineAt: number | null; cancelRequested: boolean };
 export type Receipt = { sequence: string; step: string; at: number; kind: string; operation: string | null; outcome: string | null; child: string | null };
 export type Admission = { requestId: string; status: string; createdAt: number; runId: string | null; activationRevision: string | null; catalogRevision: string | null };
@@ -24,7 +24,7 @@ function run(v: unknown): Run {
   ensure(isRecord(v) && isRecord(v.dependencies) && Object.keys(v.dependencies).length <= 128);
   const dependencies = Object.fromEntries(Object.entries(v.dependencies).map(([k, x]) => [text(k), text(x)]));
   const children = array(v.children, text, 128); ensure(new Set(children).size === children.length);
-  return { id: text(v.id), artifact: text(v.artifact), entry: text(v.entry), step: text(v.step), status: text(v.status), outcome: nullable(v.outcome), reason: nullable(v.reason), root: text(v.root), parent: nullable(v.parent), children, dependencies, pendingKind: nullable(v.pending_kind), admittedAt: clock(v.admitted_at_ms) };
+  return { id: text(v.id), artifact: text(v.artifact), definition: isRecord(v.definition) ? text(v.definition.name) : null, entry: text(v.entry), step: text(v.step), status: text(v.status), outcome: nullable(v.outcome), reason: nullable(v.reason), root: text(v.root), parent: nullable(v.parent), children, dependencies, pendingKind: nullable(v.pending_kind), admittedAt: clock(v.admitted_at_ms) };
 }
 function effect(v: unknown): Effect { ensure(isRecord(v) && typeof v.cancel_requested === "boolean"); return { id: text(v.id), step: text(v.step), command: text(v.command), status: text(v.status), deadlineAt: v.deadline_at_ms === null ? null : clock(v.deadline_at_ms), cancelRequested: v.cancel_requested }; }
 function receipt(v: unknown): Receipt { ensure(isRecord(v)); return { sequence: decimal(v.sequence), step: text(v.step), at: clock(v.at_ms), kind: text(v.kind), operation: nullable(v.operation), outcome: nullable(v.outcome), child: nullable(v.child) }; }
@@ -33,10 +33,10 @@ function page<T>(v: unknown, project: string | null, convert: (x: unknown) => T)
   const h = header(v, project); ensure(isRecord(v)); const items = array(v.items, convert, PLAYBOOK_PAGE_SIZE); const next = nullable(v.next_cursor); ensure(!next || next.length <= 256);
   return { ...h, revision: optionalDecimal(v.revision), items, next };
 }
-export function adaptRuns(v: unknown, project: string | null, after: string | null = null): Page<Run> {
-  const p = page(v, project, run); let previous = after;
-  for (const r of p.items) { ensure(!previous || r.id > previous); previous = r.id; }
-  ensure(!p.next || p.next === previous); return p;
+function uniqueRuns(rows: Run[]) { ensure(new Set(rows.map(r => r.id)).size === rows.length); return rows; }
+/** Runs keep the server's order; `next` is opaque and goes back unchanged as `after`. */
+export function adaptRuns(v: unknown, project: string | null): Page<Run> {
+  const p = page(v, project, run); uniqueRuns(p.items); return p;
 }
 export function adaptAdmissions(v: unknown, project: string | null, after: string | null = null): Page<Admission> {
   const p = page(v, project, admission); let previous = after;
@@ -55,9 +55,10 @@ export function adaptRunDetail(v: unknown, project: string | null, id: string, a
   return { ...h, run: r, effects, receipts };
 }
 export function mergeRunPages(pages: Page<Run>[]) {
-  ensure(pages.length <= 4); const rows: Run[] = []; let previous = "";
-  for (const p of pages) { if (pages[0]) sameNamespace(pages[0].namespace, p.namespace); for (const r of p.items) { ensure(r.id > previous); previous = r.id; rows.push(r); } }
-  return rows;
+  for (const p of pages) sameNamespace(pages[0]!.namespace, p.namespace);
+  return uniqueRuns(pages.flatMap(p => p.items));
 }
 export function statusLabel(status: string) { return ({ admitted: "Admitted", running: "Running", waiting: "Waiting", finishing: "Finishing", cancelling: "Cancelling", blocked: "Needs attention", completed: "Completed", failed: "Failed", cancelled: "Cancelled" } as Record<string, string>)[status] ?? "Unsupported state"; }
+/** A run that returned `failed` ended with status `completed`; it is shown as failed. */
+export function shownStatus(run: Pick<Run, "status" | "outcome">) { return run.status === "completed" && run.outcome === "failed" ? "failed" : run.status; }
 export function timestamp(ms: number) { return new Date(ms).toISOString(); }

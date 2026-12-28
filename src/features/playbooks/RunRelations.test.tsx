@@ -1,3 +1,4 @@
+import { humanize } from "./RunTimeline";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { adaptRunDetail, type Run } from "../../api/adapters/playbooks";
@@ -17,6 +18,7 @@ test("wait kinds have typed labels and unknown kinds keep their words", () => {
   expect(shortRunId("run-0000000000000285")).toBe("run-285");
   expect(shortRunId("custom-run")).toBe("custom-run");
   expect(shortRunId(`sha256:${"a".repeat(64)}`)).toBe("sha256:aaaaaa…");
+  expect(shortRunId(`event-sha256:${"a".repeat(64)}`)).toBe("event:aaaaaa…");
 });
 
 test("waiting on shows the typed kind, reason and pending operations without an invented decision link", () => {
@@ -29,7 +31,7 @@ test("waiting on shows the typed kind, reason and pending operations without an 
 });
 
 test("child rows join loaded runs and fall back to an id-only row", () => {
-  render(<MemoryRouter><ChildWorkflows run={parent} loaded={[parent, child]} search="" /></MemoryRouter>);
+  render(<MemoryRouter><ChildWorkflows run={parent} loaded={[parent, child]} search="" runName={run => humanize(run.entry)} /></MemoryRouter>);
   const rows = within(screen.getByRole("region", { name: "Child workflows" })).getAllByRole("listitem");
   // Entries use the same human label as the run roster; the raw entry id stays in the title (ISSUE-012).
   expect(within(rows[0]!).getByText("Validate inputs")).toHaveAttribute("title", "validate-inputs");
