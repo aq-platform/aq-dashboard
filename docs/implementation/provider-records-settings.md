@@ -187,3 +187,13 @@ Final local evidence:
 - In the server mount, with `CARGO_TARGET_DIR=/tmp/aq-target`, `CARGO_BUILD_JOBS=1`, and `CARGO_HOME=/tmp/aq-cargo-home`, `cargo test --offline --locked -p aq-server --features provider_records --test it_access imported_and_file_logins_report_verified_refused_or_unknown_sign_in`: exit 101, missing cached `async-trait`; no API assertions ran.
 - `git -c safe.directory=/aq/git-source --git-dir=/aq/git-source merge-base --is-ancestor main prepared`: exit 0. Prepared revision is `4f23463b46d556dfe2d8adf6b3f5c1ed127c71de`.
 - Source/test/contract conflict marker scan and whitespace checks for all seven changed files: clean. No unresolved paths. Later main synchronization and publication belong to AQ.
+
+### December 28 host verification
+
+The four provider browser tests passed in Chrome at desktop and phone widths
+(1440, 390 and 320 pixels) with the provider records build option enabled.
+The tests now locate each account by its accessible action name and verify
+the status in that row. The sign-in projection was separately exercised by
+[server CI](https://github.com/aq-platform/aq-server/actions/runs/52024336649/job/160855851942)
+in `imported_and_file_logins_report_verified_refused_or_unknown_sign_in`.
+These checks use fixture credentials and controlled provider responses.

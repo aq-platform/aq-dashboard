@@ -2,7 +2,7 @@
 .meta { color: var(--color-text-secondary); }
 .table { inline-size: 100%; border-collapse: collapse; table-layout: fixed; }
 .table th, .table td { text-align: start; vertical-align: top; padding: var(--space-3); border-block-end: 1px solid var(--color-border); overflow-wrap: anywhere; }
-.table th:last-child { inline-size: 100px; }
+.table th:last-child { inline-size: 120px; }
 .table p { margin-block: var(--space-2); }
 .table ul { margin: 0; padding-inline-start: var(--space-4); }
 .table li + li { margin-block-start: var(--space-2); }
