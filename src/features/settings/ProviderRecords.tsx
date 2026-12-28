@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ApiError, isHttpClientError, isProtectedReadFailure } from "../../api/client";
 import { adaptProviderMachines, applyRecordChange, cliProgressLabel, readProviderRecords, recordSignIn, type AddProviderRecord, type ProviderRecord, type RecordChange } from "../../api/providerRecords";
-import { CONFIGURED_PROVIDERS_KEY, readConfiguredProviders } from "../../api/providerCredentials";
 import { pollUnlessSettled } from "../../api/retry";
 import { queryKey } from "../../api/queryKeys";
 import { useSession } from "../../app/session";
@@ -29,7 +28,14 @@ export function ProviderRecords() {
   const key = queryKey(queryContext, "provider-records", {});
   const records = useQuery({ queryKey: key, queryFn: ({ signal }) => readProviderRecords(signal), retry: false, refetchInterval: pollUnlessSettled(5000), meta: PANEL_READ });
   const machines = useRead({ resource: "provider-record-machines", path: "/api/v1/swarm", adapt: adaptProviderMachines, pollMs: 2000, meta: PANEL_READ });
-  const accounts = useQuery({ queryKey: queryKey(queryContext, "configured-provider-accounts", CONFIGURED_PROVIDERS_KEY), queryFn: ({ signal }) => readConfiguredProviders(signal, 15000), retry: false, refetchInterval: pollUnlessSettled(5000) });
+  const [evidenceTime, setEvidenceTime] = useState(() => performance.now());
+  useEffect(() => {
+    const now = performance.now();
+    const expiry = Math.min(...(records.data ?? []).flatMap(r => r.sign_in?.expires_at !== undefined && r.sign_in.expires_at > evidenceTime ? [r.sign_in.expires_at] : []));
+    if (!Number.isFinite(expiry)) return;
+    const timer = window.setTimeout(() => setEvidenceTime(performance.now()), Math.max(0, Math.ceil(expiry - now)));
+    return () => window.clearTimeout(timer);
+  }, [records.data, evidenceTime]);
   const [queue, setQueue] = useState<RecordChange[]>([]);
   const [adding, setAdding] = useState(false);
   const [option, setOption] = useState("0");
@@ -47,7 +53,6 @@ export function ProviderRecords() {
   const choice = OPTIONS[Number(option)]!;
   const local = choice.kind === "none";
   const machineData = !machines.isError ? machines.data?.view : undefined;
-  const accountData = !accounts.isError ? accounts.data?.accounts : undefined;
   const nodes = machineData?.flatMap(m => m.nodes.map(n => ({ ...n, label: `${m.label} · ${n.name}` }))) ?? [];
   const dirty = adding || queue.length > 0;
   async function persist(change: RecordChange) {
@@ -88,7 +93,7 @@ export function ProviderRecords() {
     {!usable ? unavailable ? <p>Provider records are unavailable on this server.</p> : <QueryStatus status={records.isError ? "error" : "pending"} error={records.error} label="provider records" onRetry={() => void records.refetch()} /> : <div className={styles.content}>
       <RetainedNotice query={records} />
       {machines.isError && <p role="status">Machine and CLI state unavailable. Saved machine scopes remain visible.</p>}
-      {accounts.isError && <p role="status">Live sign-in evidence unavailable.</p>}
+      {records.isError && <p role="status">Live sign-in evidence unavailable.</p>}
       <p className={styles.meta}>Choose machine restrictions when adding a provider. Existing restrictions cannot be edited on this server.</p>
       <table className={styles.table} aria-label="Provider records">
         <thead><tr><th scope="col">Provider</th><th scope="col">Sign-in</th><th scope="col">Machines</th><th scope="col">CLI on machines</th><th scope="col">Actions</th></tr></thead>
@@ -97,7 +102,7 @@ export function ProviderRecords() {
           const admitted = machineData?.filter(m => m.nodes.some(n => (record.machines === "all" || record.machines.includes(n.id)) && (record.credential_kind !== "none" || record.local_endpoints.some(e => e.machine === n.id))));
           return <tr key={record.record_id}>
             <td data-label="Provider"><strong>{providerName(record.provider)}</strong><p>{record.enabled ? removal ? "Removal pending" : "Enabled" : "Removed"}</p><details><summary>Account details</summary><p>{record.account_reference} · {record.endpoint_reference}</p><p>{record.credential_kind}</p>{record.local_endpoints.map(e => <p key={e.machine}>{nodes.find(n => n.id === e.machine)?.label ?? e.machine}: {e.host}:{e.port}</p>)}</details></td>
-            <td data-label="Sign-in">{recordSignIn(record, accountData)}{record.enabled && record.credential_kind !== "none" && <p><code>aq provider login import {record.provider} --file …</code></p>}</td>
+            <td data-label="Sign-in">{recordSignIn(record, Math.max(evidenceTime, performance.now()), !records.isError)}{record.enabled && record.credential_kind !== "none" && <p><code>aq provider login import {record.provider} --file …</code></p>}</td>
             <td data-label="Machines">{scopeNames(record)}</td>
             <td data-label="CLI on machines">{!admitted?.length ? "No machine evidence" : <ul>{admitted.map(m => <li key={m.id}><strong>{m.label}</strong><ul>{record.harnesses.map(h => {
               const progress = m.progress.filter(p => p.cli === h);
@@ -130,7 +135,7 @@ export function ProviderRecords() {
       {added && <p role="status">Provider added. <Link to="/settings?tab=intelligence">Add its models in Intelligence</Link>.</p>}
       {error && <p role="alert">{error}</p>}
       {unknown && <ActionButton disabled={pending} onClick={() => void persist(unknown)}>Retry same provider operation</ActionButton>}
-      <ActionButton disabled={locked || dirty} onClick={() => { void records.refetch(); void machines.refetch(); void accounts.refetch(); }}>Reload providers and state</ActionButton>
+      <ActionButton disabled={locked || dirty} onClick={() => { void records.refetch(); void machines.refetch(); }}>Reload providers and state</ActionButton>
     </div>}
   </Panel>;
 }

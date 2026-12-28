@@ -1,4 +1,4 @@
-import { screen, within, waitFor } from "@testing-library/react";
+import { act, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -79,4 +79,52 @@ test("a refusal preserves only the unsaved portion of a multi-record save", asyn
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(posts).toHaveLength(3)); expect(posts[2]).toEqual(posts[1]);
   await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+});
+
+test("per-record live evidence remains bound to the exact record and refresh clears retained confirmation", async () => {
+  fixture();
+  const now = 1_000_000;
+  const verified = { state: "verified", reason: null, evidence_at_ms: now, fresh_until_ms: now + 1800000 };
+  const refused = { state: "needs_reload", reason: "invalid_grant", evidence_at_ms: now, fresh_until_ms: null };
+  let evidence: unknown = verified; let failed = false;
+  server.use(http.get("/api/provider-records", () => failed ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({
+    sign_in_contract: "provider-sign-in-1", sign_in_fresh_for_ms: 1800000, server_time_ms: now,
+    records: [
+      { ...initial, provider: "anthropic", credential_kind: "claude_oauth_token", sign_in: evidence },
+      { ...initial, record_id: node, provider: "anthropic", credential_kind: "claude_oauth_token", sign_in: refused },
+      { ...initial, record_id: "00000000-0000-4000-8000-000000000003", account_reference: "Other" },
+    ],
+  })));
+  const table = await open();
+  const rows = within(table).getAllByRole("row");
+  expect(within(rows[1]!).getByText("Sign-in verified")).toBeVisible();
+  expect(within(rows[2]!).getByText("Needs import")).toBeVisible();
+  expect(within(rows[3]!).getByText("Sign-in unverified")).toBeVisible();
+  const reload = screen.getByRole("button", { name: "Reload providers and state" });
+  failed = true; await userEvent.click(reload);
+  await screen.findByText("Live sign-in evidence unavailable.");
+  expect(within(table).queryByText("Sign-in verified")).toBeNull();
+  expect(within(table).queryByText("Needs import")).toBeNull();
+  failed = false; evidence = refused; await userEvent.click(reload);
+  await waitFor(() => expect(within(table).getAllByText("Needs import")).toHaveLength(2));
+  evidence = { state: "unknown", reason: "not_validated", evidence_at_ms: null, fresh_until_ms: null };
+  await userEvent.click(reload);
+  await waitFor(() => expect(within(rows[1]!).getByText("Sign-in unverified")).toBeVisible());
+  expect(document.querySelector('input[type="file"], textarea')).toBeNull();
+});
+
+test("retained acceptance expires without a successful poll or a user action", async () => {
+  fixture();
+  server.use(http.get("/api/provider-records", () => HttpResponse.json({
+    sign_in_contract: "provider-sign-in-1", sign_in_fresh_for_ms: 1800000, server_time_ms: 2799000,
+    records: [{ ...initial, sign_in: { state: "verified", reason: null, evidence_at_ms: 1000000, fresh_until_ms: 2800000 } }],
+  })));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    renderApp("/settings?tab=providers");
+    await vi.waitFor(() => expect(screen.getByText("Sign-in verified")).toBeVisible());
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.getByText("Sign-in unverified")).toBeVisible();
+    expect(screen.queryByText("Sign-in verified")).toBeNull();
+  } finally { vi.useRealTimers(); }
 });

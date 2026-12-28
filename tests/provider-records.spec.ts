@@ -12,6 +12,9 @@ for (const width of [1440, 390, 320]) {
     await expect(table.getByText(/Pending · awaiting report/).first()).toBeVisible();
     await expect(table.getByText(/Fixture: catalog versions disagree/)).toBeVisible();
     await expect(table.getByText("Not needed")).toBeVisible();
+    await expect(table.getByRole("row").filter({ hasText: "Fixture Claude account" }).getByText("Sign-in verified", { exact: true })).toBeVisible();
+    await expect(table.getByRole("row").filter({ hasText: "Fixture Codex account" }).getByText("Needs import", { exact: true })).toBeVisible();
+    await expect(table.getByRole("row").filter({ hasText: "Fixture Google account" }).getByText("Sign-in unverified", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map(v => `${v.id}: ${v.description}`)).toEqual([]);
     await page.screenshot({ path: `/tmp/aq-provider-records-${width}.png`, fullPage: true });
