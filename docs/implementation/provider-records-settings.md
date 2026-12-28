@@ -31,12 +31,9 @@ links to Settings Intelligence.
 
 ## Uncovered original criteria
 
-1. Records and machine CLI phases are polled. The typed account rejection maps
-   to Needs import only for the matching provider/account. Neither a source file,
-   provisionability nor an absent rejection proves successful sign-in; other
-   subscription logins remain explicitly unverified. A record-bound successful
-   login validation projection is still needed. No live server qualification was
-   performed in this sandbox.
+1. The live sign-in follow-up below implements per-record verified and refused
+   evidence. Live provider qualification and browser review still need the
+   corresponding server/browser environment.
 2. The published record specification is immutable and has no existing-record
    machine-scope update route. Restriction at creation works. Existing scope
    editing remains unimplemented; removal/re-addition and the machine CLI-update
@@ -109,7 +106,7 @@ Source and test conflict-marker scanning passed; no unresolved paths remain.
 No commits, pushes, manual merges, versions or migration changes were made.
 AQ owns publication and any later main synchronization.
 
-## Current-attempt checks
+## Prior prepared-merge attempt checks
 
 - `pnpm typecheck`: passed.
 - `VITE_PROVIDER_RECORDS=true pnpm exec vite build --outDir /tmp/aq-provider-records-production --emptyOutDir`:
@@ -127,7 +124,76 @@ AQ owns publication and any later main synchronization.
   is historical, not verification of this resolved tree. Browser CI must rerun
   layout, accessibility and interaction checks on the published revision.
 
-Original criteria 1, 2 and 5 remain uncovered as described above. Criterion 4 is
+At that attempt, original criteria 1, 2 and 5 remained uncovered. Criterion 4 is
 unverified on this tree. Requested the owner's versioned server technical handoff
 via supervision, keeping the server mount read-only. Hosted CI and live server
 qualification remain pending.
+
+## Live sign-in follow-up (2026-12-28)
+
+The authorized read-only server mount is
+`5f1710057831f7473a415103ac75776d8c1c54b2`. Its published contract is
+`provider-sign-in-1`, documented in `docs/implementation/provider-records.md`
+and implemented in `crates/aq-server/src/provider_records/sign_in.rs` and
+`crates/aq-login-store/src/sign_in.rs`. The actual state names are `verified`,
+`needs_reload` and `unknown`; the public evidence time is `evidence_at_ms`
+(the server's stored validation time), with `fresh_until_ms`. List and show
+include `server_time_ms` and `sign_in_fresh_for_ms` (1800000).
+
+The page now reads the sign-in object on each `/api/provider-records` record,
+without joining the separate account summary. Fresh verified evidence renders
+“Sign-in verified”; a typed refusal renders “Needs import” until newer login
+material clears the refusal. Missing, unknown, unsupported, malformed, stale or
+future evidence remains “Sign-in unverified”. Credential-free endpoints retain
+“Not needed”. A failed record refresh retains metadata but removes sign-in
+confirmation until a successful read.
+
+Freshness uses the response's server clock and a monotonic client deadline.
+The request's start time anchors that deadline conservatively, so network
+latency shortens rather than extends freshness. A timer clears acceptance at
+expiry even without another read or interaction. Only explicit public metadata
+is retained from record responses; unexpected fields and nested credential
+material are discarded. The browser still accepts no login bytes or files;
+import stays in the CLI. Fixtures contain public synthetic evidence only.
+
+Supplied main `bad16df42f55ec0ffaa21539d90966824ddbfcc8` was cleanly merged
+by AQ before this attempt. The `main` to `prepared` ancestry check passed.
+No commits, pushes, new merges, version changes or sibling edits were made.
+AQ owns publication and synchronization with any later main.
+
+Visual reference: shared Settings product design and visual-acceptance checklist;
+there is no separate Settings PNG in the manifest. Delivered subset: sign-in
+text within the existing record table, plus verified/refused/unknown fixture
+rows and browser assertions at 1440px, 390px and 320px. No layout, style or
+control changes. Current screenshots and visual review remain unverified:
+Chromium is absent in this sandbox. Historical captures above do not verify
+this tree.
+
+Checks and limits for this follow-up are recorded in the handoff result.
+The mounted server's focused API integration test could not compile offline
+because `async-trait` is not cached; PostgreSQL is also absent. Its existing
+`imported_and_file_logins_report_verified_refused_or_unknown_sign_in` test
+covers live probes, imports, rejection, expiry and secret exclusion, but was
+only inspected here. It must be run in the server's supported CI environment;
+Dashboard mocked endpoint tests are not live provider qualification.
+
+Final local evidence:
+
+- `pnpm test src/api/providerRecords.test.ts src/features/settings/ProviderRecords.test.tsx src/features/settings/Providers.test.tsx --maxWorkers=1`: 28 tests passed in three files, including fake-clock expiry without a new poll. The first cold run hit the shared route setup deadline; the warmed retry passed, followed by the final 28-test run.
+- `pnpm typecheck`: passed on the final tree.
+- `VITE_PROVIDER_RECORDS=true pnpm exec vite build --outDir /tmp/aq-provider-sign-in-production --emptyOutDir`: passed, with the existing chunk-size warning.
+- `node scripts/check-bundle.mjs /tmp/aq-provider-sign-in-production`: passed; no mock code or fixtures.
+- `VITE_PROVIDER_RECORDS=true PLAYWRIGHT_BROWSERS_PATH=/opt/aq-browser/browsers pnpm test:e2e tests/provider-records.spec.ts --output=/tmp/aq-provider-sign-in-playwright --workers=1`: four launch failures; Chromium absent, no browser assertions or captures ran.
+- In the server mount, with `CARGO_TARGET_DIR=/tmp/aq-target`, `CARGO_BUILD_JOBS=1`, and `CARGO_HOME=/tmp/aq-cargo-home`, `cargo test --offline --locked -p aq-server --features provider_records --test it_access imported_and_file_logins_report_verified_refused_or_unknown_sign_in`: exit 101, missing cached `async-trait`; no API assertions ran.
+- `git -c safe.directory=/aq/git-source --git-dir=/aq/git-source merge-base --is-ancestor main prepared`: exit 0. Prepared revision is `4f23463b46d556dfe2d8adf6b3f5c1ed127c71de`.
+- Source/test/contract conflict marker scan and whitespace checks for all seven changed files: clean. No unresolved paths. Later main synchronization and publication belong to AQ.
+
+### December 28 host verification
+
+The four provider browser tests passed in Chrome at desktop and phone widths
+(1440, 390 and 320 pixels) with the provider records build option enabled.
+The tests now locate each account by its accessible action name and verify
+the status in that row. The sign-in projection was separately exercised by
+[server CI](https://github.com/aq-platform/aq-server/actions/runs/52024336649/job/160855851942)
+in `imported_and_file_logins_report_verified_refused_or_unknown_sign_in`.
+These checks use fixture credentials and controlled provider responses.

@@ -1,12 +1,14 @@
 import { apiGet, apiSend } from "./client";
 import { ContractError, isRecord } from "./adapters/contract";
-import type { ConfiguredAccount } from "./adapters/configuredProviders";
 
 /** Spec 0022 opt-in; the default build keeps the existing Providers workflow. */
 export const provider_records = import.meta.env.VITE_PROVIDER_RECORDS === "true";
+/** Only typed public evidence is retained; expires_at uses the monotonic client clock. */
+export type RecordSignIn = { state: "verified" | "needs_reload"; evidence_at_ms: number; expires_at?: number };
 export type ProviderRecord = {
   record_id: string; sequence: number; enabled: boolean; provider: string; credential_kind: string;
   account_reference: string; endpoint_reference: string; machines: "all" | string[];
+  sign_in?: RecordSignIn;
   has_source_file: boolean; local_endpoints: { machine: string; host: string; port: number }[]; harnesses: string[];
 };
 export type AddProviderRecord = Pick<ProviderRecord, "provider" | "credential_kind" | "account_reference" | "endpoint_reference" | "machines" | "local_endpoints"> & { operation_id: string };
@@ -23,15 +25,36 @@ export function adaptProviderRecord(x: unknown): ProviderRecord {
   ensure(x.machines === "all" || (Array.isArray(x.machines) && x.machines.length > 0 && x.machines.every(uuid) && new Set(x.machines).size === x.machines.length));
   ensure(typeof x.has_source_file === "boolean" && Array.isArray(x.harnesses) && x.harnesses.every(text));
   ensure(Array.isArray(x.local_endpoints) && x.local_endpoints.every(e => isRecord(e) && uuid(e.machine) && text(e.host) && Number.isInteger(e.port) && (e.port as number) > 0 && (e.port as number) <= 65535));
-  return x as ProviderRecord;
+  // Pick the public record fields: never retain unexpected credential material.
+  return { record_id: x.record_id, sequence: x.sequence as number, enabled: x.enabled,
+    provider: x.provider as string, credential_kind: x.credential_kind as string,
+    account_reference: x.account_reference as string, endpoint_reference: x.endpoint_reference as string,
+    machines: x.machines as ProviderRecord["machines"], has_source_file: x.has_source_file,
+    harnesses: [...x.harnesses] as string[], local_endpoints: x.local_endpoints.map(e => ({ machine: e.machine, host: e.host, port: e.port })) };
 }
-export function adaptProviderRecords(raw: unknown): ProviderRecord[] {
+const timestamp = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+function adaptSignIn(raw: unknown, envelope: Record<string, unknown>, receivedAt: number): RecordSignIn | undefined {
+  if (envelope.sign_in_contract !== "provider-sign-in-1" || !timestamp(envelope.server_time_ms)
+    || envelope.sign_in_fresh_for_ms !== 1800000 || !isRecord(raw)
+    || !timestamp(raw.evidence_at_ms) || raw.evidence_at_ms > envelope.server_time_ms) return;
+  if (raw.state === "needs_reload" && ["invalid_grant", "refresh_token_reused"].includes(String(raw.reason)) && raw.fresh_until_ms === null)
+    return { state: "needs_reload", evidence_at_ms: raw.evidence_at_ms };
+  if (raw.state === "verified" && raw.reason === null && timestamp(raw.fresh_until_ms)
+    && raw.fresh_until_ms === raw.evidence_at_ms + envelope.sign_in_fresh_for_ms && raw.fresh_until_ms > envelope.server_time_ms)
+    return { state: "verified", evidence_at_ms: raw.evidence_at_ms, expires_at: receivedAt + raw.fresh_until_ms - envelope.server_time_ms };
+  // Absent, stale, unknown and unsupported evidence cannot establish sign-in.
+}
+export function adaptProviderRecords(raw: unknown, receivedAt = performance.now()): ProviderRecord[] {
   ensure(isRecord(raw) && Array.isArray(raw.records));
-  const records = raw.records.map(adaptProviderRecord);
+  const records = raw.records.map(x => ({ ...adaptProviderRecord(x), sign_in: isRecord(x) ? adaptSignIn(x.sign_in, raw, receivedAt) : undefined }));
   ensure(new Set(records.map(r => r.record_id)).size === records.length);
   return records;
 }
-export async function readProviderRecords(signal?: AbortSignal) { return adaptProviderRecords(await apiGet("/api/provider-records", signal)); }
+export async function readProviderRecords(signal?: AbortSignal) {
+  // Start before the request so network latency can only shorten freshness.
+  const startedAt = performance.now();
+  return adaptProviderRecords(await apiGet("/api/provider-records", signal), startedAt);
+}
 /** Replaying an identical operation is the published reconciliation mechanism. */
 export async function applyRecordChange(change: RecordChange): Promise<void> {
   if (change.kind === "add") {
@@ -57,11 +80,11 @@ export function adaptProviderMachines(raw: unknown): ProviderMachine[] {
     return { id: m.id, label: m.label, nodes, progress: progress as CliProgress[] };
   });
 }
-export function recordSignIn(record: ProviderRecord, accounts?: ConfiguredAccount[]): string {
+export function recordSignIn(record: ProviderRecord, now = performance.now(), available = true): string {
   if (record.credential_kind === "none") return "Not needed";
-  const account = accounts?.find(a => a.provider === record.provider && a.account_reference === record.account_reference);
-  if (account?.login_state?.state === "needs_reload") return "Needs import";
-  // Provisionable, a source file and an absent rejection do not prove a valid login.
+  if (!available) return "Sign-in unverified";
+  if (record.sign_in?.state === "needs_reload") return "Needs import";
+  if (record.sign_in?.state === "verified" && record.sign_in.expires_at !== undefined && record.sign_in.expires_at > now) return "Sign-in verified";
   return "Sign-in unverified";
 }
 export function cliProgressLabel(p: CliProgress): string {
